@@ -1,20 +1,21 @@
 import { createContext, useContext, useMemo, useState, useCallback, useEffect, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
-import {
-  userProfileSchema,
-  userMembershipSchema,
-  type UserProfile,
-  type UserMembership,
-  type MembershipRole,
-} from '@bm/shared';
+import { userProfileSchema, userMembershipSchema, type UserProfile, type MembershipRole } from '@bm/shared';
 import { apiFetch, setActiveOrgId, setSessionRevokedHandler } from '../../lib/api/client';
 import { keys } from '../../lib/api/keys';
 import { unsubscribeFromPush } from '../../lib/push';
 
+const authMembershipSchema = userMembershipSchema.extend({
+  membershipId: z.string().uuid().optional(),
+  id: z.string().uuid().optional(),
+});
+
+export type AuthMembership = z.infer<typeof authMembershipSchema>;
+
 const meDataSchema = z.object({
   user: userProfileSchema,
-  memberships: z.array(userMembershipSchema),
+  memberships: z.array(authMembershipSchema),
 });
 
 export type AuthStatus = 'loading' | 'signedOut' | 'signedIn';
@@ -23,8 +24,8 @@ export type AppRole = MembershipRole | 'admin';
 export interface AuthContextValue {
   status: AuthStatus;
   user: UserProfile | null;
-  memberships: UserMembership[];
-  activeOrg: UserMembership | null;
+  memberships: AuthMembership[];
+  activeOrg: AuthMembership | null;
   role: AppRole | null;
   switchOrg: (orgId: string) => void;
   signOut: () => Promise<void>;

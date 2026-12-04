@@ -150,7 +150,7 @@ test.describe('Maintenance end-to-end flow & realtime updates (V12)', () => {
       await expect(
         tenantPage.getByRole('heading', { name: 'Kitchen sink leaking under cabinet' }),
       ).toBeVisible();
-      await expect(tenantPage.getByText('Open', { exact: true }).first()).toBeVisible();
+      await expect(tenantPage.getByTestId('request-status-badge')).toHaveText('Open');
       await expect(tenantPage.getByAltText('Maintenance photo 1')).toBeVisible({ timeout: 8000 });
 
       // Allow room:join for request:<id> to register on the server
@@ -166,12 +166,13 @@ test.describe('Maintenance end-to-end flow & realtime updates (V12)', () => {
       await expect(cardOrRow).toBeVisible({ timeout: 8000 });
       await cardOrRow.click();
 
-      await expect(page.getByLabel('Assigned to')).toBeVisible();
-      await page.getByRole('button', { name: 'Assign', exact: true }).click();
-      await expect(page.getByText('Assigned', { exact: true }).first()).toBeVisible();
+      const landlordDrawer = page.getByRole('dialog');
+      await expect(landlordDrawer.getByLabel('Assigned to')).toBeVisible();
+      await landlordDrawer.getByRole('button', { name: 'Assign', exact: true }).click();
+      await expect(landlordDrawer.getByTestId('request-status-badge')).toHaveText('Assigned');
 
       // Tenant sees live update to Assigned without reload
-      await expect(tenantPage.getByText('Assigned', { exact: true }).first()).toBeVisible({ timeout: 8000 });
+      await expect(tenantPage.getByTestId('request-status-badge')).toHaveText('Assigned', { timeout: 8000 });
 
       // 3. Caretaker signs in (in another context), views Today page, opens request, starts work -> resolves
       const caretakerContext = await browser.newContext();
@@ -182,24 +183,31 @@ test.describe('Maintenance end-to-end flow & realtime updates (V12)', () => {
         await expect(caretakerPage.getByText('Kitchen sink leaking under cabinet')).toBeVisible();
         await caretakerPage.getByText('Kitchen sink leaking under cabinet').click();
 
-        await expect(caretakerPage).toHaveURL(new RegExp(`/c/maintenance\\?requestId=${requestId}$`));
-        await expect(caretakerPage.getByRole('button', { name: 'Start work' })).toBeVisible();
-        await caretakerPage.getByRole('button', { name: 'Start work' }).click();
+        await expect(caretakerPage).toHaveURL(new RegExp(`/c/maintenance\\?request=${requestId}$`));
+        const caretakerDrawer = caretakerPage.getByRole('dialog');
+        await expect(caretakerDrawer.getByTestId('request-status-badge')).toHaveText('Assigned');
+        await expect(caretakerDrawer.getByRole('button', { name: 'Start work' })).toBeVisible();
+        await caretakerDrawer.getByRole('button', { name: 'Start work' }).click();
+        await expect(caretakerDrawer.getByTestId('request-status-badge')).toHaveText('In progress');
 
         // Tenant sees In progress live without reload
-        await expect(tenantPage.getByText('In progress', { exact: true }).first()).toBeVisible({
+        await expect(tenantPage.getByTestId('request-status-badge')).toHaveText('In progress', {
           timeout: 8000,
         });
 
-        await caretakerPage.getByRole('button', { name: 'Mark resolved' }).click();
+        await caretakerDrawer.getByRole('button', { name: 'Mark resolved' }).click();
+        await expect(caretakerDrawer.getByTestId('request-status-badge')).toHaveText('Resolved');
 
-        // Tenant sees Resolved banner + Close / Reopen buttons live without reload
+        // Tenant sees Resolved banner + status + Close / Reopen buttons live without reload
+        await expect(tenantPage.getByTestId('request-status-badge')).toHaveText('Resolved', {
+          timeout: 8000,
+        });
         await expect(tenantPage.getByTestId('resolved-action-banner')).toBeVisible({ timeout: 8000 });
         await expect(tenantPage.getByRole('button', { name: 'Yes, close request' })).toBeVisible();
         await expect(tenantPage.getByRole('button', { name: 'Still a problem, reopen' })).toBeVisible();
 
         // Disallowed transition button is not rendered, and calling it via API returns 409
-        await expect(caretakerPage.getByRole('button', { name: 'Start work' })).toHaveCount(0);
+        await expect(caretakerDrawer.getByRole('button', { name: 'Start work' })).toHaveCount(0);
         const ctCookies = await caretakerContext.cookies();
         const ctCsrf = ctCookies.find((c) => c.name === 'bm_csrf')?.value ?? '';
         const invalidRes = await caretakerPage.request.post(`/api/maintenance/${requestId}/status`, {
@@ -217,7 +225,7 @@ test.describe('Maintenance end-to-end flow & realtime updates (V12)', () => {
 
       // 4. Tenant closes the request
       await tenantPage.getByRole('button', { name: 'Yes, close request' }).click();
-      await expect(tenantPage.getByText('Closed', { exact: true }).first()).toBeVisible({ timeout: 8000 });
+      await expect(tenantPage.getByTestId('request-status-badge')).toHaveText('Closed', { timeout: 8000 });
       await expect(tenantPage.getByTestId('resolved-action-banner')).toHaveCount(0);
     } finally {
       await tenantContext.close();

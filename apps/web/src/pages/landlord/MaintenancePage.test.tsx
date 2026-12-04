@@ -266,7 +266,7 @@ describe('MaintenancePage', () => {
     });
   });
 
-  it('does not fetch /api/org/members when signed in as caretaker', async () => {
+  it('does not fetch /api/org/members when signed in as caretaker, opens via ?request=, and supports Assign to me', async () => {
     vi.spyOn(AuthModule, 'useAuth').mockReturnValue({
       status: 'signedIn',
       user: {
@@ -277,6 +277,7 @@ describe('MaintenancePage', () => {
       },
       memberships: [
         {
+          membershipId: caretakerMembershipId,
           orgId: '88888888-8888-4888-8888-888888888888',
           orgName: 'Chowdhury Properties',
           role: 'caretaker',
@@ -284,6 +285,7 @@ describe('MaintenancePage', () => {
         },
       ],
       activeOrg: {
+        membershipId: caretakerMembershipId,
         orgId: '88888888-8888-4888-8888-888888888888',
         orgName: 'Chowdhury Properties',
         role: 'caretaker',
@@ -294,24 +296,62 @@ describe('MaintenancePage', () => {
       signOut: vi.fn(),
     });
 
-    const apiSpy = vi.spyOn(ClientModule, 'apiFetch').mockImplementation(async (url) => {
+    const apiSpy = vi.spyOn(ClientModule, 'apiFetch').mockImplementation(async (url, opts) => {
       if (url === '/api/buildings') return [];
+      if (url === `/api/maintenance/${reqOpenId}`) {
+        return {
+          ...baseRequestOpen,
+          events: [],
+          allowedActions: ['assign', 'start', 'comment'],
+        };
+      }
+      if (url === `/api/maintenance/${reqAssignedId}`) {
+        return {
+          ...baseRequestAssigned,
+          events: [],
+          allowedActions: ['assign', 'start', 'comment'],
+        };
+      }
+      if (url === `/api/maintenance/${reqOpenId}/assign` && opts?.method === 'POST') {
+        return {
+          ...baseRequestOpen,
+          status: 'assigned',
+          assignee: { membershipId: caretakerMembershipId, fullName: 'Jamal Uddin' },
+        };
+      }
       return {};
     });
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue({
         ok: true,
-        json: async () => ({ data: [baseRequestAssigned], page: { nextCursor: null } }),
+        json: async () => ({ data: [baseRequestOpen, baseRequestAssigned], page: { nextCursor: null } }),
       }),
     );
 
-    renderPage('/c/maintenance');
+    renderPage(`/c/maintenance?request=${reqOpenId}`);
 
     await waitFor(() => {
-      expect(screen.getByTestId(`request-card-${reqAssignedId}`)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /assign to me/i })).toBeInTheDocument();
     });
 
     expect(apiSpy).not.toHaveBeenCalledWith('/api/org/members');
+    expect(screen.queryByLabelText(/assigned to/i)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /assign to me/i }));
+
+    await waitFor(() => {
+      expect(apiSpy).toHaveBeenCalledWith(
+        `/api/maintenance/${reqOpenId}/assign`,
+        expect.objectContaining({ method: 'POST', body: { membershipId: caretakerMembershipId } }),
+      );
+    });
+
+    // Opening a request already assigned to this caretaker does not render Assign to me
+    fireEvent.click(screen.getByTestId(`request-card-${reqAssignedId}`));
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Stair light out' })).toBeInTheDocument();
+    });
+    expect(screen.queryByRole('button', { name: /assign to me/i })).not.toBeInTheDocument();
   });
 });

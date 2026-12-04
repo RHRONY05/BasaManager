@@ -208,7 +208,7 @@ Staff (`landlord`/`caretaker`) sockets auto-join `org:<id>` on connect (and leav
 | `applyLateFees` | daily 00:20 | Rule 4 |
 | `issueReminders` | daily 09:00 | 3 days before, on, +1, +7 days after due → outbox (deduplicated by `(billId, kind)` in Redis + `ON CONFLICT DO NOTHING` on `outbox_reminder_dedupe` index `(payload->>'dedupeKey')`) |
 | `recheckPaymentIntents` | every 10 min | Rule 8.5; `expired` after 24 h |
-| `autoCloseRequests` | daily 01:00 | `resolved` > 7 days → `closed` |
+| `autoCloseRequests` | daily 01:00 | `resolved` for ≥ 7 days (`now >= resolved_at + 7 d`, the moment the tenant's reopen window ends) → `closed` |
 | `monthlyStatements` | 1st, 06:00 | building statements for last month → email landlords |
 | `retention` | daily 03:30 | documents of leases ended > 365 days, expired tokens/sessions, done outbox > 30 days, retry failed object deletes |
 | `deliverOutbox` | every 15 s | see 02 |

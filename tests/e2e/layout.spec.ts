@@ -790,7 +790,7 @@ test.describe('V12 Maintenance pages layout (stress states)', () => {
       setup: async (page: Page, q: string) => {
         await uiLogin(page, llUser.email, llUser.password);
         const sep = q ? '&' : '?';
-        await page.goto(`/l/maintenance${q}${sep}requestId=${resolvedReqId}`);
+        await page.goto(`/l/maintenance${q}${sep}request=${resolvedReqId}`);
         await page.locator('#drawer-request-title').waitFor();
       },
     },

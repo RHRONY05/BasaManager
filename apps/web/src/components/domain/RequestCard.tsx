@@ -72,7 +72,7 @@ export function RequestStatusBadge({ status, large }: { status: MaintenanceStatu
   const { tone, Icon } = config[status];
 
   return (
-    <span className={`badge ${tone}${large ? ' badge--lg' : ''}`}>
+    <span className={`badge ${tone}${large ? ' badge--lg' : ''}`} data-testid="request-status-badge">
       <Icon aria-hidden="true" />
       <span>{t(`maintenance.status.${status}`)}</span>
     </span>

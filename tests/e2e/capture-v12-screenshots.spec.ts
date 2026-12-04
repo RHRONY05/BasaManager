@@ -176,7 +176,7 @@ test.describe('V12 Visual Evidence Capture @capture', () => {
     await snap(page, 'board', 390, 844, 'dark');
     await snap(page, 'board', 360, 844, 'dark');
 
-    await page.goto(`/l/maintenance?requestId=${drawerRequestId}`);
+    await page.goto(`/l/maintenance?request=${drawerRequestId}`);
     await expect(page.locator('#drawer-request-title')).toBeVisible();
     await snap(page, 'drawer', 1440, 900, 'light');
     await snap(page, 'drawer', 390, 844, 'light');

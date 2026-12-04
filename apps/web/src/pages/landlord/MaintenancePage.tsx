@@ -52,6 +52,15 @@ function MaintenanceDrawer({
 }) {
   const { t } = useTranslation();
   const { showToast } = useToast();
+  const { memberships, activeOrg } = useAuth();
+
+  const currentOrgMembership = useMemo(
+    () =>
+      (activeOrg ? (memberships.find((m) => m.orgId === activeOrg.orgId) ?? activeOrg) : memberships[0]) ??
+      null,
+    [activeOrg, memberships],
+  );
+  const ownMembershipId = currentOrgMembership?.membershipId ?? currentOrgMembership?.id ?? null;
 
   useRealtimeRoom('request', requestId);
 
@@ -98,10 +107,10 @@ function MaintenanceDrawer({
 
   const allowedActions = isPlaceholderData ? [] : (detail?.allowedActions ?? []);
 
-  const handleAssign = async () => {
-    if (!effectiveAssigneeId) return;
+  const handleAssignMembership = async (membershipId: string) => {
+    if (!membershipId) return;
     try {
-      await assignMutation.mutateAsync({ membershipId: effectiveAssigneeId });
+      await assignMutation.mutateAsync({ membershipId });
       showToast(t('maintenance.assignedToast'), 'success');
     } catch (err) {
       showToast(err instanceof Error ? err.message : t('status.error'), 'error');
@@ -134,7 +143,13 @@ function MaintenanceDrawer({
     const canStart = allowedActions.includes('start');
     const canResolve = allowedActions.includes('resolve');
     const canClose = allowedActions.includes('close');
-    const canAssign = allowedActions.includes('assign') && isLandlord;
+    const canAssignDropdown = allowedActions.includes('assign') && isLandlord;
+    const canAssignToMe =
+      !isLandlord &&
+      allowedActions.includes('assign') &&
+      Boolean(ownMembershipId) &&
+      d.assignee?.membershipId !== ownMembershipId;
+    const canAssign = canAssignDropdown || canAssignToMe;
     const canComment = allowedActions.includes('comment');
     const hasStatusButtons = canStart || canResolve || canClose;
 
@@ -232,7 +247,7 @@ function MaintenanceDrawer({
                 </>
               )}
 
-              {canAssign && (
+              {canAssignDropdown && (
                 <div className="stack-sm">
                   {buildingCaretakers.length > 0 ? (
                     <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 items-end">
@@ -260,7 +275,7 @@ function MaintenanceDrawer({
                         type="button"
                         disabled={!effectiveAssigneeId || assignMutation.isPending}
                         aria-busy={assignMutation.isPending}
-                        onClick={() => void handleAssign()}
+                        onClick={() => void handleAssignMembership(effectiveAssigneeId)}
                         className="btn btn--secondary shrink-0"
                       >
                         {assignMutation.isPending && <span className="spinner" aria-hidden="true" />}
@@ -270,6 +285,21 @@ function MaintenanceDrawer({
                   ) : (
                     <p className="hint">{t('maintenance.noCaretakersForBuilding')}</p>
                   )}
+                </div>
+              )}
+
+              {canAssignToMe && ownMembershipId && (
+                <div>
+                  <button
+                    type="button"
+                    disabled={assignMutation.isPending}
+                    aria-busy={assignMutation.isPending}
+                    onClick={() => void handleAssignMembership(ownMembershipId)}
+                    className="btn btn--secondary"
+                  >
+                    {assignMutation.isPending && <span className="spinner" aria-hidden="true" />}
+                    <span>{t('maintenance.assignToMe')}</span>
+                  </button>
                 </div>
               )}
             </section>
@@ -399,13 +429,13 @@ export default function MaintenancePage() {
   const isLandlord = role === 'landlord';
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const selectedRequestId = searchParams.get('requestId');
+  const selectedRequestId = searchParams.get('request');
   const setSelectedRequestId = (id: string | null) => {
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev);
-        if (id) next.set('requestId', id);
-        else next.delete('requestId');
+        if (id) next.set('request', id);
+        else next.delete('request');
         return next;
       },
       { replace: true },

@@ -119,7 +119,7 @@ export default function TodayPage() {
                 key={req.id}
                 request={req}
                 variant="row"
-                onSelect={(id) => navigate(`/c/maintenance?requestId=${encodeURIComponent(id)}`)}
+                onSelect={(id) => navigate(`/c/maintenance?request=${encodeURIComponent(id)}`)}
               />
             ))}
           </div>

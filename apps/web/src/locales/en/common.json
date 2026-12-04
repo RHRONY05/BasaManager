@@ -877,6 +877,7 @@
     "assignedTo": "Assigned to",
     "selectCaretaker": "Select caretaker",
     "assignBtn": "Assign",
+    "assignToMe": "Assign to me",
     "noCaretakersForBuilding": "No caretakers assigned to this building yet.",
     "fromTenant": "From {{name}}",
     "whatYouReported": "What you reported",

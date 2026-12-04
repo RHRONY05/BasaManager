@@ -24,14 +24,17 @@ BasaManager solves all three with cookie-authenticated Socket.io, server-verifie
    - Rejects unauthenticated or revoked handshakes with `connect_error`.
 2. **Rooms & Authorization**:
    - On connection, every socket automatically joins `user:${userId}`, `family:${familyId}`, and (for active `landlord` or `caretaker` memberships) `org:${orgId}`.
-   - Clients can request `room:join` / `room:leave` with `{ type: 'building' | 'request', id: uuid }`. The server validates `canJoinRoom(prisma, userId, type, id)` inside `db.$tx` (checking landlord org ownership, caretaker `caretaker_buildings` assignment, or tenant active/notice lease) before calling `socket.join(...)`.
-   - When a landlord updates caretaker building assignments, [`apps/api/src/realtime/emit.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/api/src/realtime/emit.ts) (`updateCaretakerBuildingRooms`) immediately moves that caretaker's open sockets between `building:<id>` rooms. When a member is removed, `leaveOrgRoom` removes them from `org:<id>` and `emitSessionRevoked` disconnects sockets; refresh-token reuse detection scopes revocation via `{ onlyFamilyId: session.familyId }`.
+   - Clients can request `room:join` / `room:leave` with `{ type: 'building' | 'request', id: uuid }`. The server validates `canJoinRoom(prisma, userId, type, id)` inside `db.$tx`:
+     - For `building:<id>`: landlord owns the org's building, caretaker is in `caretaker_buildings`, or tenant has an `active` or `notice` lease in that building.
+     - For `request:<id>`: landlord belongs to the request's org, caretaker is assigned to `request.buildingId` in `caretaker_buildings`, or tenant has a `lease_tenants` link to `request.leaseId`.
+   - When a landlord updates caretaker building assignments, [`apps/api/src/realtime/emit.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/api/src/realtime/emit.ts) (`updateCaretakerBuildingRooms`) immediately moves that caretaker's open sockets between `building:<id>` rooms. When a member is removed, `leaveOrgRoom` removes them from `org:<id>` and `emitSessionRevoked` disconnects sockets; refresh-token reuse detection scopes revocation via `{ onlyFamilyId: session.familyId }`. For maintenance changes, `emitMaintenanceUpdated` broadcasts `maintenance:updated` (`{ requestId, status, eventId }`) directly from the API server after transaction commit to both `request:<id>` and `building:<id>` (which fans out across API instances via the Redis adapter).
 3. **Redis Adapter (API) + Redis Emitter (Worker)**:
    - `attachRealtime` creates two duplicated Redis clients (`pubClient`, `subClient`) and mounts `@socket.io/redis-adapter`.
    - The worker (`apps/worker/src/jobs/deliverOutbox.ts`) uses `@socket.io/redis-emitter` (`new Emitter(ctx.redis)`) to publish `notification:new` (to `user:<id>`) and domain invalidation events (`bill:updated`, `payment:updated`, `notice:posted`) through Redis without running its own HTTP/WebSocket server.
 4. **Lazy Client & Cache Invalidation**:
    - [`apps/web/src/lib/socket.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/web/src/lib/socket.ts) dynamically imports `socket.io-client` (`await import('socket.io-client')`) with `withCredentials: true` only inside [`apps/web/src/app/RealtimeProvider.tsx`](https://github.com/RHRONY05/BasaManager/blob/main/apps/web/src/app/RealtimeProvider.tsx) when `status === 'signedIn'`.
-   - Events trigger targeted TanStack Query invalidations (`keys.notifications()`, `keys.unreadNotificationCount()`, `['bills']`, `['payments']`, `keys.dues()`) instead of duplicating server state in a second client store.
+   - `RealtimeProvider` provides `useRealtimeRoom`, `useRealtimeRooms` (reference-counted `room:join` / `room:leave` with automatic re-join on reconnect), and `useLastMaintenanceUpdate()` (2.5-second highlight window).
+   - Events trigger targeted TanStack Query invalidations (`keys.notifications()`, `keys.unreadNotificationCount()`, `['bills']`, `['payments']`, `keys.dues()`, `['maintenance']`, `keys.maintenanceRequest(requestId)`) instead of duplicating server state in a second client store.
 
 ## Diagram
 
@@ -75,7 +78,7 @@ sequenceDiagram
 ## Where in code
 
 - [`apps/api/src/realtime/io.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/api/src/realtime/io.ts): `attachRealtime`, `bm_at` cookie handshake auth, `user:<id>` / `family:<id>` / staff `org:<id>` auto-join, `canJoinRoom`, and Redis adapter setup.
-- [`apps/api/src/realtime/emit.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/api/src/realtime/emit.ts): `emitSessionRevoked`, `leaveOrgRoom`, and `updateCaretakerBuildingRooms`.
+- [`apps/api/src/realtime/emit.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/api/src/realtime/emit.ts): `emitSessionRevoked`, `leaveOrgRoom`, `updateCaretakerBuildingRooms`, and `emitMaintenanceUpdated` (`request:<id>` + `building:<id>`).
 - [`apps/api/src/server.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/api/src/server.ts): Calls `attachRealtime` on boot and `realtime.close()` on graceful shutdown.
 - [`apps/worker/src/jobs/deliverOutbox.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/worker/src/jobs/deliverOutbox.ts): `resolveEmitter` (`@socket.io/redis-emitter`) emitting `notification:new`, `bill:updated`, `payment:updated`, and `notice:posted`.
 - [`apps/web/src/lib/socket.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/web/src/lib/socket.ts): Lazy dynamic import of `socket.io-client`.

@@ -393,7 +393,7 @@ export default function LeaseDetailPage() {
                   key={req.id}
                   request={req}
                   variant="row"
-                  onSelect={(reqId) => navigate(`/l/maintenance?requestId=${encodeURIComponent(reqId)}`)}
+                  onSelect={(reqId) => navigate(`/l/maintenance?request=${encodeURIComponent(reqId)}`)}
                 />
               ))}
             </div>

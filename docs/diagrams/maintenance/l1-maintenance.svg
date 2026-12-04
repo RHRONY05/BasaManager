@@ -1,0 +1,168 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1700 900" width="1700" height="900" font-family="'Segoe UI', Inter, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1f1f1f"/>
+    </marker>
+  </defs>
+
+  <rect width="1700" height="900" fill="#ffffff"/>
+
+  <!-- Title & Subtitle -->
+  <text x="40" y="52" font-size="28" font-weight="700" fill="#1f1f1f">Maintenance, level 1: Subsystems &amp; Dataflow</text>
+  <text x="40" y="82" font-size="16" fill="#3a3a3a">Auth/org guards, photo upload pipeline, MaintenanceService state machine, Socket.io rooms, Outbox alerts, and 01:00 Dhaka auto-close.</text>
+
+  <!-- Legend -->
+  <g font-size="15" fill="#3a3a3a">
+    <line x1="1100" y1="36" x2="1160" y2="36" stroke="#1f1f1f" stroke-width="2.4" marker-end="url(#arrow)"/>
+    <text x="1172" y="41">call / read</text>
+    <line x1="1100" y1="64" x2="1160" y2="64" stroke="#1f1f1f" stroke-width="2.4" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <text x="1172" y="69">write / async</text>
+    <rect x="1335" y="24" width="24" height="18" rx="3" fill="#FEC8C3"/><text x="1367" y="39">external</text>
+    <rect x="1450" y="24" width="24" height="18" rx="7" fill="#BFE3FD"/><text x="1482" y="39">our code</text>
+    <rect x="1570" y="24" width="24" height="18" rx="3" fill="#FFF1B8"/><text x="1602" y="39">guard / domain</text>
+    <circle cx="1347" cy="64" r="9" fill="#E3CCFD"/><text x="1367" y="69">data store</text>
+    <rect x="1450" y="55" width="24" height="18" rx="3" fill="#C9F2D6"/><text x="1482" y="69">output</text>
+  </g>
+
+  <!-- Arrows (drawn first) -->
+  <g fill="none" stroke="#1f1f1f" stroke-width="2.4">
+    <!-- API Guards -> MaintenanceService -->
+    <path d="M270,260 H356" marker-end="url(#arrow)"/>
+
+    <!-- API Guards -> Photo Upload -->
+    <path d="M155,355 V421" marker-end="url(#arrow)"/>
+
+    <!-- Photo Upload -> Storage (cx=155, cy=740, r=70 -> top=670) -->
+    <path d="M155,575 V666" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+
+    <!-- Photo Upload -> MaintenanceService (fileId) -->
+    <path d="M270,500 H315 Q327,500 327,488 V332 Q327,320 339,320 H356" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+
+    <!-- MaintenanceService <-> Visibility & Domain -->
+    <path d="M490,380 V441" marker-end="url(#arrow)"/>
+    <path d="M550,445 V384" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+
+    <!-- MaintenanceService <-> Postgres (cx=875, cy=285, r=78 -> at y=265/305, dx=75 -> left=800) -->
+    <path d="M680,265 H796" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <path d="M797,305 H684" marker-end="url(#arrow)"/>
+
+    <!-- MaintenanceService -> Socket.io Emitter (routed above Postgres) -->
+    <path d="M520,190 V142 Q520,130 532,130 H1048 Q1060,130 1060,142 V238 Q1060,250 1072,250 H1096" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+
+    <!-- Postgres <-> autoCloseRequests (cx=875, cy=285, r=78 -> at x=855/895 dx=20 -> bottom=360) -->
+    <path d="M855,360 V451" marker-end="url(#arrow)"/>
+    <path d="M895,455 V364" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+
+    <!-- Postgres -> Outbox Worker (right=953, y=285 -> elbow to 1100, 522) -->
+    <path d="M953,285 H1028 Q1040,285 1040,297 V510 Q1040,522 1052,522 H1096" marker-end="url(#arrow)"/>
+
+    <!-- Socket.io Emitter -> Live PWA -->
+    <path d="M1350,262 H1431" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+
+    <!-- Outbox Worker -> In-App / Email / Push -->
+    <path d="M1350,522 H1431" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+  </g>
+
+  <!-- 1. API Guards -->
+  <rect x="40" y="190" width="230" height="165" rx="14" fill="#BFE3FD"/>
+  <text x="155" y="226" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">1. API Guards</text>
+  <text x="155" y="254" font-size="13" fill="#3a3a3a" text-anchor="middle">CSRF + generalLimiter</text>
+  <text x="155" y="276" font-size="13" fill="#3a3a3a" text-anchor="middle">requireUser (bm_at + session)</text>
+  <text x="155" y="298" font-size="13" fill="#3a3a3a" text-anchor="middle">requireMembership (X-Org-Id)</text>
+  <text x="155" y="320" font-size="13" fill="#3a3a3a" text-anchor="middle">requireRole + Zod validate()</text>
+
+  <!-- 2. Photo Upload -->
+  <rect x="40" y="425" width="230" height="150" rx="14" fill="#BFE3FD"/>
+  <text x="155" y="460" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">2. Photo Upload</text>
+  <text x="155" y="488" font-size="13" fill="#3a3a3a" text-anchor="middle">POST /api/files (<= 5 MB)</text>
+  <text x="155" y="510" font-size="13" fill="#3a3a3a" text-anchor="middle">Magic-byte sniff (415 if spoof)</text>
+  <text x="155" y="532" font-size="13" fill="#3a3a3a" text-anchor="middle">Sharp EXIF strip + 400px thumb</text>
+  <text x="155" y="554" font-size="13" fill="#3a3a3a" text-anchor="middle">kind = 'maintenance_photo'</text>
+
+  <!-- Storage -->
+  <circle cx="155" cy="740" r="70" fill="#E3CCFD"/>
+  <text x="155" y="728" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">Object Store</text>
+  <text x="155" y="750" font-size="12" fill="#3a3a3a" text-anchor="middle">Local / Cloudinary</text>
+  <text x="155" y="768" font-size="12" fill="#3a3a3a" text-anchor="middle">5m signed URLs</text>
+
+  <!-- 3. MaintenanceService -->
+  <rect x="360" y="190" width="320" height="190" rx="14" fill="#BFE3FD"/>
+  <text x="520" y="226" font-size="19" font-weight="700" fill="#1f1f1f" text-anchor="middle">3. MaintenanceService</text>
+  <text x="520" y="254" font-size="13" fill="#3a3a3a" text-anchor="middle">createRequest (tenant, <=3 photos)</text>
+  <text x="520" y="276" font-size="13" fill="#3a3a3a" text-anchor="middle">listRequests (priority desc, age asc)</text>
+  <text x="520" y="298" font-size="13" fill="#3a3a3a" text-anchor="middle">getRequest (events + allowedActions)</text>
+  <text x="520" y="320" font-size="13" fill="#3a3a3a" text-anchor="middle">assignRequest · changeStatus · addComment</text>
+  <text x="520" y="348" font-size="12" font-weight="600" fill="#1f1f1f" text-anchor="middle">All writes run inside db.$tx(ctx, ...)</text>
+
+  <!-- 4. Visibility & Domain -->
+  <rect x="360" y="445" width="320" height="145" rx="6" fill="#FFF1B8"/>
+  <text x="520" y="479" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">4. Visibility &amp; Domain Rules</text>
+  <text x="520" y="507" font-size="13" fill="#3a3a3a" text-anchor="middle">assertRequestVisible (building / lease)</text>
+  <text x="520" y="529" font-size="13" fill="#3a3a3a" text-anchor="middle">domain.assign() / domain.transition()</text>
+  <text x="520" y="551" font-size="13" fill="#3a3a3a" text-anchor="middle">7-day reopenWindow (< 7d from resolvedAt)</text>
+  <text x="520" y="573" font-size="13" font-weight="600" fill="#1f1f1f" text-anchor="middle">Denial -> 404 | Invalid -> 409</text>
+
+  <!-- Postgres store -->
+  <circle cx="875" cy="285" r="78" fill="#E3CCFD"/>
+  <text x="875" y="270" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">Postgres</text>
+  <text x="875" y="292" font-size="12" fill="#3a3a3a" text-anchor="middle">maintenance_requests</text>
+  <text x="875" y="310" font-size="12" fill="#3a3a3a" text-anchor="middle">maintenance_events</text>
+  <text x="875" y="328" font-size="12" fill="#3a3a3a" text-anchor="middle">files · outbox</text>
+
+  <!-- 5. autoCloseRequests -->
+  <rect x="755" y="455" width="240" height="135" rx="14" fill="#BFE3FD"/>
+  <text x="875" y="489" font-size="17" font-weight="700" fill="#1f1f1f" text-anchor="middle">5. autoCloseRequests</text>
+  <text x="875" y="515" font-size="13" fill="#3a3a3a" text-anchor="middle">Daily 01:00 Asia/Dhaka</text>
+  <text x="875" y="537" font-size="13" fill="#3a3a3a" text-anchor="middle">withJobLock (120s Redis)</text>
+  <text x="875" y="559" font-size="13" fill="#3a3a3a" text-anchor="middle">shouldAutoClose (>= 7d)</text>
+  <text x="875" y="579" font-size="12" fill="#3a3a3a" text-anchor="middle">Skips suspended orgs</text>
+
+  <!-- 6. Socket.io Emitter -->
+  <rect x="1100" y="190" width="250" height="145" rx="14" fill="#BFE3FD"/>
+  <text x="1225" y="226" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">6. Socket.io Server</text>
+  <text x="1225" y="254" font-size="13" fill="#3a3a3a" text-anchor="middle">emitMaintenanceUpdated()</text>
+  <text x="1225" y="276" font-size="13" fill="#3a3a3a" text-anchor="middle">Rooms: request:&lt;id&gt;,</text>
+  <text x="1225" y="298" font-size="13" fill="#3a3a3a" text-anchor="middle">building:&lt;id&gt; (via Redis)</text>
+  <text x="1225" y="320" font-size="12" fill="#3a3a3a" text-anchor="middle">canJoinRoom checked in $tx</text>
+
+  <!-- 7. Outbox Worker -->
+  <rect x="1100" y="455" width="250" height="135" rx="14" fill="#BFE3FD"/>
+  <text x="1225" y="491" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">7. Outbox Worker</text>
+  <text x="1225" y="519" font-size="13" fill="#3a3a3a" text-anchor="middle">deliverOutbox (every 15s)</text>
+  <text x="1225" y="541" font-size="13" fill="#3a3a3a" text-anchor="middle">maintenance.created</text>
+  <text x="1225" y="563" font-size="13" fill="#3a3a3a" text-anchor="middle">maintenance.updated</text>
+
+  <!-- Right Outputs -->
+  <rect x="1435" y="190" width="225" height="145" rx="6" fill="#C9F2D6"/>
+  <text x="1547" y="226" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">Live PWA Views</text>
+  <text x="1547" y="254" font-size="13" fill="#3a3a3a" text-anchor="middle">RealtimeProvider</text>
+  <text x="1547" y="276" font-size="13" fill="#3a3a3a" text-anchor="middle">Invalidates ['maintenance']</text>
+  <text x="1547" y="298" font-size="13" fill="#3a3a3a" text-anchor="middle">2.5s highlight on change</text>
+
+  <rect x="1435" y="455" width="225" height="135" rx="6" fill="#C9F2D6"/>
+  <text x="1547" y="491" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">Multi-Channel Alerts</text>
+  <text x="1547" y="519" font-size="13" fill="#3a3a3a" text-anchor="middle">In-app NotificationBell</text>
+  <text x="1547" y="541" font-size="13" fill="#3a3a3a" text-anchor="middle">React Email (SMTP)</text>
+  <text x="1547" y="563" font-size="13" fill="#3a3a3a" text-anchor="middle">VAPID Web Push</text>
+
+  <!-- Arrow Labels -->
+  <g font-size="13" fill="#1f1f1f" text-anchor="middle">
+    <text x="313" y="248" font-weight="700">validated</text>
+    <text x="166" y="394" text-anchor="start" font-weight="700">auth</text>
+    <text x="166" y="625" text-anchor="start" font-weight="700">save image</text>
+    <text x="316" y="410" text-anchor="end" font-weight="700">fileId</text>
+    <text x="478" y="418" text-anchor="end" font-weight="700">check</text>
+    <text x="562" y="418" text-anchor="start" font-weight="700">ok / err</text>
+    <text x="738" y="253" font-weight="700">write $tx</text>
+    <text x="738" y="325" font-weight="700">lock / read</text>
+    <text x="790" y="118" font-weight="700">emit after commit (API process)</text>
+    <text x="844" y="412" text-anchor="end" font-weight="700">resolved &gt;= 7d</text>
+    <text x="906" y="412" text-anchor="start" font-weight="700">close + outbox</text>
+    <text x="1012" y="273" font-weight="700">claim outbox</text>
+    <text x="1392" y="250" font-weight="700">ws push</text>
+    <text x="1392" y="510" font-weight="700">deliver</text>
+  </g>
+
+  <!-- Footer Note -->
+  <text x="40" y="860" font-size="15" fill="#555">Note: Photos upload first via POST /api/files; MaintenanceService locks candidate files FOR UPDATE before creating the request atomically.</text>
+</svg>
