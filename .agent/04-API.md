@@ -131,7 +131,7 @@ in CI, so docs and code can't drift.
 | `GET /maintenance?status=&buildingId=&priority=&assignedToMe=` | L, C, T(own) | |
 | `GET /maintenance/:id` | L, C, T(own) | with events timeline |
 | `POST /maintenance/:id/assign` | L, C | `{membershipId}` caretaker of that building |
-| `POST /maintenance/:id/status` | L, C (forward), T (`closed` from `resolved`, `reopen` within 7 days) | invalid transition → `CONFLICT` `INVALID_TRANSITION` |
+| `POST /maintenance/:id/status` | L, C (forward), T (`closed` from `resolved`, `reopen` within 7 days) | `{to: 'in_progress'\|'resolved'\|'closed'\|'open', note?}`; one step forward at a time (staff: `assigned→in_progress→resolved→closed`); `to:'open'` from `resolved` is the tenant's reopen; `assigned` only via `/assign`. Invalid transition → `CONFLICT` `INVALID_TRANSITION` |
 | `POST /maintenance/:id/comments` | L, C, T(own) | `{body, fileId?}` |
 
 ## Notices, documents, files

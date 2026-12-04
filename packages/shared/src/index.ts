@@ -9,6 +9,7 @@ export * from './api/billing';
 export * from './api/payments';
 export * from './api/files';
 export * from './api/notifications';
+export * from './api/maintenance';
 export * from './notifications';
 export * from './enums';
 export * from './ids';
