@@ -99,6 +99,9 @@ The architect owns this file and the schema; implementers never change the schem
 | `20261108000400_user_scoped_access` | `own_memberships` (no-org context only); `organizations` policies split per command (`org_self_select`, `member_orgs` (no-org context only), `org_self_insert`, `org_self_update`, no delete); function `app_find_invitation` |
 | `20261108000500_payment_void` | Function `app_void_payment(p_org_id uuid, p_payment_id uuid)` `SECURITY DEFINER` running as `bm_owner` to safely delete `payment_allocations` and `credit_entries` for a voided payment while verifying `current_setting('app.org_id')` |
 | `20261108000600_payment_intents_lookup` | Functions `app_find_payment_intent_by_tran_id` and `app_find_stale_payment_intents` `SECURITY DEFINER` running as `bm_owner` to safely lookup intents across orgs by global `tran_id` for IPN validation and scan stale initiated intents for worker cron rechecks |
+| `20261204000000_outbox_mark_legacy_auth_done` | One-off deploy cutover: marks pre-existing `pending` auth outbox rows (`user.verify_email`, `user.password_reset`, `user.security_alert`, `invite.sent`) as `done` at migration time so enabling the V11 worker never re-sends mail already dispatched synchronously by `deliverOutboxNow` |
+| `20261204000100_outbox_reminder_dedupe` | Partial unique index `outbox_reminder_dedupe` on `outbox ((payload->>'dedupeKey')) WHERE payload ? 'dedupeKey'` enforcing idempotent reminder inserts with `ON CONFLICT DO NOTHING` |
+| `20261204000200_outbox_settle_stale_legacy` | One-off deploy cutover: marks stale `pending` outbox rows older than 24 hours (`created_at < now() - interval '24 hours'`) as `done` so the initial V11 worker deploy does not flood users with old backlog notifications |
 
 All expand-only. Staging/prod run `prisma migrate deploy`. Tests build a fresh database per run (09).
 
@@ -168,7 +171,7 @@ the staging smoke).
 | `notifications` | `org_id null`, `user_id`, `type`, `title`, `body null`, `link null`, `read_at null` | Index `(user_id, read_at, created_at desc)`. RLS by `app.user_id` |
 | `notification_preferences` | `user_id`, `type`, `channel ('in_app','email','push')`, `enabled bool` | PK `(user_id, type, channel)`. Missing row = default from `packages/shared/notifications.ts` |
 | `push_subscriptions` | `user_id`, `endpoint text unique`, `p256dh`, `auth`, `user_agent`, `last_success_at` | |
-| `outbox` | `org_id null`, `type`, `payload jsonb`, `status ('pending','processing','done','failed')`, `attempts`, `next_attempt_at`, `last_error`, `locked_at` | Index `(status, next_attempt_at)`. Worker claims with `for update skip locked`. Not tenant data but a delivery queue: the API inserts rows inside its own transaction with **`tx.outboxMessage.createMany(...)`** (an insert without `RETURNING`; `create` fails because bm_app may not read the table) |
+| `outbox` | `org_id null`, `type`, `payload jsonb`, `status ('pending','processing','done','failed')`, `attempts`, `next_attempt_at`, `last_error`, `locked_at` | Index `(status, next_attempt_at)`; partial unique index `outbox_reminder_dedupe` on `((payload->>'dedupeKey')) WHERE payload ? 'dedupeKey'`. Worker claims with `for update skip locked` and uses compare-and-set updates conditioned on `(id, status='processing', locked_at)`. Not tenant data but a delivery queue: the API inserts rows inside its own transaction with **`tx.outboxMessage.createMany(...)`** (an insert without `RETURNING`; `create` fails because bm_app may not read the table) |
 | `job_runs` | `job`, `started_at`, `finished_at`, `status ('ok','failed','skipped') null` (null while running), `details jsonb null` | Admin health. Index `(job, started_at desc)` |
 
 ## RLS (migrations `20261108000200_rls`, `20261108000400_user_scoped_access`)

@@ -8,6 +8,7 @@ import { TopProgressBar } from '../../components/ui/TopProgressBar';
 import { RouteSkeleton } from '../../components/ui/RouteSkeleton';
 import { OrgSwitcher } from '../../components/ui/OrgSwitcher';
 import { AccountMenu } from '../../components/ui/AccountMenu';
+import { NotificationBell } from '../../components/ui/NotificationBell';
 
 export function AdminLayout() {
   const location = useLocation();
@@ -80,6 +81,7 @@ export function AdminLayout() {
             <OrgSwitcher />
           </div>
           <div className="flex items-center gap-3">
+            <NotificationBell />
             <AccountMenu />
           </div>
         </header>
@@ -95,8 +97,9 @@ export function AdminLayout() {
                 {t('appName')} Admin
               </span>
             </PrefetchLink>
-            <div className="flex items-center gap-2 min-w-0">
+            <div className="flex items-center gap-1 min-w-0">
               <OrgSwitcher />
+              <NotificationBell />
               <AccountMenu />
             </div>
           </div>

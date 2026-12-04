@@ -347,7 +347,10 @@ export class AuthService {
         },
       });
 
-      await emitSessionRevoked(user.id);
+      await emitSessionRevoked(user.id, { onlyFamilyId: session.familyId });
+
+      const reuseReason =
+        'Reuse of a rotated session token was detected. All active sessions in that family were revoked.';
 
       await this.prisma.$tx({ orgId: null, userId: user.id, role: null }, async (tx) => {
         await tx.outboxMessage.createMany({
@@ -355,7 +358,7 @@ export class AuthService {
             {
               orgId: null,
               type: 'user.security_alert',
-              payload: { userId: user.id, email: user.email },
+              payload: { userId: user.id, email: user.email, reason: reuseReason },
             },
           ],
         });
@@ -364,7 +367,7 @@ export class AuthService {
       await deliverOutboxNow([
         {
           type: 'user.security_alert',
-          payload: { userId: user.id, email: user.email },
+          payload: { userId: user.id, email: user.email, reason: reuseReason },
         },
       ]);
 
@@ -419,7 +422,10 @@ export class AuthService {
         },
       });
 
-      await emitSessionRevoked(user.id);
+      await emitSessionRevoked(user.id, { onlyFamilyId: session.familyId });
+
+      const reuseReason =
+        'Reuse of a rotated session token was detected. All active sessions in that family were revoked.';
 
       await this.prisma.$tx({ orgId: null, userId: user.id, role: null }, async (tx) => {
         await tx.outboxMessage.createMany({
@@ -427,7 +433,7 @@ export class AuthService {
             {
               orgId: null,
               type: 'user.security_alert',
-              payload: { userId: user.id, email: user.email },
+              payload: { userId: user.id, email: user.email, reason: reuseReason },
             },
           ],
         });
@@ -436,7 +442,7 @@ export class AuthService {
       await deliverOutboxNow([
         {
           type: 'user.security_alert',
-          payload: { userId: user.id, email: user.email },
+          payload: { userId: user.id, email: user.email, reason: reuseReason },
         },
       ]);
 

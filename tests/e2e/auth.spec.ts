@@ -272,7 +272,9 @@ test.describe('Refresh token reuse detection', () => {
     expect(again.status()).toBe(401);
 
     await page.context().clearCookies({ name: 'bm_at' });
-    await page.goto('/l');
+    await page.goto('/l').catch((err) => {
+      if (!String(err).includes('interrupted by another navigation')) throw err;
+    });
     await expect(page).toHaveURL(/\/login/);
   });
 });

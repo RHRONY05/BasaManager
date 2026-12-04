@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import type { Server } from 'socket.io';
 import {
   emitSessionRevoked,
+  leaveOrgRoom,
   updateCaretakerBuildingRooms,
   getRealtimeServer,
   setRealtimeServer,
@@ -19,13 +20,21 @@ describe('realtime emit', () => {
   it('emits session:revoked and disconnects the user room', async () => {
     const emit = vi.fn();
     const disconnectSockets = vi.fn().mockResolvedValue(undefined);
-    const io = { in: vi.fn().mockReturnValue({ emit, disconnectSockets }) } as unknown as Server;
+    const except = vi.fn().mockReturnValue({ emit, disconnectSockets });
+    const io = { in: vi.fn().mockReturnValue({ emit, disconnectSockets, except }) } as unknown as Server;
     setRealtimeServer(io);
     expect(getRealtimeServer()).toBe(io);
+
     await emitSessionRevoked('u1');
     expect(io.in).toHaveBeenCalledWith('user:u1');
     expect(emit).toHaveBeenCalledWith('session:revoked', {});
     expect(disconnectSockets).toHaveBeenCalledWith(true);
+
+    await emitSessionRevoked('u1', { exceptFamilyId: 'fam-keep' });
+    expect(except).toHaveBeenCalledWith('family:fam-keep');
+
+    await emitSessionRevoked('u1', { onlyFamilyId: 'fam-drop' });
+    expect(io.in).toHaveBeenCalledWith('family:fam-drop');
   });
 
   it('joins and leaves building rooms for caretaker user sockets', async () => {
@@ -38,5 +47,15 @@ describe('realtime emit', () => {
     expect(io.in).toHaveBeenCalledWith('user:u1');
     expect(socketsLeave).toHaveBeenCalledWith(['building:b1', 'building:b3']);
     expect(socketsJoin).toHaveBeenCalledWith(['building:b2']);
+  });
+
+  it('removes user sockets from an org room via leaveOrgRoom', async () => {
+    const socketsLeave = vi.fn().mockResolvedValue(undefined);
+    const io = { in: vi.fn().mockReturnValue({ socketsLeave }) } as unknown as Server;
+    setRealtimeServer(io);
+
+    await leaveOrgRoom('u1', 'org-1');
+    expect(io.in).toHaveBeenCalledWith('user:u1');
+    expect(socketsLeave).toHaveBeenCalledWith('org:org-1');
   });
 });

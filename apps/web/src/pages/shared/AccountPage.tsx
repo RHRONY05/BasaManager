@@ -1,10 +1,12 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import {
   sessionDeviceSchema,
+  type NotificationChannel,
+  type NotificationPreferenceItem,
   type SessionDevice,
   type UpdateMeRequest,
   type ChangePasswordRequest,
@@ -19,12 +21,28 @@ import {
   LogOut,
   Trash2,
   BadgeCheck,
+  Lock,
 } from 'lucide-react';
 import { apiFetch, ApiRequestError, setActiveOrgId } from '../../lib/api/client';
 import { keys } from '../../lib/api/keys';
+import {
+  useNotificationPreferences,
+  useSubscribePush,
+  useUnsubscribePush,
+  useUpdateNotificationPreferences,
+} from '../../lib/api/notifications';
+import { usePublicConfig } from '../../lib/api/publicConfig';
+import {
+  getCurrentPushSubscription,
+  isIosSafariNotStandalone,
+  isPushSupported,
+  subscribeToPush,
+  unsubscribeFromPush,
+} from '../../lib/push';
 import { useAuth } from '../../app/auth/AuthContext';
 import { PasswordInput } from '../../components/ui/PasswordInput';
 import { PasswordStrength } from '../../components/ui/PasswordStrength';
+import { Skeleton } from '../../components/ui/Skeleton';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { useToast } from '../../components/ui/Toast';
@@ -548,6 +566,302 @@ function SessionsSection() {
   );
 }
 
+// ── Notification Preferences Section ─────────────────────────────────────────
+function NotificationPreferencesSection() {
+  const { t } = useTranslation();
+  const { showToast } = useToast();
+  const { data: publicConfig } = usePublicConfig();
+  const { data: preferences, isPending, isError, error, refetch } = useNotificationPreferences();
+  const updatePreferences = useUpdateNotificationPreferences();
+  const subscribePush = useSubscribePush();
+  const unsubscribePush = useUnsubscribePush();
+
+  const isIosSafari = isIosSafariNotStandalone();
+  const pushSupported = isPushSupported();
+  const [pushSubscribed, setPushSubscribed] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+
+  useEffect(() => {
+    if (!pushSupported) return;
+    let mounted = true;
+    void getCurrentPushSubscription()
+      .then((sub) => {
+        if (mounted) {
+          setPushSubscribed(Boolean(sub));
+        }
+      })
+      .catch(() => {
+        // Ignore browser subscription check failures
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [pushSupported]);
+
+  const handleToggle = (
+    pref: NotificationPreferenceItem,
+    channel: NotificationChannel,
+    currentValue: boolean,
+  ) => {
+    if (pref.locked) return;
+    updatePreferences.mutate(
+      {
+        preferences: [{ type: pref.type, channel, enabled: !currentValue }],
+      },
+      {
+        onError: (err) => {
+          showToast(err.message || t('status.error'), 'error');
+        },
+      },
+    );
+  };
+
+  const handleToggleDevicePush = async () => {
+    setPushBusy(true);
+    try {
+      if (pushSubscribed) {
+        const endpoint = await unsubscribeFromPush();
+        if (endpoint) {
+          await unsubscribePush.mutateAsync({ endpoint });
+        }
+        setPushSubscribed(false);
+        showToast(t('account.pushDisabled'), 'success');
+      } else {
+        const vapidKey = publicConfig?.vapidPublicKey;
+        if (!vapidKey) {
+          throw new Error(t('push.enableFailed'));
+        }
+        const payload = await subscribeToPush(vapidKey);
+        await subscribePush.mutateAsync(payload);
+        setPushSubscribed(true);
+        showToast(t('account.pushEnabled'), 'success');
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : t('push.enableFailed');
+      showToast(msg, 'error');
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  return (
+    <section
+      id="notifications"
+      aria-labelledby="notifications-heading"
+      className="card card--flush rounded-lg border border-border bg-surface overflow-hidden min-w-0"
+    >
+      <div className="card__head card__head--pad flex flex-wrap items-center justify-between gap-2 px-5 py-4 border-b border-border-muted">
+        <h2 id="notifications-heading" className="card__title text-lg font-bold text-fg">
+          {t('account.notificationsTitle')}
+        </h2>
+        <span className="text-xs sm:text-sm text-fg-muted">{t('account.savedAsYouSwitch')}</span>
+      </div>
+
+      {isPending ? (
+        <div data-skeleton aria-busy="true" className="p-5 space-y-3">
+          <Skeleton className="h-8 w-full" />
+          <Skeleton className="h-8 w-full" />
+          <Skeleton className="h-8 w-full" />
+        </div>
+      ) : isError ? (
+        <div className="p-5">
+          <ErrorState message={error?.message || t('status.error')} onRetry={() => void refetch()} />
+        </div>
+      ) : !preferences || preferences.length === 0 ? (
+        <div className="p-5">
+          <EmptyState title={t('status.empty')} />
+        </div>
+      ) : (
+        <>
+          {/* Desktop table (>= md) */}
+          <div className="hidden md:block">
+            <table className="pref-grid">
+              <thead>
+                <tr>
+                  <th>{t('account.prefWhat')}</th>
+                  <th>{t('account.prefInApp')}</th>
+                  <th>{t('account.prefEmail')}</th>
+                  <th>{t('account.prefPush')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {preferences.map((pref) => {
+                  const label = t(`notifications.types.${pref.type}`, {
+                    defaultValue: pref.type,
+                  });
+                  return (
+                    <tr key={pref.type} className={pref.locked ? 'text-fg-muted' : ''}>
+                      <td>
+                        <span className="inline-flex items-center gap-2">
+                          {pref.locked && (
+                            <Lock className="h-4 w-4 shrink-0 text-fg-muted" aria-hidden="true" />
+                          )}
+                          <span>{label}</span>
+                        </span>
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={pref.inApp}
+                          aria-disabled={pref.locked ? 'true' : undefined}
+                          aria-label={
+                            pref.locked
+                              ? t('account.prefSwitchLocked', {
+                                  label,
+                                  channel: t('account.prefInApp'),
+                                })
+                              : t('account.prefSwitchLabel', {
+                                  label,
+                                  channel: t('account.prefInApp'),
+                                })
+                          }
+                          className="switch"
+                          onClick={() => handleToggle(pref, 'in_app', pref.inApp)}
+                        />
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={pref.email}
+                          aria-disabled={pref.locked ? 'true' : undefined}
+                          aria-label={
+                            pref.locked
+                              ? t('account.prefSwitchLocked', {
+                                  label,
+                                  channel: t('account.prefEmail'),
+                                })
+                              : t('account.prefSwitchLabel', {
+                                  label,
+                                  channel: t('account.prefEmail'),
+                                })
+                          }
+                          className="switch"
+                          onClick={() => handleToggle(pref, 'email', pref.email)}
+                        />
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={pref.push}
+                          aria-disabled={pref.locked ? 'true' : undefined}
+                          aria-label={
+                            pref.locked
+                              ? t('account.prefSwitchLocked', {
+                                  label,
+                                  channel: t('account.prefPush'),
+                                })
+                              : t('account.prefSwitchLabel', {
+                                  label,
+                                  channel: t('account.prefPush'),
+                                })
+                          }
+                          className="switch"
+                          onClick={() => handleToggle(pref, 'push', pref.push)}
+                        />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Mobile grouped rows (< md) */}
+          <div className="md:hidden px-5 divide-y divide-border-muted">
+            {preferences.map((pref) => {
+              const label = t(`notifications.types.${pref.type}`, {
+                defaultValue: pref.type,
+              });
+              const channels: Array<{
+                key: NotificationChannel;
+                label: string;
+                checked: boolean;
+              }> = [
+                { key: 'in_app', label: t('account.prefInApp'), checked: pref.inApp },
+                { key: 'email', label: t('account.prefEmail'), checked: pref.email },
+                { key: 'push', label: t('account.prefPush'), checked: pref.push },
+              ];
+
+              return (
+                <div key={pref.type} className="py-3 space-y-1 min-w-0">
+                  <div className="flex items-center gap-2 min-w-0">
+                    {pref.locked && <Lock className="h-4 w-4 shrink-0 text-fg-muted" aria-hidden="true" />}
+                    <span
+                      className={`text-sm font-semibold break-words min-w-0 ${
+                        pref.locked ? 'text-fg-muted' : 'text-fg'
+                      }`}
+                    >
+                      {label}
+                    </span>
+                  </div>
+
+                  {channels.map((ch) => (
+                    <div key={ch.key} className="flex items-center justify-between gap-3 min-h-tap min-w-0">
+                      <span className="text-sm text-fg-secondary min-w-0 break-words">{ch.label}</span>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={ch.checked}
+                        aria-disabled={pref.locked ? 'true' : undefined}
+                        aria-label={
+                          pref.locked
+                            ? t('account.prefSwitchLocked', { label, channel: ch.label })
+                            : t('account.prefSwitchLabel', { label, channel: ch.label })
+                        }
+                        className="switch shrink-0"
+                        onClick={() => handleToggle(pref, ch.key, ch.checked)}
+                      />
+                    </div>
+                  ))}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Device Push Footer */}
+          <div className="table-foot flex flex-wrap items-center justify-between gap-3 px-5 py-3 border-t border-border-muted">
+            {isIosSafari ? (
+              <div className="flex items-start gap-2 text-sm text-fg-secondary min-w-0">
+                <Smartphone className="h-4 w-4 shrink-0 mt-0.5 text-accent" aria-hidden="true" />
+                <span className="break-words">{t('push.iosDesc')}</span>
+              </div>
+            ) : !pushSupported ? (
+              <span className="text-sm text-fg-muted">{t('account.pushUnsupported')}</span>
+            ) : (
+              <>
+                <span className="text-sm text-fg-secondary">
+                  {t('account.pushOnThisDevice')}{' '}
+                  <strong className="font-semibold text-fg">
+                    {pushSubscribed ? t('account.pushOn') : t('account.pushOff')}
+                  </strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void handleToggleDevicePush()}
+                  disabled={pushBusy}
+                  aria-busy={pushBusy}
+                  className="btn btn--ghost min-h-tap whitespace-nowrap"
+                >
+                  {pushBusy
+                    ? pushSubscribed
+                      ? t('account.pushDisabling')
+                      : t('account.pushEnabling')
+                    : pushSubscribed
+                      ? t('account.pushTurnOff')
+                      : t('account.pushTurnOn')}
+                </button>
+              </>
+            )}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
 // ── Delete Account Section ───────────────────────────────────────────────────
 function DeleteAccountSection({ role, orgName }: { role: string | null; orgName: string | undefined }) {
   const { t } = useTranslation();
@@ -752,6 +1066,12 @@ export default function AccountPage() {
             {t('account.navSessions')}
           </a>
           <a
+            href="#notifications"
+            className="flex items-center min-h-tap px-3 rounded-md text-fg-muted hover:text-fg hover:bg-surface-hover transition-colors whitespace-nowrap"
+          >
+            {t('account.navNotifications')}
+          </a>
+          <a
             href="#delete"
             className="flex items-center min-h-tap px-3 rounded-md text-danger-text hover:bg-danger-soft transition-colors whitespace-nowrap"
           >
@@ -764,6 +1084,7 @@ export default function AccountPage() {
           <ProfileSection key={user?.id} user={user} />
           <ChangePasswordSection />
           <SessionsSection />
+          <NotificationPreferencesSection />
           <DeleteAccountSection role={role} orgName={activeOrg?.orgName} />
         </div>
       </div>

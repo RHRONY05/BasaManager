@@ -1,15 +1,38 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Home, FileText, ArrowRight, CheckCircle2, AlertCircle, CreditCard } from 'lucide-react';
+import {
+  Home,
+  FileText,
+  ArrowRight,
+  CheckCircle2,
+  AlertCircle,
+  CreditCard,
+  BellRing,
+  Smartphone,
+} from 'lucide-react';
 import { useActiveLease } from '../../lib/api/leases.js';
-import { useDues } from '../../lib/api/billing.js';
+import { useBills, useDues } from '../../lib/api/billing.js';
+import { useSubscribePush } from '../../lib/api/notifications.js';
+import { usePublicConfig } from '../../lib/api/publicConfig.js';
+import {
+  getCurrentPushSubscription,
+  isIosSafariNotStandalone,
+  isPushSupported,
+  subscribeToPush,
+} from '../../lib/push.js';
 import { Skeleton } from '../../components/ui/Skeleton.js';
 import { ErrorState } from '../../components/ui/ErrorState.js';
+import { useToast } from '../../components/ui/Toast.js';
 import { PrefetchLink } from '../../lib/router/PrefetchLink.js';
 import { formatMoney } from '../../lib/format.js';
 
+const PUSH_DISMISSED_KEY = 'bm:push-optin-dismissed';
+
 export default function HomePage() {
   const { t } = useTranslation();
+  const { showToast } = useToast();
+  const { data: publicConfig } = usePublicConfig();
+  const subscribePush = useSubscribePush();
   const {
     data: lease,
     isPending: leasePending,
@@ -24,6 +47,69 @@ export default function HomePage() {
     error: duesErr,
     refetch: refetchDues,
   } = useDues();
+  const { data: bills } = useBills();
+
+  const isIosSafari = isIosSafariNotStandalone();
+  const pushSupported = isPushSupported();
+  const [dismissed, setDismissed] = useState(() => {
+    if (typeof localStorage === 'undefined') return false;
+    return localStorage.getItem(PUSH_DISMISSED_KEY) === '1';
+  });
+  const [pushStatus, setPushStatus] = useState<'checking' | 'subscribed' | 'unsubscribed'>(
+    pushSupported ? 'checking' : 'unsubscribed',
+  );
+  const [subscribing, setSubscribing] = useState(false);
+
+  useEffect(() => {
+    if (!pushSupported) return;
+    let mounted = true;
+    void getCurrentPushSubscription()
+      .then((sub) => {
+        if (mounted) {
+          setPushStatus(sub ? 'subscribed' : 'unsubscribed');
+        }
+      })
+      .catch(() => {
+        if (mounted) {
+          setPushStatus('unsubscribed');
+        }
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [pushSupported]);
+
+  const hasIssuedBill =
+    (bills?.some((b) => b.status !== 'draft' && b.status !== 'void') ?? false) ||
+    (dues?.bills?.length ?? 0) > 0;
+  const showPushCard =
+    !dismissed && hasIssuedBill && (isIosSafari || (pushSupported && pushStatus === 'unsubscribed'));
+
+  const handleDismissPush = () => {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(PUSH_DISMISSED_KEY, '1');
+    }
+    setDismissed(true);
+  };
+
+  const handleEnablePush = async () => {
+    setSubscribing(true);
+    try {
+      const vapidKey = publicConfig?.vapidPublicKey;
+      if (!vapidKey) {
+        throw new Error(t('push.enableFailed'));
+      }
+      const payload = await subscribeToPush(vapidKey);
+      await subscribePush.mutateAsync(payload);
+      setPushStatus('subscribed');
+      showToast(t('push.enabledToast'), 'success');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : t('push.enableFailed');
+      showToast(msg, 'error');
+    } finally {
+      setSubscribing(false);
+    }
+  };
 
   if (leaseError || duesError) {
     const msg = leaseErr?.message || duesErr?.message || t('status.error');
@@ -161,6 +247,50 @@ export default function HomePage() {
               <ArrowRight className="h-4 w-4 ml-1.5" />
             </PrefetchLink>
           </div>
+
+          {showPushCard && (
+            <section
+              className="card card--tight push-card"
+              aria-labelledby="push-optin-heading"
+              data-testid="push-optin-card"
+            >
+              <span className="push-card__icon">
+                {isIosSafari ? (
+                  <Smartphone className="h-5 w-5" aria-hidden="true" />
+                ) : (
+                  <BellRing className="h-5 w-5" aria-hidden="true" />
+                )}
+              </span>
+              <div className="space-y-2 flex-1 min-w-0">
+                <h2 id="push-optin-heading" className="text-sm font-semibold text-fg break-words">
+                  {isIosSafari ? t('push.iosTitle') : t('push.optInTitle')}
+                </h2>
+                <p className="text-sm text-fg-secondary break-words">
+                  {isIosSafari ? t('push.iosDesc') : t('push.optInDesc')}
+                </p>
+                <div className="btn-row">
+                  {!isIosSafari && (
+                    <button
+                      type="button"
+                      onClick={() => void handleEnablePush()}
+                      disabled={subscribing}
+                      aria-busy={subscribing}
+                      className="btn btn--secondary min-h-tap whitespace-nowrap"
+                    >
+                      {subscribing ? t('push.enabling') : t('push.turnOn')}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleDismissPush}
+                    className="btn btn--ghost min-h-tap whitespace-nowrap"
+                  >
+                    {t('push.notNow')}
+                  </button>
+                </div>
+              </div>
+            </section>
+          )}
         </div>
       ) : (
         <div className="card p-6 text-center space-y-2">

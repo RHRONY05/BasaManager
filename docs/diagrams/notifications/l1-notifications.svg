@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1700 880" width="1700" height="880" font-family="'Segoe UI', Inter, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1f1f1f"/>
+    </marker>
+  </defs>
+
+  <rect width="1700" height="880" fill="#ffffff"/>
+
+  <!-- Title & Subtitle -->
+  <text x="40" y="52" font-size="28" font-weight="700" fill="#1f1f1f">Notification Pipeline, level 1: Outbox to Channels</text>
+  <text x="40" y="82" font-size="16" fill="#3a3a3a">Atomic outbox inserts via createMany, worker SKIP LOCKED claiming, preference filtering, multi-channel delivery, and retry backoff.</text>
+
+  <!-- Legend -->
+  <g font-size="15" fill="#3a3a3a">
+    <line x1="1100" y1="36" x2="1160" y2="36" stroke="#1f1f1f" stroke-width="2.4" marker-end="url(#arrow)"/>
+    <text x="1172" y="41">call / read</text>
+    <line x1="1100" y1="64" x2="1160" y2="64" stroke="#1f1f1f" stroke-width="2.4" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <text x="1172" y="69">write / async</text>
+    <rect x="1335" y="24" width="24" height="18" rx="3" fill="#FEC8C3"/><text x="1367" y="39">external</text>
+    <rect x="1450" y="24" width="24" height="18" rx="7" fill="#BFE3FD"/><text x="1482" y="39">our code</text>
+    <rect x="1570" y="24" width="24" height="18" rx="3" fill="#FFF1B8"/><text x="1602" y="39">guard / retry</text>
+    <circle cx="1347" cy="64" r="9" fill="#E3CCFD"/><text x="1367" y="69">data store</text>
+    <rect x="1450" y="55" width="24" height="18" rx="3" fill="#C9F2D6"/><text x="1482" y="69">output</text>
+  </g>
+
+  <!-- Arrows (drawn first) -->
+  <g fill="none" stroke="#1f1f1f" stroke-width="2.4">
+    <!-- 1. Domain Tx (right=255) -> outbox (cx=420, cy=270, r=65 -> left=355) -->
+    <path d="M255,270 H351" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <!-- outbox (right=485) -> 2. Claim & Guard (595) -->
+    <path d="M485,270 H589" marker-end="url(#arrow)"/>
+    <!-- 2. Claim (right=830) -> 3. Resolve & Prefs (940) -->
+    <path d="M830,270 H934" marker-end="url(#arrow)"/>
+
+    <!-- 3. Resolve (right=1175) -> Email (y=200) & Web Push (y=345) via bus at x=1240 -->
+    <path d="M1175,270 H1228 Q1240,270 1240,258 V212 Q1240,200 1252,200 H1324" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <path d="M1240,270 V333 Q1240,345 1252,345 H1324" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+
+    <!-- 3. Resolve (x=1055, y=350) <-> push_subscriptions (cx=1070, cy=505, r=66 -> top 439) -->
+    <path d="M1055,350 V437" marker-end="url(#arrow)"/>
+    <path d="M1085,442 V354" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+
+    <!-- 3. Resolve (950, 350) -> notifications (cx=712, cy=505, r=66 -> top 439) -->
+    <path d="M950,350 V385 Q950,397 938,397 H724 Q712,397 712,409 V435" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+
+    <!-- notifications (bottom 571) -> In-App + Socket.io (1330..1615, y=450..560) -->
+    <path d="M712,571 V608 Q712,620 724,620 H1460 Q1472,620 1472,608 V564" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+
+    <!-- Failure paths from Email (1615, 200) & Web Push (1615, 345) -> 4. Retry & Backoff (595..1615, y=695..805) -->
+    <path d="M1615,200 H1648 Q1660,200 1660,212 V738 Q1660,750 1648,750 H1621" marker-end="url(#arrow)"/>
+    <path d="M1615,345 H1660" />
+
+    <!-- 4. Retry & Backoff (595, 750) -> outbox (cx=420, cy=270, r=65 -> bottom 335) -->
+    <path d="M595,750 H432 Q420,750 420,738 V339" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+  </g>
+
+  <!-- 1. Domain Tx / Cron -->
+  <rect x="35" y="195" width="220" height="150" rx="14" fill="#BFE3FD"/>
+  <text x="145" y="232" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">1. Domain Tx / Cron</text>
+  <text x="145" y="260" font-size="13" fill="#3a3a3a" text-anchor="middle">auth · billing · payments</text>
+  <text x="145" y="282" font-size="13" fill="#3a3a3a" text-anchor="middle">issueReminders · lateFees</text>
+  <text x="145" y="308" font-size="13" font-weight="600" fill="#1f1f1f" text-anchor="middle">Writes outbox in same $tx</text>
+  <text x="145" y="328" font-size="12" fill="#3a3a3a" text-anchor="middle">(rollback deletes both)</text>
+
+  <!-- outbox store -->
+  <circle cx="420" cy="270" r="65" fill="#E3CCFD"/>
+  <text x="420" y="262" font-size="19" font-weight="700" fill="#1f1f1f" text-anchor="middle">outbox</text>
+  <text x="420" y="284" font-size="12" fill="#3a3a3a" text-anchor="middle">bm_app: INSERT only</text>
+  <text x="420" y="302" font-size="12" fill="#3a3a3a" text-anchor="middle">bm_worker: full</text>
+
+  <!-- 2. Claim & Guard -->
+  <rect x="595" y="190" width="235" height="160" rx="14" fill="#BFE3FD"/>
+  <text x="712" y="226" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">2. Claim &amp; Guard</text>
+  <text x="712" y="254" font-size="13" fill="#3a3a3a" text-anchor="middle">deliverOutbox (every 15s)</text>
+  <text x="712" y="276" font-size="13" fill="#3a3a3a" text-anchor="middle">Recover locks &gt; 5 min old</text>
+  <text x="712" y="298" font-size="13" fill="#3a3a3a" text-anchor="middle">Legacy auth done via migration</text>
+  <text x="712" y="320" font-size="13" fill="#3a3a3a" text-anchor="middle">Skip suspended orgs</text>
+
+  <!-- 3. Resolve & Prefs -->
+  <rect x="940" y="190" width="235" height="160" rx="6" fill="#FFF1B8"/>
+  <text x="1057" y="226" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">3. Resolve &amp; Prefs</text>
+  <text x="1057" y="254" font-size="13" fill="#3a3a3a" text-anchor="middle">resolveDeliveryPlan()</text>
+  <text x="1057" y="276" font-size="13" fill="#3a3a3a" text-anchor="middle">resolvePreferences() per user</text>
+  <text x="1057" y="298" font-size="13" fill="#3a3a3a" text-anchor="middle">Locked types forced ON</text>
+  <text x="1057" y="320" font-size="13" fill="#3a3a3a" text-anchor="middle">Role links (/l, /c, /t)</text>
+
+  <!-- notifications store -->
+  <circle cx="712" cy="505" r="66" fill="#E3CCFD"/>
+  <text x="712" y="498" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">notifications</text>
+  <text x="712" y="520" font-size="13" fill="#3a3a3a" text-anchor="middle">own_rows RLS</text>
+  <text x="712" y="538" font-size="13" fill="#3a3a3a" text-anchor="middle">read_at, link</text>
+
+  <!-- push_subscriptions store -->
+  <circle cx="1070" cy="505" r="66" fill="#E3CCFD"/>
+  <text x="1070" y="496" font-size="17" font-weight="700" fill="#1f1f1f" text-anchor="middle">push_subs</text>
+  <text x="1070" y="518" font-size="13" fill="#3a3a3a" text-anchor="middle">endpoint, p256dh</text>
+  <text x="1070" y="536" font-size="13" fill="#3a3a3a" text-anchor="middle">auth, last_success</text>
+
+  <!-- Right Channel 1: Email -->
+  <rect x="1330" y="145" width="285" height="110" rx="6" fill="#FEC8C3"/>
+  <text x="1472" y="182" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">Email (React Email)</text>
+  <text x="1472" y="208" font-size="13" fill="#3a3a3a" text-anchor="middle">renderOutboxEmail() HTML + text</text>
+  <text x="1472" y="230" font-size="13" fill="#3a3a3a" text-anchor="middle">nodemailer -&gt; Resend / Mailpit</text>
+
+  <!-- Right Channel 2: Web Push -->
+  <rect x="1330" y="290" width="285" height="110" rx="6" fill="#FEC8C3"/>
+  <text x="1472" y="327" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">Web Push (VAPID)</text>
+  <text x="1472" y="353" font-size="13" fill="#3a3a3a" text-anchor="middle">webpush.sendNotification()</text>
+  <text x="1472" y="375" font-size="13" fill="#3a3a3a" text-anchor="middle">404/410 del · 5xx best-effort</text>
+
+  <!-- Right Channel 3: In-App + Socket.io -->
+  <rect x="1330" y="450" width="285" height="110" rx="6" fill="#C9F2D6"/>
+  <text x="1472" y="487" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">In-App + Socket.io</text>
+  <text x="1472" y="513" font-size="13" fill="#3a3a3a" text-anchor="middle">NotificationBell &amp; /notifications</text>
+  <text x="1472" y="535" font-size="13" fill="#3a3a3a" text-anchor="middle">Invalidates TanStack Query live</text>
+
+  <!-- 4. Retry & Backoff -->
+  <rect x="595" y="695" width="1020" height="110" rx="6" fill="#FFF1B8"/>
+  <text x="1105" y="730" font-size="19" font-weight="700" fill="#1f1f1f" text-anchor="middle">4. Error Sanitization &amp; Exponential Backoff</text>
+  <text x="1105" y="758" font-size="14" fill="#3a3a3a" text-anchor="middle">sanitizeOutboxError() redacts tokens/SMTP passwords (max 500 chars) · Attempts 1–4: pending + [1m, 5m, 30m, 2h, 12h]</text>
+  <text x="1105" y="782" font-size="14" fill="#3a3a3a" text-anchor="middle">Attempt 5: status = 'failed', locked_at = null (surfaced in admin_health view for operator review)</text>
+
+  <!-- Arrow Labels (drawn last so nothing clips them) -->
+  <g font-size="13" fill="#1f1f1f" text-anchor="middle">
+    <text x="303" y="258" font-weight="700">createMany</text>
+    <text x="537" y="258" font-weight="700">SKIP LOCKED</text>
+    <text x="882" y="258" font-weight="700">batch &lt;= 50</text>
+    <text x="1282" y="188" font-weight="700">SMTP mail</text>
+    <text x="1282" y="333" font-weight="700">VAPID push</text>
+    <text x="1045" y="422" text-anchor="end">read devices</text>
+    <text x="1095" y="422" text-anchor="start">del 404/410</text>
+    <text x="828" y="385" font-weight="700">CAS _delivery + insert (in-app first)</text>
+    <text x="1100" y="608" font-weight="700">Redis Emitter -&gt; notification:new &amp; bill:updated</text>
+    <text x="505" y="738" font-weight="700">requeue backoff</text>
+  </g>
+  <text x="1648" y="555" font-size="14" font-weight="700" fill="#1f1f1f" text-anchor="middle" transform="rotate(-90 1648 555)">email error</text>
+</svg>

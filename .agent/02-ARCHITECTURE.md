@@ -191,8 +191,7 @@ CLOCK_OVERRIDE=                      # ISO datetime; env.ts refuses it unless AP
   a landlord account (or completes an invite).
 - **Org context:** the client sends `X-Org-Id`; the server checks an active membership and loads the role.
   Never trust a role sent by the client.
-- **Sockets:** the handshake reads `bm_at` from the cookie header; invalid → connection refused. On
-  membership change or logout-all the server disconnects that user's sockets (`io.in('user:<id>').disconnectSockets()`).
+- **Sockets:** the handshake reads `bm_at` from the cookie header; invalid or revoked → connection refused (`prisma.session` lookup is mandatory). On connect, sockets join `user:<id>`, `family:<familyId>`, and (for active landlords/caretakers) `org:<id>`. On caretaker removal, `leaveOrgRoom` removes them from `org:<id>` and `emitSessionRevoked` disconnects sockets (`io.in('user:<id>').disconnectSockets()`; refresh reuse detection revokes only `onlyFamilyId`).
 
 ## Multi-tenancy and RLS (summary — SQL in 03)
 - Every org-owned table has `org_id uuid not null`. The service layer always filters by the current org,
@@ -216,10 +215,12 @@ checks always happen in one place.
 ```
 service transaction ── insert domain change ──┬── insert outbox row (same tx)
                                               ▼
-worker deliverOutbox (every 15 s, SKIP LOCKED batch of 50)
-  → fan out per recipient + preference → insert notifications row (in-app) → emit socket `notification:new`
-  → email (React Email → nodemailer)   → web push (web-push; 404/410 = delete subscription)
-  → mark done | retry with backoff 1m,5m,30m,2h,12h | after 5 tries: failed (admin health screen)
+worker deliverOutbox (every 15 s, SKIP LOCKED batch of 50, stale-lock recovery increments attempts)
+  → fan out per recipient + preference (all DB lookups scoped by `org_id` + active membership)
+  → insert `notifications` row atomically with CAS `_delivery` progress checkpoint → emit socket events
+  → email per recipient (nodemailer 20 s timeouts, resumable via `_delivery.emailKeys`, only email errors retry)
+  → web push best-effort per subscription (`web-push` 10 s timeout; 404/410 deletes sub; other errors log without endpoint/keys and continue)
+  → CAS finalize done | CAS retry with backoff 1m,5m,30m,2h,12h | after 5 tries: failed (admin health screen)
 ```
 
 ## Files

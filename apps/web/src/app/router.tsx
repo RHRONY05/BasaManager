@@ -8,6 +8,7 @@ import RouteError from '../pages/shared/RouteError';
 import NotFound from '../pages/shared/NotFound';
 import { pageLoaders, type RoutePath } from '../lib/router/preload';
 import { RequireAuth, RequireRole, RedirectIfSignedIn } from './auth/guards';
+import { useAuth } from './auth/AuthContext';
 
 // Pages are React.lazy components (not route `lazy`): React Router resolves route `lazy` inside the
 // navigation, so the URL and active nav would not change until the chunk arrives. With React.lazy the
@@ -25,6 +26,17 @@ function page(path: RoutePath): ComponentType {
 const Landing = page('/');
 const Login = page('/login');
 const Signup = page('/signup');
+
+function RoleAwareLayout() {
+  const { role } = useAuth();
+  if (role === 'landlord' || role === 'caretaker') {
+    return <LandlordLayout />;
+  }
+  if (role === 'admin') {
+    return <AdminLayout />;
+  }
+  return <TenantLayout />;
+}
 
 export const router = createBrowserRouter([
   {
@@ -234,6 +246,21 @@ export const router = createBrowserRouter([
       {
         index: true,
         Component: page('/account'),
+      },
+    ],
+  },
+  {
+    path: '/notifications',
+    element: (
+      <RequireAuth>
+        <RoleAwareLayout />
+      </RequireAuth>
+    ),
+    errorElement: <RouteError />,
+    children: [
+      {
+        index: true,
+        Component: page('/notifications'),
       },
     ],
   },

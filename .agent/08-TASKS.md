@@ -94,7 +94,7 @@ V0 Preflight ─▶ V1 Monorepo + CI ─▶ V2 Design ─▶ V3 Infra walking sk
   - **Tests:** SSLCommerz integration list; `pay-online.spec.ts`. Manual staging check with an SSLCommerz sandbox test card, logged with screenshots.
   - **AC:** a sandbox payment on staging marks the bill paid via IPN; replaying the same IPN changes nothing.
 
-- [ ] **V11 Notifications** — N1–N4, B5
+- [x] **V11 Notifications** — N1–N4, B5
   - Outbox + worker delivery, in-app bell (live), email templates (React Email), web push (VAPID, service worker, opt-in UX, iOS guidance), preferences, reminder + late-fee jobs wired to outbox, `/notifications`.
   - Outbox worker delivery: mark pre-V11 pending auth rows sent or skip rows older than worker cut-over.
   - Docs: `features/notifications.md`, `concepts/realtime-socketio.md`, `concepts/notification-pipeline-outbox.md`, `concepts/web-push-from-zero.md`.

@@ -1,27 +1,105 @@
 # Real-time with Socket.io
 
-> **Stub.** Written in task V11. Scope: rooms, auth handshake, Redis adapter.
+> How BasaManager authenticates WebSocket connections from `httpOnly` cookies, scopes broadcasts with rooms, and bridges the worker process to browser tabs via Redis.
 
 ## What problem it solves
 
-Written in task V11.
+Without a live push channel, a tenant waiting for a new bill or a payment confirmation has to hit Refresh or wait for slow HTTP polling. Polling every few seconds wastes mobile battery and pounds the API with empty `304`/`200` checks.
+
+On the flip side, opening raw WebSockets creates three classic bugs:
+
+1. **Unauthenticated sockets**: Browser `WebSocket` connections cannot easily attach custom `Authorization: Bearer` headers, so teams sometimes leak events or fall back to putting JWTs in query strings (which leak into server logs and browser history).
+2. **Broken multi-process broadcasts**: Our background worker (`apps/worker`) is a separate Node process from the API server (`apps/api`). When `deliverOutbox` finishes delivering a notification, it does not hold the user's open TCP socket.
+3. **Bundle bloat on public pages**: Loading `socket.io-client` upfront forces visitors on `/` and `/login` to download WebSocket code they cannot even use yet.
+
+BasaManager solves all three with cookie-authenticated Socket.io, server-verified room joins, `@socket.io/redis-adapter` + `@socket.io/redis-emitter`, and a dynamic `import('socket.io-client')` wrapper.
 
 ## How it works here
 
-Written in task V11.
+1. **Cookie-Based Handshake Auth (`io.use`)**:
+   In [`apps/api/src/realtime/io.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/api/src/realtime/io.ts), `attachRealtime` attaches Socket.io to the Express HTTP server (`cors: { origin: env.APP_URL, credentials: true }`). Before any socket connects:
+   - Middleware parses the `bm_at` JWT cookie from `socket.handshake.headers.cookie` (`COOKIE_ACCESS_NAME`).
+   - Verifies the JWT signature and expiry with `verifyAccessToken`.
+   - Unconditionally checks the `sessions` table in Postgres (`prisma.session.findUnique`) to confirm the session (`payload.sid`) still exists and `revokedAt === null`.
+   - Rejects unauthenticated or revoked handshakes with `connect_error`.
+2. **Rooms & Authorization**:
+   - On connection, every socket automatically joins `user:${userId}`, `family:${familyId}`, and (for active `landlord` or `caretaker` memberships) `org:${orgId}`.
+   - Clients can request `room:join` / `room:leave` with `{ type: 'building' | 'request', id: uuid }`. The server validates `canJoinRoom(prisma, userId, type, id)` inside `db.$tx` (checking landlord org ownership, caretaker `caretaker_buildings` assignment, or tenant active/notice lease) before calling `socket.join(...)`.
+   - When a landlord updates caretaker building assignments, [`apps/api/src/realtime/emit.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/api/src/realtime/emit.ts) (`updateCaretakerBuildingRooms`) immediately moves that caretaker's open sockets between `building:<id>` rooms. When a member is removed, `leaveOrgRoom` removes them from `org:<id>` and `emitSessionRevoked` disconnects sockets; refresh-token reuse detection scopes revocation via `{ onlyFamilyId: session.familyId }`.
+3. **Redis Adapter (API) + Redis Emitter (Worker)**:
+   - `attachRealtime` creates two duplicated Redis clients (`pubClient`, `subClient`) and mounts `@socket.io/redis-adapter`.
+   - The worker (`apps/worker/src/jobs/deliverOutbox.ts`) uses `@socket.io/redis-emitter` (`new Emitter(ctx.redis)`) to publish `notification:new` (to `user:<id>`) and domain invalidation events (`bill:updated`, `payment:updated`, `notice:posted`) through Redis without running its own HTTP/WebSocket server.
+4. **Lazy Client & Cache Invalidation**:
+   - [`apps/web/src/lib/socket.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/web/src/lib/socket.ts) dynamically imports `socket.io-client` (`await import('socket.io-client')`) with `withCredentials: true` only inside [`apps/web/src/app/RealtimeProvider.tsx`](https://github.com/RHRONY05/BasaManager/blob/main/apps/web/src/app/RealtimeProvider.tsx) when `status === 'signedIn'`.
+   - Events trigger targeted TanStack Query invalidations (`keys.notifications()`, `keys.unreadNotificationCount()`, `['bills']`, `['payments']`, `keys.dues()`) instead of duplicating server state in a second client store.
 
 ## Diagram
 
-Written in task V11.
+```mermaid
+sequenceDiagram
+  autonumber
+  participant B as Browser (RealtimeProvider)
+  participant API as API Server (attachRealtime)
+  participant DB as PostgreSQL (sessions & memberships)
+  participant R as Redis (Adapter Pub/Sub)
+  participant W as Worker (Redis Emitter)
+
+  B->>API: Socket.io handshake (Cookie: bm_at=...)
+  API->>API: verifyAccessToken(bm_at)
+  API->>DB: session.findUnique({ id: payload.sid })
+  alt Missing token, bad JWT, or session revoked
+    API-->>B: connect_error (rejected)
+  else Valid active session
+    API->>API: socket.join("user:" + userId), socket.join("family:" + familyId), and org:<id> for staff
+    API-->>B: connect
+  end
+
+  Note over W,R: Later, worker delivers an outbox notification
+  W->>R: Emitter.to("user:" + userId).emit("notification:new", { id, type, title, link })
+  R-->>API: Pub/Sub frame delivered to API Socket.io adapter
+  API-->>B: notification:new
+  B->>B: queryClient.invalidateQueries(notifications & unread-count)
+```
 
 ## Gotchas
 
-Written in task V11.
+1. **Cookie `SameSite` and origin alignment**:
+   Socket.io sends `bm_at` automatically because `withCredentials: true` is enabled and Vite proxies `/socket.io` (with `ws: true` in [`apps/web/vite.config.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/web/vite.config.ts)) on the same origin, matching `cors.origin = env.APP_URL`.
+2. **Short-lived `bm_at` during long-lived tabs**:
+   Access tokens expire after 15 minutes (`JWT_ACCESS_TTL_SECONDS`). Because Socket.io does not automatically retry handshake middleware rejections, [`RealtimeProvider.tsx`](https://github.com/RHRONY05/BasaManager/blob/main/apps/web/src/app/RealtimeProvider.tsx) catches auth `connect_error` events, invokes the single-flight `runSingleFlightRefresh('/socket.io')` from [`client.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/web/src/lib/api/client.ts), and calls `socket.connect()` with capped exponential backoff (stopping cleanly if refresh fails/session is signed out).
+3. **Socket events are best-effort signals, not source of truth**:
+   Socket.io payloads only carry IDs and summaries (never sensitive amounts or secrets), and trigger a TanStack Query refetch. If a client was offline when `notification:new` fired, the notification is still safely stored in Postgres (`notifications`) and loads on next focus or page load.
+4. **Session revocation must check Postgres, not just JWT expiry**:
+   Because JWTs are stateless until they expire, `io.use` explicitly queries `prisma.session.findUnique` so a revoked session cannot open a new socket before its 15-minute JWT expires, while `emitSessionRevoked` kicks already-connected sockets immediately.
 
 ## Where in code
 
-Written in task V11.
+- [`apps/api/src/realtime/io.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/api/src/realtime/io.ts): `attachRealtime`, `bm_at` cookie handshake auth, `user:<id>` / `family:<id>` / staff `org:<id>` auto-join, `canJoinRoom`, and Redis adapter setup.
+- [`apps/api/src/realtime/emit.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/api/src/realtime/emit.ts): `emitSessionRevoked`, `leaveOrgRoom`, and `updateCaretakerBuildingRooms`.
+- [`apps/api/src/server.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/api/src/server.ts): Calls `attachRealtime` on boot and `realtime.close()` on graceful shutdown.
+- [`apps/worker/src/jobs/deliverOutbox.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/worker/src/jobs/deliverOutbox.ts): `resolveEmitter` (`@socket.io/redis-emitter`) emitting `notification:new`, `bill:updated`, `payment:updated`, and `notice:posted`.
+- [`apps/web/src/lib/socket.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/web/src/lib/socket.ts): Lazy dynamic import of `socket.io-client`.
+- [`apps/web/src/app/RealtimeProvider.tsx`](https://github.com/RHRONY05/BasaManager/blob/main/apps/web/src/app/RealtimeProvider.tsx): Lifecycle management, TanStack Query invalidation, `session:revoked` sign-out, and reconnect indicator.
+- [`apps/api/test/auth/realtime.int.test.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/api/test/auth/realtime.int.test.ts) & [`tests/e2e/notifications.spec.ts`](https://github.com/RHRONY05/BasaManager/blob/main/tests/e2e/notifications.spec.ts): Integration and E2E tests proving cookie handshake auth, revocation kick, and live bell updates.
 
 ## Self-check
 
-Written in task V11.
+<details>
+<summary>1. Why does Socket.io read <code>bm_at</code> from cookies instead of accepting a userId or token in the query string?</summary>
+Query strings appear in proxy access logs, error reports, and browser history. Reading the <code>httpOnly</code> <code>bm_at</code> cookie during the HTTP upgrade handshake keeps tokens invisible to JavaScript and logs, and verifying the JWT + Postgres session prevents impersonation.
+</details>
+
+<details>
+<summary>2. How can the background worker emit <code>notification:new</code> to a browser tab connected to the API server?</summary>
+The API server mounts <code>@socket.io/redis-adapter</code>, and the worker uses <code>@socket.io/redis-emitter</code> against the same Redis instance. When the worker calls <code>emitter.to('user:' + id).emit(...)</code>, Redis pub/sub delivers the message to the API server, which writes it to the user's open Socket.io connection.
+</details>
+
+<details>
+<summary>3. What happens if a tenant tries to send <code>room:join</code> for another building's ID?</summary>
+<code>canJoinRoom</code> runs inside <code>db.$tx</code> and checks whether the user is the landlord, an assigned caretaker, or has an active/notice lease in that building. Because none of those match, the server replies <code>{ ok: false, error: 'Forbidden' }</code> via the Socket.io ack callback and does not join the room.
+</details>
+
+<details>
+<summary>4. Why does <code>apps/web/src/lib/socket.ts</code> use a dynamic <code>import('socket.io-client')</code>?</summary>
+Public routes like <code>/</code> and <code>/login</code> do not connect to Socket.io. Dynamic import splits <code>socket.io-client</code> into an async chunk so unauthenticated visitors pay zero extra bytes on initial load, keeping bundle budgets small.
+</details>

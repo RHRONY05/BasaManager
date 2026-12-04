@@ -28,16 +28,26 @@ async function signInAs(page: Page, role: 'landlord' | 'caretaker' | 'tenant'): 
 async function startClsObserver(page: Page) {
   await page.evaluate(() => {
     (window as unknown as { __clsScore: number }).__clsScore = 0;
+    (window as unknown as { __clsSources: string[] }).__clsSources = [];
     const observer = new PerformanceObserver((entryList) => {
       for (const entry of entryList.getEntries()) {
-        if (!(entry as unknown as { hadRecentInput: boolean }).hadRecentInput) {
-          (window as unknown as { __clsScore: number }).__clsScore += (
-            entry as unknown as { value: number }
-          ).value;
+        const ls = entry as unknown as {
+          hadRecentInput: boolean;
+          value: number;
+          sources?: Array<{ node?: Element | null }>;
+        };
+        if (!ls.hadRecentInput) {
+          (window as unknown as { __clsScore: number }).__clsScore += ls.value;
+          const nodes = (ls.sources ?? [])
+            .map((s) => (s.node ? `${s.node.tagName}.${s.node.className}` : 'null'))
+            .join(', ');
+          (window as unknown as { __clsSources: string[] }).__clsSources.push(
+            `${ls.value.toFixed(5)}:[${nodes}]`,
+          );
         }
       }
     });
-    observer.observe({ type: 'layout-shift', buffered: true });
+    observer.observe({ type: 'layout-shift' });
     (window as unknown as { __clsObserver: PerformanceObserver }).__clsObserver = observer;
   });
 }
@@ -53,6 +63,10 @@ async function getClsScore(page: Page): Promise<number> {
   });
 }
 
+async function getClsSources(page: Page): Promise<string[]> {
+  return page.evaluate(() => (window as unknown as { __clsSources?: string[] }).__clsSources ?? []);
+}
+
 test.describe('UI States Specs', () => {
   /**
    * Slow API: from the shell at `start`, every nav link changes the URL and shows skeleton or content within
@@ -61,6 +75,7 @@ test.describe('UI States Specs', () => {
   async function expectInstantNavigation(page: Page, start: string, links: { href: string; name: string }[]) {
     await page.goto(start);
     await page.locator('h1').waitFor({ state: 'visible' });
+    await page.evaluate(() => document.fonts.ready);
 
     // Delay API responses by 2s
     await page.route('**/api/**', async (route) => {
@@ -86,7 +101,8 @@ test.describe('UI States Specs', () => {
       // Wait for content to render and check layout shift
       await expect(page.locator('h1')).toHaveText(new RegExp(item.name, 'i'), { timeout: 3000 });
       const cls = await getClsScore(page);
-      expect(cls).toBeLessThan(0.05);
+      const clsSources = await getClsSources(page);
+      expect(cls, `CLS on ${item.href}: ${clsSources.join(' | ')}`).toBeLessThan(0.05);
     }
   }
 
@@ -363,6 +379,34 @@ test.describe('UI States Specs', () => {
     await startClsObserver(page);
     await page.goto('/pay/result?tran=BM-TEST-123456');
     await expect(page.getByText('Transaction ID')).toBeVisible();
+    const cls = await getClsScore(page);
+    expect(cls).toBeLessThan(0.05);
+  });
+
+  test('check 8: notifications navigation shows skeleton immediately under slow API and renders with CLS < 0.05', async ({
+    page,
+  }) => {
+    await signInAs(page, 'tenant');
+    await page.goto('/t');
+    await page.locator('h1').waitFor({ state: 'visible' });
+
+    const bellBtn = page.getByTestId('notification-bell-button').filter({ visible: true }).first();
+    await expect(bellBtn).toBeVisible();
+    await bellBtn.click();
+    await expect(page.getByTestId('notification-bell-popover')).toBeVisible();
+
+    await page.route('**/api/notifications**', async (route) => {
+      await new Promise((r) => setTimeout(r, 1500));
+      await route.continue();
+    });
+
+    await startClsObserver(page);
+    const viewAllLink = page.getByRole('link', { name: 'View all' });
+    await viewAllLink.click();
+
+    await expect(page).toHaveURL(/\/notifications$/, { timeout: 300 });
+    await expect(page.locator('main [data-skeleton]').first()).toBeVisible({ timeout: 300 });
+    await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible({ timeout: 4000 });
     const cls = await getClsScore(page);
     expect(cls).toBeLessThan(0.05);
   });

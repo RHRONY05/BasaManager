@@ -4932,6 +4932,14 @@
           "columns": [
             "org_id"
           ]
+        },
+        {
+          "name": "outbox_reminder_dedupe",
+          "def": "CREATE UNIQUE INDEX outbox_reminder_dedupe ON public.outbox USING btree (((payload -\u003e\u003e 'dedupeKey'::text))) WHERE (payload ? 'dedupeKey'::text)",
+          "table": "public.outbox",
+          "columns": [
+            "expr"
+          ]
         }
       ],
       "constraints": [
@@ -6798,6 +6806,24 @@
       "name": "public.app_find_invitation",
       "return_type": "record",
       "arguments": "p_token_hash bytea",
+      "type": "FUNCTION"
+    },
+    {
+      "name": "public.app_void_payment",
+      "return_type": "void",
+      "arguments": "p_org_id uuid, p_payment_id uuid",
+      "type": "FUNCTION"
+    },
+    {
+      "name": "public.app_find_payment_intent_by_tran_id",
+      "return_type": "record",
+      "arguments": "p_tran_id text",
+      "type": "FUNCTION"
+    },
+    {
+      "name": "public.app_find_stale_payment_intents",
+      "return_type": "record",
+      "arguments": "p_cutoff_minutes integer",
       "type": "FUNCTION"
     }
   ],

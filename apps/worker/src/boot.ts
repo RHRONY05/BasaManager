@@ -1,12 +1,11 @@
-import type { Env } from '@bm/api/config/env';
 import type { Db } from '@bm/api/config/db';
 import { pingRedis, type RedisClient } from '@bm/api/config/redis';
 import type { Logger } from 'pino';
 import cron, { type ScheduledTask } from 'node-cron';
-import type { Job } from './jobs';
+import type { Job, WorkerEnv } from './jobs';
 
 export interface WorkerDeps {
-  env: Pick<Env, 'APP_ENV'> & Partial<Pick<Env, 'STORAGE_DRIVER'>>;
+  env: WorkerEnv;
   logger: Logger;
   redis: RedisClient;
   prisma?: Db;

@@ -151,7 +151,7 @@ in CI, so docs and code can't drift.
 | `GET /notifications?cursor=` · `GET /notifications/unread-count` | user | |
 | `POST /notifications/:id/read` · `POST /notifications/read-all` | user | |
 | `GET /notification-preferences` · `PUT /notification-preferences` | user | security types can't be disabled → `VALIDATION_FAILED` |
-| `POST /push/subscriptions` · `DELETE /push/subscriptions` | user | `{endpoint, keys:{p256dh, auth}}` upsert by endpoint |
+| `POST /push/subscriptions` · `DELETE /push/subscriptions` | user | `{endpoint, keys:{p256dh, auth}}` keyed by endpoint; in `staging`/`prod` allows only `https:` port 443 on known push hosts (`fcm.googleapis.com`, `*.push.services.mozilla.com`, `*.notify.windows.com`, `web.push.apple.com`, `*.push.apple.com`), no IP literals (`VALIDATION_FAILED`); cross-user endpoint reassign requires matching `p256dh` + `auth` keys else `409 CONFLICT` |
 
 ## Reports & dashboards
 | Method & path | Auth | Notes |
@@ -191,8 +191,8 @@ key `test:clock`). `POST /test/run-job` `{job}` runs a worker job synchronously.
 | `maintenance:updated` | `request:<id>`, `building:<id>` | `{requestId, status, eventId}` |
 | `notice:posted` | `building:<id>` | `{noticeId}` |
 | `file:ready` | `user:<id>` | `{fileId, kind}` |
-| `session:revoked` | `user:<id>` | `{}` → client signs out |
-Client → server: `room:join` `{type:'request'|'building', id}` (authorised server-side), `room:leave`.
+| `session:revoked` | `user:<id>` / `family:<id>` | `{}` → client signs out (reuse detection targets `family:<id>`) |
+Staff (`landlord`/`caretaker`) sockets auto-join `org:<id>` on connect (and leave via `leaveOrgRoom` on removal). Client → server: `room:join` `{type:'request'|'building', id}` (authorised server-side), `room:leave`.
 
 ## Outbox event types
 `user.verify_email`, `user.password_reset`, `user.security_alert`, `invite.sent`, `bill.issued`,
@@ -206,7 +206,7 @@ Client → server: `room:join` `{type:'request'|'building', id}` (authorised ser
 |---|---|---|
 | `generateBills` | daily 00:10 | For buildings whose `bill_day` is today: Rule 1 for every active lease |
 | `applyLateFees` | daily 00:20 | Rule 4 |
-| `issueReminders` | daily 09:00 | 3 days before, on, +1, +7 days after due → outbox (deduplicated by `(billId, kind)` in Redis + a unique key in outbox payload) |
+| `issueReminders` | daily 09:00 | 3 days before, on, +1, +7 days after due → outbox (deduplicated by `(billId, kind)` in Redis + `ON CONFLICT DO NOTHING` on `outbox_reminder_dedupe` index `(payload->>'dedupeKey')`) |
 | `recheckPaymentIntents` | every 10 min | Rule 8.5; `expired` after 24 h |
 | `autoCloseRequests` | daily 01:00 | `resolved` > 7 days → `closed` |
 | `monthlyStatements` | 1st, 06:00 | building statements for last month → email landlords |

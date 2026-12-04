@@ -10,14 +10,28 @@ export function getRealtimeServer(): SocketIOServer | null {
   return ioInstance;
 }
 
+export interface EmitSessionRevokedOptions {
+  onlyFamilyId?: string;
+  exceptFamilyId?: string;
+}
+
 /**
- * Emits session:revoked to all connected sockets of the specified user and disconnects them.
+ * Emits session:revoked to connected sockets of the specified user (or session family) and disconnects them.
  */
-export async function emitSessionRevoked(userId: string): Promise<void> {
+export async function emitSessionRevoked(userId: string, options?: EmitSessionRevokedOptions): Promise<void> {
   if (!ioInstance) return;
+  if (options?.onlyFamilyId) {
+    const familyRoom = `family:${options.onlyFamilyId}`;
+    ioInstance.in(familyRoom).emit('session:revoked', {});
+    await ioInstance.in(familyRoom).disconnectSockets(true);
+    return;
+  }
   const userRoom = `user:${userId}`;
-  ioInstance.in(userRoom).emit('session:revoked', {});
-  await ioInstance.in(userRoom).disconnectSockets(true);
+  const target = options?.exceptFamilyId
+    ? ioInstance.in(userRoom).except(`family:${options.exceptFamilyId}`)
+    : ioInstance.in(userRoom);
+  target.emit('session:revoked', {});
+  await target.disconnectSockets(true);
 }
 
 /**
@@ -41,4 +55,12 @@ export async function updateCaretakerBuildingRooms(
   if (joinRooms.length > 0) {
     await ioInstance.in(userRoom).socketsJoin(joinRooms);
   }
+}
+
+/**
+ * Removes all sockets of a user from an organisation room when their membership is revoked/removed.
+ */
+export async function leaveOrgRoom(userId: string, orgId: string): Promise<void> {
+  if (!ioInstance) return;
+  await ioInstance.in(`user:${userId}`).socketsLeave(`org:${orgId}`);
 }

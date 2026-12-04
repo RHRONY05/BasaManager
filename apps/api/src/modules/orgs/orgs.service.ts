@@ -7,7 +7,7 @@ import { clock } from '../../lib/clock';
 import { sha256 } from '../../lib/tokens';
 import { deliverOutboxNow } from '../../config/mailer';
 import { createLogger } from '../../lib/logger';
-import { emitSessionRevoked, updateCaretakerBuildingRooms } from '../../realtime/emit';
+import { emitSessionRevoked, leaveOrgRoom, updateCaretakerBuildingRooms } from '../../realtime/emit';
 
 const logger = createLogger({ level: 'info' });
 
@@ -444,6 +444,7 @@ export class OrgsService {
     });
 
     if (result.userId) {
+      await leaveOrgRoom(result.userId, tenantCtx.orgId!);
       await emitSessionRevoked(result.userId);
     }
 
