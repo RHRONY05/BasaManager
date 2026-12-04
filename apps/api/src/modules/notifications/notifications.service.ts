@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import { ErrorCode } from '@bm/shared/errors';
 import {
   isLockedNotificationType,
@@ -15,6 +16,31 @@ import type {
 import type { Db, Prisma } from '../../config/db';
 import { ApiError } from '../../lib/ApiError';
 import { clock } from '../../lib/clock';
+
+const EXACT_PUSH_HOSTS = new Set([
+  'fcm.googleapis.com',
+  'updates.push.services.mozilla.com',
+  'web.push.apple.com',
+]);
+
+const SUFFIX_PUSH_HOSTS = ['.push.services.mozilla.com', '.notify.windows.com', '.push.apple.com'] as const;
+
+function isAllowedPushHost(rawHostname: string): boolean {
+  const host = rawHostname.toLowerCase().replace(/\.$/, '');
+  if (!host) return false;
+  if (EXACT_PUSH_HOSTS.has(host)) return true;
+  return SUFFIX_PUSH_HOSTS.some((suffix) => host.length > suffix.length && host.endsWith(suffix));
+}
+
+function isIpLiteralHost(rawHostname: string): boolean {
+  const unbracketed =
+    rawHostname.startsWith('[') && rawHostname.endsWith(']') ? rawHostname.slice(1, -1) : rawHostname;
+  return isIP(unbracketed) !== 0;
+}
+
+function isUniqueConstraintError(err: unknown): boolean {
+  return typeof err === 'object' && err !== null && 'code' in err && err.code === 'P2002';
+}
 
 interface NotificationRow {
   id: string;
@@ -226,43 +252,117 @@ export class NotificationsService {
       throw ApiError.validation([{ path: 'endpoint', message: 'Invalid push endpoint URL' }]);
     }
 
-    const requireHttps = this.appEnv === 'staging' || this.appEnv === 'prod';
-    const isAllowed = requireHttps
+    const isRestrictedEnv = this.appEnv !== 'test' && this.appEnv !== 'dev';
+    const isAllowedProtocol = isRestrictedEnv
       ? parsedUrl.protocol === 'https:'
       : parsedUrl.protocol === 'http:' || parsedUrl.protocol === 'https:';
 
-    if (!isAllowed) {
+    if (!isAllowedProtocol) {
       throw ApiError.validation([
         {
           path: 'endpoint',
-          message: requireHttps
+          message: isRestrictedEnv
             ? 'Push endpoint URL must use https'
             : 'Push endpoint URL must use http or https',
         },
       ]);
     }
 
-    const subscription = await this.prisma.pushSubscription.upsert({
-      where: { endpoint: input.endpoint },
-      create: {
-        userId,
-        endpoint: input.endpoint,
-        p256dh: input.keys.p256dh,
-        auth: input.keys.auth,
-        userAgent,
-      },
-      update: {
-        userId,
-        p256dh: input.keys.p256dh,
-        auth: input.keys.auth,
-        userAgent,
-      },
-      select: {
-        id: true,
-        endpoint: true,
-        createdAt: true,
-      },
-    });
+    if (parsedUrl.username !== '' || parsedUrl.password !== '') {
+      throw ApiError.validation([
+        {
+          path: 'endpoint',
+          message: 'Push endpoint URL must not include credentials',
+        },
+      ]);
+    }
+
+    if (isRestrictedEnv) {
+      if (parsedUrl.port !== '') {
+        throw ApiError.validation([
+          {
+            path: 'endpoint',
+            message: 'Push endpoint URL must use the default HTTPS port (443)',
+          },
+        ]);
+      }
+      if (isIpLiteralHost(parsedUrl.hostname)) {
+        throw ApiError.validation([
+          {
+            path: 'endpoint',
+            message: 'Push endpoint URL must not use an IP-literal host',
+          },
+        ]);
+      }
+      if (!isAllowedPushHost(parsedUrl.hostname)) {
+        throw ApiError.validation([
+          {
+            path: 'endpoint',
+            message: 'Push endpoint host is not on the supported push service allowlist',
+          },
+        ]);
+      }
+    }
+
+    const upsertInTx = () =>
+      this.prisma.$transaction(async (tx) => {
+        const existing = await tx.pushSubscription.findUnique({
+          where: { endpoint: input.endpoint },
+          select: {
+            id: true,
+            userId: true,
+            p256dh: true,
+            auth: true,
+          },
+        });
+
+        if (existing) {
+          if (
+            existing.userId !== userId &&
+            (existing.p256dh !== input.keys.p256dh || existing.auth !== input.keys.auth)
+          ) {
+            throw ApiError.conflict('Push subscription endpoint belongs to another user');
+          }
+
+          return tx.pushSubscription.update({
+            where: { id: existing.id },
+            data: {
+              userId,
+              p256dh: input.keys.p256dh,
+              auth: input.keys.auth,
+              userAgent,
+            },
+            select: {
+              id: true,
+              endpoint: true,
+              createdAt: true,
+            },
+          });
+        }
+
+        return tx.pushSubscription.create({
+          data: {
+            userId,
+            endpoint: input.endpoint,
+            p256dh: input.keys.p256dh,
+            auth: input.keys.auth,
+            userAgent,
+          },
+          select: {
+            id: true,
+            endpoint: true,
+            createdAt: true,
+          },
+        });
+      });
+
+    let subscription: { id: string; endpoint: string; createdAt: Date };
+    try {
+      subscription = await upsertInTx();
+    } catch (err) {
+      if (!isUniqueConstraintError(err)) throw err;
+      subscription = await upsertInTx();
+    }
 
     return {
       id: subscription.id,

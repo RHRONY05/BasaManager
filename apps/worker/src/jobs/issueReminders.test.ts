@@ -82,6 +82,7 @@ describe('issueReminders', () => {
 
     const redisKeys = new Set<string>();
     const outboxInserted: Array<Record<string, unknown>> = [];
+    const seenDedupeKeys = new Set<string>();
     const jobRunsCreated: Array<Record<string, unknown>> = [];
 
     const mockTx = {
@@ -89,13 +90,22 @@ describe('issueReminders', () => {
         findMany: vi.fn().mockResolvedValue(bills),
         fields: { paidPoisha: 'paidPoisha' },
       },
-      $queryRaw: vi.fn().mockResolvedValue([]),
-      outboxMessage: {
-        createMany: vi.fn().mockImplementation(({ data }) => {
-          outboxInserted.push(...data);
-          return Promise.resolve({ count: data.length });
+      $executeRaw: vi
+        .fn()
+        .mockImplementation((strings: TemplateStringsArray, orgId: string, payloadJson: string) => {
+          const sql = strings.join('?');
+          expect(sql).toContain(
+            "ON CONFLICT ((payload->>'dedupeKey')) WHERE payload ? 'dedupeKey' DO NOTHING",
+          );
+          const payload = JSON.parse(payloadJson) as Record<string, unknown>;
+          const key = String(payload.dedupeKey);
+          if (seenDedupeKeys.has(key)) {
+            return Promise.resolve(0);
+          }
+          seenDedupeKeys.add(key);
+          outboxInserted.push({ orgId, type: 'bill.reminder', payload });
+          return Promise.resolve(1);
         }),
-      },
       jobRun: {
         create: vi.fn().mockImplementation(({ data }) => {
           jobRunsCreated.push(data);
@@ -150,14 +160,13 @@ describe('issueReminders', () => {
       },
     ];
 
-    const createMany = vi.fn();
+    const executeRaw = vi.fn().mockResolvedValue(0);
     const mockTx = {
       bill: {
         findMany: vi.fn().mockResolvedValue(bills),
         fields: { paidPoisha: 'paidPoisha' },
       },
-      $queryRaw: vi.fn().mockResolvedValue([{ id: 'existing-outbox-1' }]),
-      outboxMessage: { createMany },
+      $executeRaw: executeRaw,
       jobRun: { create: vi.fn().mockResolvedValue({ id: 'jr-2' }) },
     };
 
@@ -170,6 +179,6 @@ describe('issueReminders', () => {
 
     const res = await runIssueReminders(ctx);
     expect(res).toEqual({ evaluated: 1, queued: 0, skipped: 1 });
-    expect(createMany).not.toHaveBeenCalled();
+    expect(executeRaw).toHaveBeenCalledTimes(1);
   });
 });

@@ -2,8 +2,26 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from './auth/AuthContext';
+import { runSingleFlightRefresh } from '../lib/api/client';
 import { keys } from '../lib/api/keys';
 import { connectSocket, type AppSocket } from '../lib/socket';
+
+const BASE_AUTH_RECONNECT_DELAY_MS = 1000;
+const MAX_AUTH_RECONNECT_DELAY_MS = 30_000;
+
+function isSocketAuthError(err: unknown): boolean {
+  const message =
+    err instanceof Error
+      ? err.message
+      : typeof err === 'object' && err !== null && 'message' in err
+        ? String(err.message)
+        : String(err ?? '');
+  return (
+    message.includes('Authentication cookie missing') ||
+    message.includes('Invalid or expired authentication token') ||
+    message.includes('Session revoked')
+  );
+}
 
 export interface RealtimeProviderProps {
   children: ReactNode;
@@ -28,7 +46,18 @@ export function RealtimeProvider({ children }: RealtimeProviderProps) {
     }
 
     let cancelled = false;
+    let stopped = false;
+    let refreshInFlight = false;
+    let authRetryAttempt = 0;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let activeSocket: AppSocket | null = null;
+
+    const clearReconnectTimer = () => {
+      if (reconnectTimer !== null) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+    };
 
     void connectSocket()
       .then((socket) => {
@@ -40,19 +69,56 @@ export function RealtimeProvider({ children }: RealtimeProviderProps) {
 
         socket.on('connect', () => {
           hasConnectedRef.current = true;
+          authRetryAttempt = 0;
+          clearReconnectTimer();
           setReconnecting(false);
         });
 
         socket.on('disconnect', () => {
-          if (hasConnectedRef.current) {
+          if (hasConnectedRef.current && !stopped) {
             setReconnecting(true);
           }
         });
 
-        socket.on('connect_error', () => {
+        socket.on('connect_error', (err) => {
+          if (cancelled || stopped) return;
           if (hasConnectedRef.current) {
             setReconnecting(true);
           }
+
+          if (!isSocketAuthError(err)) {
+            return;
+          }
+
+          if (refreshInFlight || reconnectTimer !== null) {
+            return;
+          }
+
+          refreshInFlight = true;
+          void runSingleFlightRefresh('/socket.io')
+            .then(() => {
+              if (cancelled || stopped) return;
+              const delayMs = Math.min(
+                MAX_AUTH_RECONNECT_DELAY_MS,
+                BASE_AUTH_RECONNECT_DELAY_MS * 2 ** authRetryAttempt,
+              );
+              authRetryAttempt += 1;
+              clearReconnectTimer();
+              reconnectTimer = setTimeout(() => {
+                reconnectTimer = null;
+                if (!cancelled && !stopped) {
+                  socket.connect();
+                }
+              }, delayMs);
+            })
+            .catch(() => {
+              stopped = true;
+              clearReconnectTimer();
+              setReconnecting(false);
+            })
+            .finally(() => {
+              refreshInFlight = false;
+            });
         });
 
         socket.on('notification:new', () => {
@@ -81,7 +147,9 @@ export function RealtimeProvider({ children }: RealtimeProviderProps) {
 
     return () => {
       cancelled = true;
+      stopped = true;
       hasConnectedRef.current = false;
+      clearReconnectTimer();
       setReconnecting(false);
       if (activeSocket) {
         activeSocket.disconnect();

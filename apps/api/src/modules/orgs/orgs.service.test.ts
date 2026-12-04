@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { OrgsService } from './orgs.service';
 import type { Db, TenantCtx } from '../../config/db';
 import { ApiError } from '../../lib/ApiError';
+import * as RealtimeEmit from '../../realtime/emit';
 
 describe('OrgsService', () => {
   const tenantCtx: TenantCtx = {
@@ -229,9 +230,15 @@ describe('OrgsService', () => {
       }),
     } as unknown as Db;
 
+    const leaveSpy = vi.spyOn(RealtimeEmit, 'leaveOrgRoom').mockResolvedValue(undefined);
+    const revokeSpy = vi.spyOn(RealtimeEmit, 'emitSessionRevoked').mockResolvedValue(undefined);
     const service = new OrgsService(mockDb);
     const res = await service.removeMember(tenantCtx, 'mem-ct');
     expect(res.success).toBe(true);
+    expect(leaveSpy).toHaveBeenCalledWith('u-ct', 'org-1');
+    expect(revokeSpy).toHaveBeenCalledWith('u-ct');
+    leaveSpy.mockRestore();
+    revokeSpy.mockRestore();
   });
 
   it('prevents removing the landlord organization owner', async () => {

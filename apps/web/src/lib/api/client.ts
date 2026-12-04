@@ -88,7 +88,7 @@ function clearSessionAndRedirect(requestPath: string): void {
 
 let activeRefreshPromise: Promise<void> | null = null;
 
-function runSingleFlightRefresh(requestPath: string): Promise<void> {
+export function runSingleFlightRefresh(requestPath: string): Promise<void> {
   if (!activeRefreshPromise) {
     activeRefreshPromise = (async () => {
       try {

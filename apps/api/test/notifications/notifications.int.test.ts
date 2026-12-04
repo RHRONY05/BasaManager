@@ -330,6 +330,81 @@ describe('V11: notifications, preferences, push subscriptions & outbox atomicity
       const gone = await q(`select id from push_subscriptions where endpoint = $1`, [endpoint]);
       expect(gone).toHaveLength(0);
     });
+
+    it('prevents cross-user subscription takeover on key mismatch (409) and allows matching-key reassign', async () => {
+      const endpoint = 'https://fcm.googleapis.com/fcm/send/device-shared';
+
+      const regA = await agentA.post('/api/push/subscriptions').send({
+        endpoint,
+        keys: { p256dh: 'owner-p256', auth: 'owner-auth' },
+      });
+      expect(regA.status).toBe(201);
+
+      // User B with wrong keys gets 409 CONFLICT and ownership does not change
+      const stealAttempt = await agentB.post('/api/push/subscriptions').send({
+        endpoint,
+        keys: { p256dh: 'attacker-p256', auth: 'attacker-auth' },
+      });
+      expect(stealAttempt.status).toBe(409);
+      expect(stealAttempt.body.error.code).toBe(ErrorCode.CONFLICT);
+
+      const ownerRows = await q<{ user_id: string }>(
+        `select user_id from push_subscriptions where endpoint = $1`,
+        [endpoint],
+      );
+      expect(ownerRows).toHaveLength(1);
+      expect(ownerRows[0]!.user_id).toBe(userA.id);
+
+      // Same browser / device re-signing in as User B presents the matching WebPush keys -> allowed
+      const sharedDevice = await agentB.post('/api/push/subscriptions').send({
+        endpoint,
+        keys: { p256dh: 'owner-p256', auth: 'owner-auth' },
+      });
+      expect(sharedDevice.status).toBe(201);
+
+      const movedRows = await q<{ user_id: string }>(
+        `select user_id from push_subscriptions where endpoint = $1`,
+        [endpoint],
+      );
+      expect(movedRows).toHaveLength(1);
+      expect(movedRows[0]!.user_id).toBe(userB.id);
+    });
+
+    it('blocks internal SSRF endpoints in staging and prod while allowing known push hosts', async () => {
+      const prodService = new NotificationsService(ctx.prisma, 'prod');
+      const stagingService = new NotificationsService(ctx.prisma, 'staging');
+
+      await expect(
+        prodService.upsertPushSubscription(
+          userA.id,
+          { endpoint: 'https://127.0.0.1:6379/', keys: { p256dh: 'p1', auth: 'a1' } },
+          null,
+        ),
+      ).rejects.toMatchObject({ code: ErrorCode.VALIDATION_FAILED, status: 400 });
+
+      await expect(
+        stagingService.upsertPushSubscription(
+          userA.id,
+          { endpoint: 'https://fcm.googleapis.com:8443/fcm/send/x', keys: { p256dh: 'p1', auth: 'a1' } },
+          null,
+        ),
+      ).rejects.toMatchObject({ code: ErrorCode.VALIDATION_FAILED, status: 400 });
+
+      await expect(
+        prodService.upsertPushSubscription(
+          userA.id,
+          { endpoint: 'https://internal.example.com/push', keys: { p256dh: 'p1', auth: 'a1' } },
+          null,
+        ),
+      ).rejects.toMatchObject({ code: ErrorCode.VALIDATION_FAILED, status: 400 });
+
+      const accepted = await prodService.upsertPushSubscription(
+        userA.id,
+        { endpoint: 'https://fcm.googleapis.com/fcm/send/prod-ok', keys: { p256dh: 'p1', auth: 'a1' } },
+        null,
+      );
+      expect(accepted.endpoint).toBe('https://fcm.googleapis.com/fcm/send/prod-ok');
+    });
   });
 
   describe('transactional outbox rollback atomicity', () => {

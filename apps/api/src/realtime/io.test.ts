@@ -45,7 +45,13 @@ function makeDeps(
       session: {
         findUnique: mockSessionFindUnique,
       },
-      $tx: txImpl ?? vi.fn(),
+      $tx:
+        txImpl ??
+        vi.fn(async (_ctx, fn) =>
+          fn({
+            membership: { findMany: vi.fn().mockResolvedValue([]) },
+          }),
+        ),
     },
   } as never;
 }
@@ -98,6 +104,17 @@ describe('attachRealtime', () => {
     mockSessionFindUnique.mockResolvedValueOnce({ id: 's1', revokedAt: new Date() });
     const next = vi.fn();
     await state.middleware!(makeSock('bm_at=abc'), next);
+    expect(next.mock.calls[0]![0]).toBeInstanceOf(Error);
+    expect(next.mock.calls[0]![0].message).toBe('Session revoked');
+  });
+
+  it('always checks session lookup in prisma and rejects missing session without optional skip', async () => {
+    await attachRealtime({} as http.Server, makeDeps());
+    state.verify.mockResolvedValue({ sub: USER_ID, sid: 's-missing' });
+    mockSessionFindUnique.mockResolvedValueOnce(null);
+    const next = vi.fn();
+    await state.middleware!(makeSock('bm_at=abc'), next);
+    expect(mockSessionFindUnique).toHaveBeenCalledWith({ where: { id: 's-missing' } });
     expect(next.mock.calls[0]![0]).toBeInstanceOf(Error);
     expect(next.mock.calls[0]![0].message).toBe('Session revoked');
   });
@@ -202,7 +219,8 @@ describe('attachRealtime', () => {
       const ackDenied = vi.fn();
       await s2.trigger('room:join', { type: 'building', id: BLDG_ID }, ackDenied);
       expect(ackDenied).toHaveBeenCalledWith({ ok: false, error: 'Forbidden' });
-      expect(s2.join).toHaveBeenCalledTimes(2);
+      expect(s2.join).toHaveBeenCalledWith(`org:${ORG_ID}`);
+      expect(s2.join).toHaveBeenCalledTimes(3);
 
       const leaseTenantFind = vi.fn().mockResolvedValue({ leaseId: LEASE_ID });
       const txTenant = vi.fn(async (ctx: { orgId: string | null }, fn) => {
@@ -222,7 +240,40 @@ describe('attachRealtime', () => {
       const ack3 = vi.fn();
       await s3.trigger('room:join', { type: 'building', id: BLDG_ID }, ack3);
       expect(s3.join).toHaveBeenCalledWith(`building:${BLDG_ID}`);
+      expect(s3.join).not.toHaveBeenCalledWith(`org:${ORG_ID}`);
       expect(ack3).toHaveBeenCalledWith({ ok: true });
+    });
+
+    it('joins org:<id> on connect only for active landlord and caretaker memberships', async () => {
+      const orgTwo = '77777777-7777-4777-8777-777777777777';
+      const orgTenant = '88888888-8888-4888-8888-888888888888';
+      const membershipFindMany = vi.fn().mockResolvedValue([
+        { orgId: ORG_ID, role: 'landlord' },
+        { orgId: orgTwo, role: 'caretaker' },
+        { orgId: orgTenant, role: 'tenant' },
+      ]);
+
+      await attachRealtime(
+        {} as http.Server,
+        makeDeps(async (_ctx, fn) => fn({ membership: { findMany: membershipFindMany } })),
+      );
+      const s = makeSock();
+      s.data.userId = USER_ID;
+      state.onConn!(s);
+
+      await vi.waitFor(() => {
+        expect(s.join).toHaveBeenCalledWith(`org:${ORG_ID}`);
+        expect(s.join).toHaveBeenCalledWith(`org:${orgTwo}`);
+      });
+      expect(s.join).not.toHaveBeenCalledWith(`org:${orgTenant}`);
+      expect(membershipFindMany).toHaveBeenCalledWith({
+        where: {
+          userId: USER_ID,
+          status: 'active',
+          role: { in: ['landlord', 'caretaker'] },
+        },
+        select: { orgId: true, role: true },
+      });
     });
 
     it('authorizes request room for landlord, assigned caretaker, and lease tenant, and denies others', async () => {

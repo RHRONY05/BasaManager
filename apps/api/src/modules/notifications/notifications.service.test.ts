@@ -291,16 +291,39 @@ describe('NotificationsService', () => {
   describe('push subscriptions', () => {
     const keys = { p256dh: 'key-p256dh', auth: 'key-auth' };
 
+    function makePushMockDb(initialExisting: Record<string, unknown> | null = null) {
+      const createdAt = new Date('2026-04-01T12:00:00.000Z');
+      const findUnique = vi.fn().mockResolvedValue(initialExisting);
+      const create = vi
+        .fn()
+        .mockImplementation(({ data }) =>
+          Promise.resolve({ id: NOTIF_1, endpoint: data.endpoint, createdAt }),
+        );
+      const update = vi.fn().mockImplementation(({ data }) =>
+        Promise.resolve({
+          id: (initialExisting?.id as string) ?? NOTIF_1,
+          endpoint: (initialExisting?.endpoint as string) ?? 'https://fcm.googleapis.com/fcm/send/sub',
+          createdAt,
+          ...data,
+        }),
+      );
+      const mockTx = { pushSubscription: { findUnique, create, update } };
+      const mockDb = {
+        $transaction: vi.fn().mockImplementation((fn: (tx: typeof mockTx) => unknown) => fn(mockTx)),
+      } as unknown as Db;
+
+      return { mockDb, findUnique, create, update };
+    }
+
     it('requires https in staging and prod, rejecting http with VALIDATION_FAILED', async () => {
-      const upsert = vi.fn();
-      const mockDb = { pushSubscription: { upsert } } as unknown as Db;
+      const { mockDb, create, update } = makePushMockDb();
 
       for (const appEnv of ['staging', 'prod'] as const) {
         const service = new NotificationsService(mockDb, appEnv);
         await expect(
           service.upsertPushSubscription(
             USER_ID,
-            { endpoint: 'http://push.example.com/sub', keys },
+            { endpoint: 'http://fcm.googleapis.com/fcm/send/sub', keys },
             'Mozilla/5.0',
           ),
         ).rejects.toMatchObject({
@@ -308,12 +331,12 @@ describe('NotificationsService', () => {
           status: 400,
         });
       }
-      expect(upsert).not.toHaveBeenCalled();
+      expect(create).not.toHaveBeenCalled();
+      expect(update).not.toHaveBeenCalled();
     });
 
     it('rejects non-http/https protocols in dev and test', async () => {
-      const upsert = vi.fn();
-      const mockDb = { pushSubscription: { upsert } } as unknown as Db;
+      const { mockDb, create } = makePushMockDb();
 
       const service = new NotificationsService(mockDb, 'test');
       await expect(
@@ -322,50 +345,113 @@ describe('NotificationsService', () => {
         code: ErrorCode.VALIDATION_FAILED,
         status: 400,
       });
-      expect(upsert).not.toHaveBeenCalled();
+      expect(create).not.toHaveBeenCalled();
     });
 
-    it('allows http in dev/test and https in prod and upserts by endpoint', async () => {
-      const createdAt = new Date('2026-04-01T12:00:00.000Z');
-      const upsert = vi.fn().mockResolvedValue({
-        id: NOTIF_1,
-        endpoint: 'http://localhost:9000/push',
-        createdAt,
-      });
-      const mockDb = { pushSubscription: { upsert } } as unknown as Db;
+    it('rejects IP literals, non-443 ports, credentials, and unknown hosts in staging and prod', async () => {
+      const { mockDb, findUnique, create } = makePushMockDb();
+      const badEndpoints = [
+        'https://127.0.0.1:6379/',
+        'https://169.254.169.254/latest/meta-data',
+        'https://[::1]/push',
+        'https://2130706433/push',
+        'https://fcm.googleapis.com:8443/fcm/send/sub',
+        'https://user:pass@fcm.googleapis.com/fcm/send/sub',
+        'https://push.example.com/sub',
+        'https://internal.service.local/notify',
+        'https://evil.fcm.googleapis.com/sub',
+      ];
+
+      for (const appEnv of ['staging', 'prod'] as const) {
+        const service = new NotificationsService(mockDb, appEnv);
+        for (const endpoint of badEndpoints) {
+          await expect(
+            service.upsertPushSubscription(USER_ID, { endpoint, keys }, null),
+            `${appEnv} should reject ${endpoint}`,
+          ).rejects.toMatchObject({
+            code: ErrorCode.VALIDATION_FAILED,
+            status: 400,
+          });
+        }
+      }
+      expect(findUnique).not.toHaveBeenCalled();
+      expect(create).not.toHaveBeenCalled();
+    });
+
+    it('allows allowlisted https endpoints on port 443 in staging/prod and http localhost in test/dev', async () => {
+      const allowedProdEndpoints = [
+        'https://fcm.googleapis.com/fcm/send/abc',
+        'https://fcm.googleapis.com:443/fcm/send/abc',
+        'https://updates.push.services.mozilla.com/wpush/v2/abc',
+        'https://wns2-bl2p.notify.windows.com/w/?token=abc',
+        'https://web.push.apple.com/Qabc',
+        'https://api.sandbox.push.apple.com/3/device/abc',
+        'https://sjc.web.push.apple.com/Qabc',
+      ];
+
+      const { mockDb, create } = makePushMockDb();
+      const prodSvc = new NotificationsService(mockDb, 'prod');
+      for (const endpoint of allowedProdEndpoints) {
+        const res = await prodSvc.upsertPushSubscription(USER_ID, { endpoint, keys }, 'Chrome');
+        expect(res.endpoint).toBe(endpoint);
+      }
+      expect(create).toHaveBeenCalledTimes(allowedProdEndpoints.length);
 
       const testSvc = new NotificationsService(mockDb, 'test');
-      const res = await testSvc.upsertPushSubscription(
+      const devRes = await testSvc.upsertPushSubscription(
         USER_ID,
         { endpoint: 'http://localhost:9000/push', keys },
         'Chrome',
       );
-      expect(res).toEqual({
+      expect(devRes.endpoint).toBe('http://localhost:9000/push');
+    });
+
+    it('rejects cross-user takeover with 409 CONFLICT on mismatched keys and allows reassign on matching keys', async () => {
+      const OTHER_USER = '99999999-9999-4999-8999-999999999999';
+      const { mockDb, update } = makePushMockDb({
         id: NOTIF_1,
-        endpoint: 'http://localhost:9000/push',
-        createdAt: createdAt.toISOString(),
+        userId: OTHER_USER,
+        endpoint: 'https://fcm.googleapis.com/fcm/send/shared-device',
+        p256dh: 'stored-p256dh',
+        auth: 'stored-auth',
       });
-      expect(upsert).toHaveBeenCalledWith({
-        where: { endpoint: 'http://localhost:9000/push' },
-        create: {
-          userId: USER_ID,
-          endpoint: 'http://localhost:9000/push',
-          p256dh: keys.p256dh,
-          auth: keys.auth,
-          userAgent: 'Chrome',
+
+      const service = new NotificationsService(mockDb, 'prod');
+
+      await expect(
+        service.upsertPushSubscription(
+          USER_ID,
+          {
+            endpoint: 'https://fcm.googleapis.com/fcm/send/shared-device',
+            keys: { p256dh: 'different-p256dh', auth: 'stored-auth' },
+          },
+          null,
+        ),
+      ).rejects.toMatchObject({
+        code: ErrorCode.CONFLICT,
+        status: 409,
+      });
+      expect(update).not.toHaveBeenCalled();
+
+      const reassigned = await service.upsertPushSubscription(
+        USER_ID,
+        {
+          endpoint: 'https://fcm.googleapis.com/fcm/send/shared-device',
+          keys: { p256dh: 'stored-p256dh', auth: 'stored-auth' },
         },
-        update: {
+        'Shared Device',
+      );
+      expect(reassigned.id).toBe(NOTIF_1);
+      expect(update).toHaveBeenCalledWith({
+        where: { id: NOTIF_1 },
+        data: {
           userId: USER_ID,
-          p256dh: keys.p256dh,
-          auth: keys.auth,
-          userAgent: 'Chrome',
+          p256dh: 'stored-p256dh',
+          auth: 'stored-auth',
+          userAgent: 'Shared Device',
         },
         select: { id: true, endpoint: true, createdAt: true },
       });
-
-      const prodSvc = new NotificationsService(mockDb, 'prod');
-      await prodSvc.upsertPushSubscription(USER_ID, { endpoint: 'https://push.example.com/sub', keys }, null);
-      expect(upsert).toHaveBeenCalledTimes(2);
     });
 
     it('deletePushSubscription scopes by both endpoint and userId', async () => {

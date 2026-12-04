@@ -112,9 +112,9 @@ describe('V11: outbox delivery, reminders, and late-fee org suspension', () => {
 
     expect(stats).toEqual({ claimed: 1, delivered: 1, skipped: 0, retried: 0, failed: 0 });
 
-    // In-app notification row
-    const notifs = await q<{ id: string; type: string; title: string; link: string }>(
-      `select id, type, title, link from notifications where user_id = $1`,
+    // In-app notification row uses web money format (no .00 for whole taka)
+    const notifs = await q<{ id: string; type: string; title: string; body: string; link: string }>(
+      `select id, type, title, body, link from notifications where user_id = $1`,
       [tenant.userId],
     );
     expect(notifs).toHaveLength(1);
@@ -122,6 +122,8 @@ describe('V11: outbox delivery, reminders, and late-fee org suspension', () => {
       type: 'bill.issued',
       link: `/t/bills/${billId}`,
     });
+    expect(notifs[0]!.body).toContain('৳15,000');
+    expect(notifs[0]!.body).not.toContain('৳15,000.00');
 
     // Real Mailpit email via nodemailer
     const mail = await latestMailTo(tenant.email, { subject: /New bill issued/i });
@@ -311,12 +313,12 @@ describe('V11: outbox delivery, reminders, and late-fee org suspension', () => {
     expect(mail.subject).toContain('New bill issued');
   });
 
-  it('applies pre-V11 cutover guard to auth rows created before 2026-12-04T00:00:00Z', async () => {
+  it('delivers pending auth emails normally without fixed-date cutover skipping', async () => {
     const oldTs = new Date('2026-12-03T23:59:59Z');
     const [row] = await q<{ id: string }>(
       `insert into outbox (org_id, type, payload, created_at, next_attempt_at)
        values (null, 'user.verify_email', $1::jsonb, $2, $2) returning id`,
-      [JSON.stringify({ email: tenant.email, token: 'legacy-tok' }), oldTs],
+      [JSON.stringify({ email: tenant.email, token: 'verify-tok' }), oldTs],
     );
 
     const stats = await runDeliverOutbox(
@@ -327,8 +329,8 @@ describe('V11: outbox delivery, reminders, and late-fee org suspension', () => {
       },
     );
 
-    expect(stats.skipped).toBe(1);
-    expect(await mailCount(tenant.email)).toBe(0);
+    expect(stats.delivered).toBe(1);
+    expect(await mailCount(tenant.email)).toBe(1);
     const [updated] = await q<{ status: string }>(`select status from outbox where id = $1`, [row!.id]);
     expect(updated!.status).toBe('done');
   });
@@ -444,5 +446,238 @@ describe('V11: outbox delivery, reminders, and late-fee org suspension', () => {
     });
     expect(deliverStats.skipped).toBe(1);
     expect(deliverStats.delivered).toBeGreaterThanOrEqual(1);
+  });
+
+  it('delivers in-app and 1 email per tenant when one tenant push endpoint throws 500 across 2 tenants', async () => {
+    const tenant2 = await actorIn(ctx, org.id, 'tenant');
+    await q(
+      `insert into lease_tenants (org_id, lease_id, membership_id, is_primary) values ($1, $2, $3, false)`,
+      [org.id, lease1, tenant2.membershipId],
+    );
+
+    const billId = await makeBill(org.id, lease1, {
+      periodMonth: '2026-12-01',
+      totalPoisha: 1800000,
+    });
+    await q(`update bills set status = 'issued', issued_at = now() where id = $1`, [billId]);
+
+    await q(
+      `insert into push_subscriptions (user_id, endpoint, p256dh, auth) values
+       ($1, 'https://fcm.googleapis.com/fcm/send/t1-fail-500', 'k1', 'a1'),
+       ($2, 'https://fcm.googleapis.com/fcm/send/t2-ok', 'k2', 'a2')`,
+      [tenant.userId, tenant2.userId],
+    );
+
+    const [inserted] = await q<{ id: string }>(
+      `insert into outbox (org_id, type, payload) values ($1, 'bill.issued', $2::jsonb) returning id`,
+      [org.id, JSON.stringify({ billId, leaseId: lease1, orgId: org.id })],
+    );
+
+    const stats = await runDeliverOutbox(workerCtx(), {
+      pushSender: {
+        sendNotification: async (sub) => {
+          if (sub.endpoint.includes('t1-fail-500')) {
+            throw Object.assign(new Error('Push Gateway 500'), { statusCode: 500 });
+          }
+          return { statusCode: 201 };
+        },
+      },
+      emitter: null,
+    });
+
+    expect(stats).toEqual({ claimed: 1, delivered: 1, skipped: 0, retried: 0, failed: 0 });
+    expect(await mailCount(tenant.email)).toBe(1);
+    expect(await mailCount(tenant2.email)).toBe(1);
+
+    const notifs = await q<{ user_id: string }>(
+      `select user_id from notifications where user_id in ($1, $2)`,
+      [tenant.userId, tenant2.userId],
+    );
+    expect(notifs).toHaveLength(2);
+
+    const [outboxRow] = await q<{ status: string }>(`select status from outbox where id = $1`, [
+      inserted!.id,
+    ]);
+    expect(outboxRow!.status).toBe('done');
+  });
+
+  it('resumes partial email failure per recipient on retry without duplicating sent emails or in-app rows', async () => {
+    const tenant2 = await actorIn(ctx, org.id, 'tenant');
+    await q(
+      `insert into lease_tenants (org_id, lease_id, membership_id, is_primary) values ($1, $2, $3, false)`,
+      [org.id, lease1, tenant2.membershipId],
+    );
+
+    const billId = await makeBill(org.id, lease1, {
+      periodMonth: '2026-12-01',
+      totalPoisha: 1200000,
+    });
+    await q(`update bills set status = 'issued', issued_at = now() where id = $1`, [billId]);
+
+    const t0 = new Date('2026-12-05T10:00:00Z');
+    const [inserted] = await q<{ id: string }>(
+      `insert into outbox (org_id, type, payload, next_attempt_at, created_at)
+       values ($1, 'bill.issued', $2::jsonb, $3, $3) returning id`,
+      [org.id, JSON.stringify({ billId, leaseId: lease1, orgId: org.id }), t0],
+    );
+
+    const sendCounts = new Map<string, number>();
+    let failRecipient2 = true;
+    const partialEmailSender = {
+      sendMail: async (msg: { to: string }) => {
+        if (failRecipient2 && msg.to === tenant2.email) {
+          throw new Error('Transient SMTP failure for second tenant');
+        }
+        sendCounts.set(msg.to, (sendCounts.get(msg.to) ?? 0) + 1);
+        return { messageId: `id-${msg.to}` };
+      },
+    };
+
+    const tick1 = await runDeliverOutbox(
+      workerCtx(() => t0),
+      {
+        emailSender: partialEmailSender,
+        pushSender: null,
+        emitter: null,
+      },
+    );
+    expect(tick1).toEqual({ claimed: 1, delivered: 0, skipped: 0, retried: 1, failed: 0 });
+    expect(sendCounts.get(tenant.email)).toBe(1);
+    expect(sendCounts.get(tenant2.email) ?? 0).toBe(0);
+    expect(
+      await q(`select id from notifications where user_id in ($1, $2)`, [tenant.userId, tenant2.userId]),
+    ).toHaveLength(2);
+
+    const [midRow] = await q<{ status: string; next_attempt_at: Date }>(
+      `select status, next_attempt_at from outbox where id = $1`,
+      [inserted!.id],
+    );
+    expect(midRow!.status).toBe('pending');
+
+    // Retry once SMTP recovers -> only tenant2 is mailed, tenant1 is skipped, still 2 in-app rows
+    failRecipient2 = false;
+    const tick2 = await runDeliverOutbox(
+      workerCtx(() => new Date(midRow!.next_attempt_at.getTime())),
+      {
+        emailSender: partialEmailSender,
+        pushSender: null,
+        emitter: null,
+      },
+    );
+    expect(tick2).toEqual({ claimed: 1, delivered: 1, skipped: 0, retried: 0, failed: 0 });
+    expect(sendCounts.get(tenant.email)).toBe(1);
+    expect(sendCounts.get(tenant2.email)).toBe(1);
+    expect(
+      await q(`select id from notifications where user_id in ($1, $2)`, [tenant.userId, tenant2.userId]),
+    ).toHaveLength(2);
+    const [doneRow] = await q<{ status: string }>(`select status from outbox where id = $1`, [inserted!.id]);
+    expect(doneRow!.status).toBe('done');
+  });
+
+  it('increments attempts during stale lock recovery, marks failed at 5 attempts, and enforces CAS on lock loss', async () => {
+    const billId = await makeBill(org.id, lease1, { periodMonth: '2026-12-01' });
+    await q(`update bills set status = 'issued', issued_at = now() where id = $1`, [billId]);
+
+    const now = new Date('2026-12-05T10:10:00Z');
+    const staleLock = new Date(now.getTime() - 6 * 60_000);
+
+    // A row on its 4th attempt that went stale -> recovery increments to 5 -> marked failed, never re-claimed
+    const [exhaustedRow] = await q<{ id: string }>(
+      `insert into outbox (org_id, type, payload, status, attempts, locked_at, next_attempt_at, created_at)
+       values ($1, 'bill.issued', $2::jsonb, 'processing', 4, $3, $3, $3) returning id`,
+      [org.id, JSON.stringify({ billId, leaseId: lease1, orgId: org.id }), staleLock],
+    );
+
+    const stats1 = await runDeliverOutbox(
+      workerCtx(() => now),
+      { pushSender: null, emitter: null },
+    );
+    expect(stats1.claimed).toBe(0);
+
+    const [recoveredFailed] = await q<{ status: string; attempts: number; locked_at: Date | null }>(
+      `select status, attempts, locked_at from outbox where id = $1`,
+      [exhaustedRow!.id],
+    );
+    expect(recoveredFailed).toEqual({ status: 'failed', attempts: 5, locked_at: null });
+
+    // CAS test: stale lock taken over mid-delivery prevents the old worker from overwriting the row
+    const [casRow] = await q<{ id: string }>(
+      `insert into outbox (org_id, type, payload, status, attempts, next_attempt_at, created_at)
+       values ($1, 'bill.issued', $2::jsonb, 'pending', 0, $3, $3) returning id`,
+      [org.id, JSON.stringify({ billId, leaseId: lease1, orgId: org.id }), now],
+    );
+
+    let stoleLock = false;
+    const stats2 = await runDeliverOutbox(
+      workerCtx(() => now),
+      {
+        emailSender: {
+          sendMail: async () => {
+            if (!stoleLock) {
+              stoleLock = true;
+              await q(`update outbox set locked_at = $2 where id = $1`, [
+                casRow!.id,
+                new Date(now.getTime() + 60_000),
+              ]);
+            }
+            return { messageId: 'm1' };
+          },
+        },
+        pushSender: null,
+        emitter: null,
+      },
+    );
+
+    expect(stats2.delivered).toBe(0);
+    const [stillProcessing] = await q<{ status: string; locked_at: Date | null }>(
+      `select status, locked_at from outbox where id = $1`,
+      [casRow!.id],
+    );
+    expect(stillProcessing!.status).toBe('processing');
+    expect(stillProcessing!.locked_at!.getTime()).toBe(now.getTime() + 60_000);
+  });
+
+  it('refuses cross-org entity lookups and cross-org recipientUserIds in outbox payloads', async () => {
+    const otherOrg = await makeOrg({ name: 'Other Org' });
+    const otherBuilding = await makeBuilding(otherOrg.id);
+    const otherUnit = await makeUnit(otherOrg.id, otherBuilding, { label: '9Z' });
+    const otherLease = await makeLease(otherOrg.id, otherUnit, otherOrg.landlordUserId);
+    const otherBill = await makeBill(otherOrg.id, otherLease, { periodMonth: '2026-12-01' });
+    const otherTenant = await actorIn(ctx, otherOrg.id, 'tenant');
+
+    await q(
+      `insert into outbox (org_id, type, payload) values
+       ($1, 'bill.issued', $2::jsonb),
+       ($1, 'maintenance.created', $3::jsonb)`,
+      [
+        org.id,
+        JSON.stringify({ billId: otherBill, leaseId: otherLease, orgId: org.id }),
+        JSON.stringify({ recipientUserIds: [otherTenant.userId], title: 'Cross-org probe' }),
+      ],
+    );
+
+    const stats = await runDeliverOutbox(workerCtx(), {
+      pushSender: null,
+      emitter: null,
+    });
+
+    expect(stats.skipped).toBe(1);
+    expect(await mailCount(otherTenant.email)).toBe(0);
+    expect(await q(`select id from notifications where user_id = $1`, [otherTenant.userId])).toHaveLength(0);
+  });
+
+  it('enforces unique dedupeKey via DB partial unique index on outbox', async () => {
+    const dedupeKey = '00000000-0000-4000-8000-000000000123:due';
+    await q(`insert into outbox (org_id, type, payload) values ($1, 'bill.reminder', $2::jsonb)`, [
+      org.id,
+      JSON.stringify({ dedupeKey }),
+    ]);
+
+    await expect(
+      q(`insert into outbox (org_id, type, payload) values ($1, 'bill.reminder', $2::jsonb)`, [
+        org.id,
+        JSON.stringify({ dedupeKey }),
+      ]),
+    ).rejects.toThrow(/outbox_reminder_dedupe|duplicate key/i);
   });
 });

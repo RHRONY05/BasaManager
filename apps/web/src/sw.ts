@@ -67,43 +67,72 @@ interface SwGlobalScope {
   addEventListener(type: 'notificationclick', listener: (event: SwNotificationEvent) => void): void;
 }
 
-const sw = self as unknown as SwGlobalScope;
+const sw = self as unknown as Partial<SwGlobalScope>;
 const PRECACHE_NAME = 'bm-precache-v1';
 
+/**
+ * Validates and normalizes a notification link so only same-origin relative paths are accepted.
+ */
+export function sanitizeSameOriginPath(link: unknown, origin: string, fallback = '/notifications'): string {
+  if (typeof link !== 'string') return fallback;
+  const trimmed = link.trim();
+  if (!trimmed.startsWith('/')) return fallback;
+  if (trimmed.startsWith('//') || trimmed.startsWith('/\\') || trimmed.includes('\\')) {
+    return fallback;
+  }
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const code = trimmed.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f) {
+      return fallback;
+    }
+  }
+  try {
+    const resolved = new URL(trimmed, origin);
+    if (resolved.origin !== origin) {
+      return fallback;
+    }
+    return `${resolved.pathname}${resolved.search}${resolved.hash}`;
+  } catch {
+    return fallback;
+  }
+}
+
 function precacheAndRoute(entries: readonly (PrecacheEntry | string)[]): void {
+  const origin = sw.location?.origin ?? 'https://localhost';
   const urls = entries
     .map((entry) => (typeof entry === 'string' ? entry : entry.url))
-    .map((url) => new URL(url, sw.location.origin).pathname);
+    .map((url) => new URL(url, origin).pathname);
   const precacheSet = new Set(urls);
 
-  sw.addEventListener('install', (event: SwExtendableEvent) => {
+  sw.addEventListener?.('install', (event: SwExtendableEvent) => {
     event.waitUntil(
       (async () => {
         if (urls.length > 0) {
           const cache = await caches.open(PRECACHE_NAME);
           await cache.addAll(urls);
         }
-        await sw.skipWaiting();
+        await sw.skipWaiting?.();
       })(),
     );
   });
 
-  sw.addEventListener('activate', (event: SwExtendableEvent) => {
+  sw.addEventListener?.('activate', (event: SwExtendableEvent) => {
     event.waitUntil(
       (async () => {
         const cacheKeys = await caches.keys();
         await Promise.all(cacheKeys.filter((key) => key !== PRECACHE_NAME).map((key) => caches.delete(key)));
-        await sw.clients.claim();
+        await sw.clients?.claim();
       })(),
     );
   });
 
-  sw.addEventListener('fetch', (event: SwFetchEvent) => {
+  sw.addEventListener?.('fetch', (event: SwFetchEvent) => {
     const { request } = event;
     if (request.method !== 'GET') return;
 
+    const origin = sw.location?.origin ?? '';
     const url = new URL(request.url);
-    if (url.origin !== sw.location.origin) return;
+    if (url.origin !== origin) return;
     if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/socket.io')) return;
 
     if (precacheSet.has(url.pathname)) {
@@ -139,13 +168,14 @@ function precacheAndRoute(entries: readonly (PrecacheEntry | string)[]): void {
   });
 }
 
-precacheAndRoute((self as unknown as SwGlobalScope).__WB_MANIFEST);
+precacheAndRoute((self as unknown as Partial<SwGlobalScope>).__WB_MANIFEST ?? []);
 
-sw.addEventListener('push', (event: SwPushEvent) => {
+sw.addEventListener?.('push', (event: SwPushEvent) => {
   let title = 'BasaManager';
   let body = '';
   let link = '/notifications';
   let tag: string | undefined;
+  const origin = sw.location?.origin ?? 'https://localhost';
 
   if (event.data) {
     try {
@@ -162,9 +192,7 @@ sw.addEventListener('push', (event: SwPushEvent) => {
       if (typeof payload.body === 'string') {
         body = payload.body;
       }
-      if (typeof payload.link === 'string' && payload.link.startsWith('/')) {
-        link = payload.link;
-      }
+      link = sanitizeSameOriginPath(payload.link, origin);
       if (typeof payload.tag === 'string') {
         tag = payload.tag;
       } else if (typeof payload.id === 'string') {
@@ -178,30 +206,35 @@ sw.addEventListener('push', (event: SwPushEvent) => {
     }
   }
 
-  event.waitUntil(
-    sw.registration.showNotification(title, {
-      body,
-      tag,
-      data: { link },
-    }),
-  );
+  if (sw.registration) {
+    event.waitUntil(
+      sw.registration.showNotification(title, {
+        body,
+        tag,
+        data: { link },
+      }),
+    );
+  }
 });
 
-sw.addEventListener('notificationclick', (event: SwNotificationEvent) => {
+sw.addEventListener?.('notificationclick', (event: SwNotificationEvent) => {
   event.notification.close();
   const data = event.notification.data as { link?: unknown } | undefined;
-  const targetPath =
-    typeof data?.link === 'string' && data.link.startsWith('/') ? data.link : '/notifications';
-  const targetUrl = new URL(targetPath, sw.location.origin).href;
+  const origin = sw.location?.origin ?? 'https://localhost';
+  const targetPath = sanitizeSameOriginPath(data?.link, origin);
+  const targetUrl = new URL(targetPath, origin).href;
+
+  const clients = sw.clients;
+  if (!clients) return;
 
   event.waitUntil(
     (async () => {
-      const windowClients = await sw.clients.matchAll({
+      const windowClients = await clients.matchAll({
         type: 'window',
         includeUncontrolled: true,
       });
       for (const client of windowClients) {
-        if (client.url.startsWith(sw.location.origin) && 'focus' in client) {
+        if (client.url.startsWith(origin) && 'focus' in client) {
           await client.focus();
           if (typeof client.navigate === 'function') {
             await client.navigate(targetUrl);
@@ -209,7 +242,7 @@ sw.addEventListener('notificationclick', (event: SwNotificationEvent) => {
           return;
         }
       }
-      await sw.clients.openWindow(targetUrl);
+      await clients.openWindow(targetUrl);
     })(),
   );
 });

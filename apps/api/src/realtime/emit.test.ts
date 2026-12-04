@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import type { Server } from 'socket.io';
 import {
   emitSessionRevoked,
+  leaveOrgRoom,
   updateCaretakerBuildingRooms,
   getRealtimeServer,
   setRealtimeServer,
@@ -46,5 +47,15 @@ describe('realtime emit', () => {
     expect(io.in).toHaveBeenCalledWith('user:u1');
     expect(socketsLeave).toHaveBeenCalledWith(['building:b1', 'building:b3']);
     expect(socketsJoin).toHaveBeenCalledWith(['building:b2']);
+  });
+
+  it('removes user sockets from an org room via leaveOrgRoom', async () => {
+    const socketsLeave = vi.fn().mockResolvedValue(undefined);
+    const io = { in: vi.fn().mockReturnValue({ socketsLeave }) } as unknown as Server;
+    setRealtimeServer(io);
+
+    await leaveOrgRoom('u1', 'org-1');
+    expect(io.in).toHaveBeenCalledWith('user:u1');
+    expect(socketsLeave).toHaveBeenCalledWith('org:org-1');
   });
 });

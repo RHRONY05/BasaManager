@@ -20,13 +20,12 @@ BasaManager solves all three with cookie-authenticated Socket.io, server-verifie
    In [`apps/api/src/realtime/io.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/api/src/realtime/io.ts), `attachRealtime` attaches Socket.io to the Express HTTP server (`cors: { origin: env.APP_URL, credentials: true }`). Before any socket connects:
    - Middleware parses the `bm_at` JWT cookie from `socket.handshake.headers.cookie` (`COOKIE_ACCESS_NAME`).
    - Verifies the JWT signature and expiry with `verifyAccessToken`.
-   - Checks the `sessions` table in Postgres to confirm the session (`payload.sid`) still exists and `revokedAt === null`.
+   - Unconditionally checks the `sessions` table in Postgres (`prisma.session.findUnique`) to confirm the session (`payload.sid`) still exists and `revokedAt === null`.
    - Rejects unauthenticated or revoked handshakes with `connect_error`.
 2. **Rooms & Authorization**:
-   - On connection, every socket automatically joins `user:${userId}`.
+   - On connection, every socket automatically joins `user:${userId}`, `family:${familyId}`, and (for active `landlord` or `caretaker` memberships) `org:${orgId}`.
    - Clients can request `room:join` / `room:leave` with `{ type: 'building' | 'request', id: uuid }`. The server validates `canJoinRoom(prisma, userId, type, id)` inside `db.$tx` (checking landlord org ownership, caretaker `caretaker_buildings` assignment, or tenant active/notice lease) before calling `socket.join(...)`.
-   - When a landlord updates caretaker building assignments, [`apps/api/src/realtime/emit.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/api/src/realtime/emit.ts) (`updateCaretakerBuildingRooms`) immediately moves that caretaker's open sockets between `building:<id>` rooms.
-   - When a user logs out everywhere or resets their password, `emitSessionRevoked(userId)` broadcasts `session:revoked` to `user:${userId}` and disconnects all their sockets.
+   - When a landlord updates caretaker building assignments, [`apps/api/src/realtime/emit.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/api/src/realtime/emit.ts) (`updateCaretakerBuildingRooms`) immediately moves that caretaker's open sockets between `building:<id>` rooms. When a member is removed, `leaveOrgRoom` removes them from `org:<id>` and `emitSessionRevoked` disconnects sockets; refresh-token reuse detection scopes revocation via `{ onlyFamilyId: session.familyId }`.
 3. **Redis Adapter (API) + Redis Emitter (Worker)**:
    - `attachRealtime` creates two duplicated Redis clients (`pubClient`, `subClient`) and mounts `@socket.io/redis-adapter`.
    - The worker (`apps/worker/src/jobs/deliverOutbox.ts`) uses `@socket.io/redis-emitter` (`new Emitter(ctx.redis)`) to publish `notification:new` (to `user:<id>`) and domain invalidation events (`bill:updated`, `payment:updated`, `notice:posted`) through Redis without running its own HTTP/WebSocket server.
@@ -51,7 +50,7 @@ sequenceDiagram
   alt Missing token, bad JWT, or session revoked
     API-->>B: connect_error (rejected)
   else Valid active session
-    API->>API: socket.join("user:" + userId)
+    API->>API: socket.join("user:" + userId), socket.join("family:" + familyId), and org:<id> for staff
     API-->>B: connect
   end
 
@@ -67,7 +66,7 @@ sequenceDiagram
 1. **Cookie `SameSite` and origin alignment**:
    Socket.io sends `bm_at` automatically because `withCredentials: true` is enabled and Vite proxies `/socket.io` (with `ws: true` in [`apps/web/vite.config.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/web/vite.config.ts)) on the same origin, matching `cors.origin = env.APP_URL`.
 2. **Short-lived `bm_at` during long-lived tabs**:
-   Access tokens expire after 15 minutes (`JWT_ACCESS_TTL_SECONDS`). If a socket drops and reconnects after `bm_at` expired, the next API HTTP call triggers `/api/auth/refresh` (rotating `bm_at`), and Socket.io reconnects cleanly once the fresh cookie is present.
+   Access tokens expire after 15 minutes (`JWT_ACCESS_TTL_SECONDS`). Because Socket.io does not automatically retry handshake middleware rejections, [`RealtimeProvider.tsx`](https://github.com/RHRONY05/BasaManager/blob/main/apps/web/src/app/RealtimeProvider.tsx) catches auth `connect_error` events, invokes the single-flight `runSingleFlightRefresh('/socket.io')` from [`client.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/web/src/lib/api/client.ts), and calls `socket.connect()` with capped exponential backoff (stopping cleanly if refresh fails/session is signed out).
 3. **Socket events are best-effort signals, not source of truth**:
    Socket.io payloads only carry IDs and summaries (never sensitive amounts or secrets), and trigger a TanStack Query refetch. If a client was offline when `notification:new` fired, the notification is still safely stored in Postgres (`notifications`) and loads on next focus or page load.
 4. **Session revocation must check Postgres, not just JWT expiry**:
@@ -75,8 +74,8 @@ sequenceDiagram
 
 ## Where in code
 
-- [`apps/api/src/realtime/io.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/api/src/realtime/io.ts): `attachRealtime`, `bm_at` cookie handshake auth, `user:<id>` auto-join, `canJoinRoom`, and Redis adapter setup.
-- [`apps/api/src/realtime/emit.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/api/src/realtime/emit.ts): `emitSessionRevoked` and `updateCaretakerBuildingRooms`.
+- [`apps/api/src/realtime/io.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/api/src/realtime/io.ts): `attachRealtime`, `bm_at` cookie handshake auth, `user:<id>` / `family:<id>` / staff `org:<id>` auto-join, `canJoinRoom`, and Redis adapter setup.
+- [`apps/api/src/realtime/emit.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/api/src/realtime/emit.ts): `emitSessionRevoked`, `leaveOrgRoom`, and `updateCaretakerBuildingRooms`.
 - [`apps/api/src/server.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/api/src/server.ts): Calls `attachRealtime` on boot and `realtime.close()` on graceful shutdown.
 - [`apps/worker/src/jobs/deliverOutbox.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/worker/src/jobs/deliverOutbox.ts): `resolveEmitter` (`@socket.io/redis-emitter`) emitting `notification:new`, `bill:updated`, `payment:updated`, and `notice:posted`.
 - [`apps/web/src/lib/socket.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/web/src/lib/socket.ts): Lazy dynamic import of `socket.io-client`.

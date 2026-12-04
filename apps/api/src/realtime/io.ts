@@ -31,6 +31,39 @@ const roomPayloadSchema = z.object({
   id: uuidSchema,
 });
 
+async function joinStaffOrgRooms(
+  prisma: Db,
+  socket: { join: (room: string) => Promise<void> | void },
+  userId: string,
+  logger: Logger,
+): Promise<void> {
+  try {
+    const memberships = await prisma.$tx({ orgId: null, userId, role: null }, (tx) =>
+      tx.membership.findMany({
+        where: {
+          userId,
+          status: 'active',
+          role: { in: ['landlord', 'caretaker'] },
+        },
+        select: { orgId: true, role: true },
+      }),
+    );
+    if (!Array.isArray(memberships)) return;
+
+    const orgIds = new Set<string>();
+    for (const m of memberships) {
+      if (m.role === 'landlord' || m.role === 'caretaker') {
+        orgIds.add(m.orgId);
+      }
+    }
+    for (const orgId of orgIds) {
+      await socket.join(`org:${orgId}`);
+    }
+  } catch (err) {
+    logger.warn({ err, userId }, 'Failed to join staff org rooms on socket connect');
+  }
+}
+
 async function canJoinRoom(
   prisma: Db,
   userId: string,
@@ -140,18 +173,15 @@ export async function attachRealtime(server: http.Server, deps: RealtimeDeps) {
         return next(new Error('Invalid or expired authentication token'));
       }
 
-      if (deps.prisma?.session) {
-        const session = await deps.prisma.session.findUnique({
-          where: { id: payload.sid },
-        });
+      const session = await deps.prisma.session.findUnique({
+        where: { id: payload.sid },
+      });
 
-        if (!session || session.revokedAt !== null) {
-          return next(new Error('Session revoked'));
-        }
-
-        socket.data.familyId = session.familyId;
+      if (!session || session.revokedAt !== null) {
+        return next(new Error('Session revoked'));
       }
 
+      socket.data.familyId = session.familyId;
       socket.data.userId = payload.sub;
       socket.data.sessionId = payload.sid;
       next();
@@ -169,6 +199,7 @@ export async function attachRealtime(server: http.Server, deps: RealtimeDeps) {
     if (familyId) {
       void socket.join(`family:${familyId}`);
     }
+    void joinStaffOrgRooms(deps.prisma, socket, userId, deps.logger);
 
     socket.on('room:join', async (payload: unknown, ack?: RoomAck) => {
       const parsed = roomPayloadSchema.safeParse(payload);

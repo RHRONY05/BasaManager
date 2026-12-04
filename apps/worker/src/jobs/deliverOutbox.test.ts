@@ -2,7 +2,6 @@ import { describe, it, expect, vi } from 'vitest';
 import cron from 'node-cron';
 import {
   BACKOFF_MS,
-  PRE_V11_CUTOVER,
   deliverOutboxJob,
   runDeliverOutbox,
   sanitizeOutboxError,
@@ -31,49 +30,66 @@ function makeMockContext(claimedRows: ClaimedOutboxRow[], overrides: Record<stri
   const notificationsCreated: Array<Record<string, unknown>> = [];
   const pushDeleted: Array<Record<string, unknown>> = [];
   const pushUpdated: Array<Record<string, unknown>> = [];
+  let notifSeq = 0;
+
+  const orgResult = { status: 'active', name: 'Rahman Properties' };
+  const billResult = {
+    id: 'bill-1',
+    orgId: 'org-1',
+    leaseId: 'lease-1',
+    status: 'issued',
+    periodMonth: new Date('2026-12-01T00:00:00Z'),
+    dueDate: new Date('2026-12-10T00:00:00Z'),
+    totalPoisha: BigInt(1500000),
+    paidPoisha: BigInt(0),
+  };
+  const leaseResult = {
+    id: 'lease-1',
+    org: { name: 'Rahman Properties' },
+    unit: {
+      label: '1A',
+      buildingId: 'bldg-1',
+      building: { id: 'bldg-1', name: 'Rahman Villa' },
+    },
+    tenants: [
+      {
+        isPrimary: true,
+        membership: {
+          status: 'active',
+          user: {
+            id: 'user-tenant-1',
+            email: 'tenant1@example.com',
+            fullName: 'Karim Ahmed',
+            deletedAt: null,
+          },
+        },
+      },
+    ],
+  };
 
   const mockTx = {
     $executeRaw: vi.fn().mockResolvedValue(0),
     $queryRaw: vi.fn().mockResolvedValue(claimedRows),
     organization: {
-      findUnique: vi.fn().mockResolvedValue({ status: 'active', name: 'Rahman Properties' }),
+      findFirst: vi.fn().mockResolvedValue(orgResult),
+      findUnique: vi.fn().mockResolvedValue(orgResult),
     },
     bill: {
-      findUnique: vi.fn().mockResolvedValue({
-        id: 'bill-1',
-        orgId: 'org-1',
-        leaseId: 'lease-1',
-        status: 'issued',
-        periodMonth: new Date('2026-12-01T00:00:00Z'),
-        dueDate: new Date('2026-12-10T00:00:00Z'),
-        totalPoisha: BigInt(1500000),
-        paidPoisha: BigInt(0),
-      }),
+      findFirst: vi.fn().mockResolvedValue(billResult),
+      findUnique: vi.fn().mockResolvedValue(billResult),
     },
     lease: {
-      findUnique: vi.fn().mockResolvedValue({
-        id: 'lease-1',
-        org: { name: 'Rahman Properties' },
-        unit: {
-          label: '1A',
-          buildingId: 'bldg-1',
-          building: { id: 'bldg-1', name: 'Rahman Villa' },
-        },
-        tenants: [
-          {
-            isPrimary: true,
-            membership: {
-              status: 'active',
-              user: {
-                id: 'user-tenant-1',
-                email: 'tenant1@example.com',
-                fullName: 'Karim Ahmed',
-                deletedAt: null,
-              },
-            },
-          },
-        ],
-      }),
+      findFirst: vi.fn().mockResolvedValue(leaseResult),
+      findUnique: vi.fn().mockResolvedValue(leaseResult),
+    },
+    payment: {
+      findFirst: vi.fn().mockResolvedValue(null),
+    },
+    maintenanceRequest: {
+      findFirst: vi.fn().mockResolvedValue(null),
+    },
+    notice: {
+      findFirst: vi.fn().mockResolvedValue(null),
     },
     membership: {
       findMany: vi.fn().mockResolvedValue([]),
@@ -90,7 +106,7 @@ function makeMockContext(claimedRows: ClaimedOutboxRow[], overrides: Record<stri
         {
           id: 'sub-1',
           userId: 'user-tenant-1',
-          endpoint: 'https://push.example/sub-1',
+          endpoint: 'https://fcm.googleapis.com/fcm/send/sub-1',
           p256dh: 'p256dh-key',
           auth: 'auth-key',
         },
@@ -106,12 +122,17 @@ function makeMockContext(claimedRows: ClaimedOutboxRow[], overrides: Record<stri
     },
     notification: {
       create: vi.fn().mockImplementation(({ data }) => {
-        const created = { id: 'notif-1', ...data };
+        notifSeq += 1;
+        const created = { id: `notif-${notifSeq}`, ...data };
         notificationsCreated.push(created);
         return Promise.resolve(created);
       }),
     },
     outboxMessage: {
+      updateMany: vi.fn().mockImplementation((args) => {
+        outboxUpdates.push(args);
+        return Promise.resolve({ count: 1 });
+      }),
       update: vi.fn().mockImplementation((args) => {
         outboxUpdates.push(args);
         return Promise.resolve({});
@@ -183,6 +204,7 @@ describe('deliverOutbox', () => {
     expect(notificationsCreated[0]).toMatchObject({
       userId: 'user-tenant-1',
       type: 'bill.issued',
+      body: 'Bill for 1A: ৳15,000. Due 2026-12-10.',
       link: '/t/bills/bill-1',
     });
     expect(emitted).toContainEqual({
@@ -200,8 +222,9 @@ describe('deliverOutbox', () => {
       event: 'bill:updated',
       data: { billId: 'bill-1', status: 'issued' },
     });
-    expect(outboxUpdates[0]).toMatchObject({
-      where: { id: 'outbox-1' },
+    const doneUpdate = outboxUpdates.find((u) => (u.data as Record<string, unknown>).status === 'done');
+    expect(doneUpdate).toMatchObject({
+      where: { id: 'outbox-1', status: 'processing', lockedAt: row.lockedAt },
       data: { status: 'done', lockedAt: null, lastError: null },
     });
   });
@@ -250,35 +273,10 @@ describe('deliverOutbox', () => {
 
     expect(stats.delivered).toBe(1);
     expect(pushDeleted).toEqual([{ where: { id: 'sub-1' } }]);
-    expect(outboxUpdates[0]).toMatchObject({
-      where: { id: 'outbox-1' },
+    const doneUpdate = outboxUpdates.find((u) => (u.data as Record<string, unknown>).status === 'done');
+    expect(doneUpdate).toMatchObject({
+      where: { id: 'outbox-1', status: 'processing', lockedAt: row.lockedAt },
       data: { status: 'done' },
-    });
-  });
-
-  it('skips pre-V11 auth rows created before 2026-12-04T00:00:00Z and marks done', async () => {
-    const preRow = makeOutboxRow({
-      id: 'outbox-pre',
-      orgId: null,
-      type: 'user.verify_email',
-      payload: { email: 'old@example.com', token: 'secret-tok' },
-      createdAt: new Date(PRE_V11_CUTOVER.getTime() - 1000),
-    });
-    const { ctx, outboxUpdates } = makeMockContext([preRow]);
-    const sendMail = vi.fn();
-
-    const stats = await runDeliverOutbox(ctx, {
-      emailSender: { sendMail },
-      pushSender: null,
-      emitter: null,
-      now: () => new Date('2026-12-05T10:00:00Z'),
-    });
-
-    expect(stats.skipped).toBe(1);
-    expect(sendMail).not.toHaveBeenCalled();
-    expect(outboxUpdates[0]).toMatchObject({
-      where: { id: 'outbox-pre' },
-      data: { status: 'done', lockedAt: null },
     });
   });
 
@@ -290,9 +288,11 @@ describe('deliverOutbox', () => {
       payload: { orgId: 'org-1', reason: 'Abuse', email: 'landlord@example.com' },
     });
 
+    const suspOrg = { status: 'suspended', name: 'Suspended Org' };
     const { ctx, outboxUpdates } = makeMockContext([suspendedBill, orgSuspended], {
       organization: {
-        findUnique: vi.fn().mockResolvedValue({ status: 'suspended', name: 'Suspended Org' }),
+        findFirst: vi.fn().mockResolvedValue(suspOrg),
+        findUnique: vi.fn().mockResolvedValue(suspOrg),
       },
     });
     const sendMail = vi.fn().mockResolvedValue({});
@@ -308,7 +308,8 @@ describe('deliverOutbox', () => {
     expect(stats.delivered).toBe(1);
     expect(sendMail).toHaveBeenCalledOnce();
     expect(sendMail.mock.calls[0]![0].to).toBe('landlord@example.com');
-    expect(outboxUpdates).toHaveLength(2);
+    const terminalUpdates = outboxUpdates.filter((u) => 'status' in (u.data as Record<string, unknown>));
+    expect(terminalUpdates).toHaveLength(2);
   });
 
   it('applies exponential backoff on failures and marks failed on 5th attempt', async () => {
@@ -327,7 +328,13 @@ describe('deliverOutbox', () => {
         now: () => now,
       });
 
-      const updateData = outboxUpdates[0]!.data as Record<string, unknown>;
+      const statusUpdate = outboxUpdates.find((u) => 'status' in (u.data as Record<string, unknown>))!;
+      const updateData = statusUpdate.data as Record<string, unknown>;
+      expect(statusUpdate.where).toEqual({
+        id: `outbox-err-${attempt}`,
+        status: 'processing',
+        lockedAt: row.lockedAt,
+      });
       expect(updateData.attempts).toBe(attempt + 1);
       expect(String(updateData.lastError)).not.toContain('re_secret');
       expect(String(updateData.lastError)).toContain('[REDACTED]@');
@@ -403,5 +410,347 @@ describe('deliverOutbox', () => {
     expect(notificationsCreated).toHaveLength(2);
     expect(notificationsCreated.find((n) => n.userId === 'user-ll')?.link).toBe('/l/payments');
     expect(notificationsCreated.find((n) => n.userId === 'user-ct')?.link).toBe('/c/payments');
+  });
+
+  it('handles 2 tenants when push returns 500 for tenant A: each gets 1 email and 1 in-app row, row ends done', async () => {
+    const row = makeOutboxRow({ id: 'outbox-two-tenants' });
+    const twoTenantLease = {
+      id: 'lease-1',
+      org: { name: 'Rahman Properties' },
+      unit: {
+        label: '1A',
+        buildingId: 'bldg-1',
+        building: { id: 'bldg-1', name: 'Rahman Villa' },
+      },
+      tenants: [
+        {
+          isPrimary: true,
+          membership: {
+            status: 'active',
+            user: { id: 'user-a', email: 'tenant-a@example.com', fullName: 'Tenant A', deletedAt: null },
+          },
+        },
+        {
+          isPrimary: false,
+          membership: {
+            status: 'active',
+            user: { id: 'user-b', email: 'tenant-b@example.com', fullName: 'Tenant B', deletedAt: null },
+          },
+        },
+      ],
+    };
+
+    const { ctx, mockTx, notificationsCreated, outboxUpdates } = makeMockContext([row], {
+      lease: {
+        findFirst: vi.fn().mockResolvedValue(twoTenantLease),
+      },
+      pushSubscription: {
+        findMany: vi.fn().mockImplementation(({ where }) => {
+          if (where.userId === 'user-a') {
+            return Promise.resolve([
+              {
+                id: 'sub-a',
+                userId: 'user-a',
+                endpoint: 'https://fcm.googleapis.com/fcm/send/secret-a',
+                p256dh: 'p256dh-secret-a',
+                auth: 'auth-secret-a',
+              },
+            ]);
+          }
+          return Promise.resolve([
+            {
+              id: 'sub-b',
+              userId: 'user-b',
+              endpoint: 'https://fcm.googleapis.com/fcm/send/secret-b',
+              p256dh: 'p256dh-secret-b',
+              auth: 'auth-secret-b',
+            },
+          ]);
+        }),
+        update: vi.fn().mockResolvedValue({}),
+        deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+      },
+    });
+
+    const sentEmailsTo: string[] = [];
+    const sendMail = vi.fn().mockImplementation(async (msg: { to: string }) => {
+      sentEmailsTo.push(msg.to);
+      return { messageId: `m-${msg.to}` };
+    });
+    const sendNotification = vi.fn().mockImplementation(async (sub: { endpoint: string }) => {
+      if (sub.endpoint.includes('secret-a')) {
+        throw Object.assign(new Error('Internal Server Error'), {
+          statusCode: 500,
+          endpoint: sub.endpoint,
+        });
+      }
+      return { statusCode: 201 };
+    });
+
+    const stats = await runDeliverOutbox(ctx, {
+      emailSender: { sendMail },
+      pushSender: { sendNotification },
+      emitter: null,
+      now: () => new Date('2026-12-05T10:00:00Z'),
+    });
+
+    expect(stats).toEqual({ claimed: 1, delivered: 1, skipped: 0, retried: 0, failed: 0 });
+    expect(sentEmailsTo).toEqual(['tenant-a@example.com', 'tenant-b@example.com']);
+    expect(notificationsCreated).toHaveLength(2);
+    expect(mockTx.pushSubscription.deleteMany).not.toHaveBeenCalled();
+
+    const warnCalls = (ctx.logger.warn as ReturnType<typeof vi.fn>).mock.calls;
+    const serializedWarns = JSON.stringify(warnCalls);
+    expect(serializedWarns).not.toContain('secret-a');
+    expect(serializedWarns).not.toContain('p256dh-secret-a');
+    expect(serializedWarns).not.toContain('auth-secret-a');
+
+    const doneUpdate = outboxUpdates.find((u) => (u.data as Record<string, unknown>).status === 'done');
+    expect(doneUpdate).toBeDefined();
+  });
+
+  it('resumes partial email SMTP failure on retry without re-sending already delivered recipient email or in-app', async () => {
+    let persistedPayload: Record<string, unknown> = {
+      billId: 'bill-1',
+      leaseId: 'lease-1',
+      orgId: 'org-1',
+    };
+
+    const twoTenantLease = {
+      id: 'lease-1',
+      org: { name: 'Rahman Properties' },
+      unit: {
+        label: '1A',
+        buildingId: 'bldg-1',
+        building: { id: 'bldg-1', name: 'Rahman Villa' },
+      },
+      tenants: [
+        {
+          isPrimary: true,
+          membership: {
+            status: 'active',
+            user: { id: 'user-a', email: 'tenant-a@example.com', fullName: 'Tenant A', deletedAt: null },
+          },
+        },
+        {
+          isPrimary: false,
+          membership: {
+            status: 'active',
+            user: { id: 'user-b', email: 'tenant-b@example.com', fullName: 'Tenant B', deletedAt: null },
+          },
+        },
+      ],
+    };
+
+    const makeRowWithState = (attempts: number) =>
+      makeOutboxRow({
+        id: 'outbox-partial',
+        attempts,
+        payload: persistedPayload,
+      });
+
+    let failTenantB = true;
+    const sentEmailsTo: string[] = [];
+    const sendMail = vi.fn().mockImplementation(async (msg: { to: string }) => {
+      if (failTenantB && msg.to === 'tenant-b@example.com') {
+        throw new Error('421 Temporary SMTP failure');
+      }
+      sentEmailsTo.push(msg.to);
+      return { messageId: `m-${msg.to}` };
+    });
+
+    const notificationsAll: Array<Record<string, unknown>> = [];
+    const emitted: Array<{ room: string; event: string; data: unknown }> = [];
+    const emitter = {
+      to: (room: string) => ({
+        emit: (event: string, data: unknown) => {
+          emitted.push({ room, event, data });
+        },
+      }),
+    };
+
+    const updateManySpy = vi.fn().mockImplementation(({ data }) => {
+      if (data.payload) {
+        persistedPayload = data.payload as Record<string, unknown>;
+      }
+      return Promise.resolve({ count: 1 });
+    });
+
+    const { ctx: ctx1 } = makeMockContext([makeRowWithState(0)], {
+      lease: { findFirst: vi.fn().mockResolvedValue(twoTenantLease) },
+      pushSubscription: { findMany: vi.fn().mockResolvedValue([]) },
+      outboxMessage: { updateMany: updateManySpy },
+      notification: {
+        create: vi.fn().mockImplementation(({ data }) => {
+          const rec = { id: `n-${notificationsAll.length + 1}`, ...data };
+          notificationsAll.push(rec);
+          return Promise.resolve(rec);
+        }),
+      },
+    });
+
+    const stats1 = await runDeliverOutbox(ctx1, {
+      emailSender: { sendMail },
+      pushSender: null,
+      emitter,
+      now: () => new Date('2026-12-05T10:00:00Z'),
+    });
+
+    expect(stats1).toEqual({ claimed: 1, delivered: 0, skipped: 0, retried: 1, failed: 0 });
+    expect(sentEmailsTo).toEqual(['tenant-a@example.com']);
+    expect(notificationsAll).toHaveLength(2);
+    expect(
+      emitted
+        .filter((e) => e.event === 'bill:updated')
+        .map((e) => e.room)
+        .sort(),
+    ).toEqual(['org:org-1', 'user:user-a', 'user:user-b']);
+
+    // Tick 2: Tenant B's SMTP recovers -> only Tenant B gets email, in-app/socket NOT repeated
+    failTenantB = false;
+    const { ctx: ctx2 } = makeMockContext([makeRowWithState(1)], {
+      lease: { findFirst: vi.fn().mockResolvedValue(twoTenantLease) },
+      pushSubscription: { findMany: vi.fn().mockResolvedValue([]) },
+      outboxMessage: { updateMany: updateManySpy },
+      notification: {
+        create: vi.fn().mockImplementation(({ data }) => {
+          const rec = { id: `n-${notificationsAll.length + 1}`, ...data };
+          notificationsAll.push(rec);
+          return Promise.resolve(rec);
+        }),
+      },
+    });
+
+    const stats2 = await runDeliverOutbox(ctx2, {
+      emailSender: { sendMail },
+      pushSender: null,
+      emitter,
+      now: () => new Date('2026-12-05T10:02:00Z'),
+    });
+
+    expect(stats2).toEqual({ claimed: 1, delivered: 1, skipped: 0, retried: 0, failed: 0 });
+    expect(sentEmailsTo).toEqual(['tenant-a@example.com', 'tenant-b@example.com']);
+    expect(notificationsAll).toHaveLength(2);
+    expect(emitted.filter((e) => e.event === 'bill:updated')).toHaveLength(3);
+  });
+
+  it('aborts cleanly without creating notifications or counting delivery when CAS lock is lost', async () => {
+    const row = makeOutboxRow({ id: 'outbox-cas-lost' });
+    const { ctx, mockTx, notificationsCreated } = makeMockContext([row], {
+      outboxMessage: {
+        updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+      },
+    });
+    const sendMail = vi.fn();
+
+    const stats = await runDeliverOutbox(ctx, {
+      emailSender: { sendMail },
+      pushSender: null,
+      emitter: null,
+      now: () => new Date('2026-12-05T10:00:00Z'),
+    });
+
+    expect(stats).toEqual({ claimed: 1, delivered: 0, skipped: 0, retried: 0, failed: 0 });
+    expect(mockTx.notification.create).not.toHaveBeenCalled();
+    expect(notificationsCreated).toHaveLength(0);
+    expect(sendMail).not.toHaveBeenCalled();
+    expect(ctx.logger.warn).toHaveBeenCalled();
+  });
+
+  it('increments attempts during stale lock recovery SQL and skips cross-org entities cleanly', async () => {
+    const crossOrgRow = makeOutboxRow({ id: 'outbox-cross-org', orgId: 'org-1', type: 'bill.issued' });
+    const { ctx, mockTx, notificationsCreated, outboxUpdates } = makeMockContext([crossOrgRow], {
+      bill: {
+        findFirst: vi.fn().mockResolvedValue(null),
+      },
+    });
+    const sendMail = vi.fn();
+
+    const stats = await runDeliverOutbox(ctx, {
+      emailSender: { sendMail },
+      pushSender: null,
+      emitter: null,
+      now: () => new Date('2026-12-05T10:00:00Z'),
+    });
+
+    expect(stats).toEqual({ claimed: 1, delivered: 0, skipped: 1, retried: 0, failed: 0 });
+    expect(sendMail).not.toHaveBeenCalled();
+    expect(notificationsCreated).toHaveLength(0);
+    expect(mockTx.bill.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'bill-1', orgId: 'org-1' } }),
+    );
+    const doneUpdate = outboxUpdates.find((u) => (u.data as Record<string, unknown>).status === 'done');
+    expect(doneUpdate).toBeDefined();
+
+    const staleSqlStrings = mockTx.$executeRaw.mock.calls[0]![0] as TemplateStringsArray;
+    expect(staleSqlStrings.join('?')).toContain('SET attempts = attempts + 1');
+  });
+
+  it('scopes explicit recipientUserIds by orgId active membership and uses payload.reason for security_alert', async () => {
+    const maintRow = makeOutboxRow({
+      id: 'outbox-maint',
+      orgId: 'org-1',
+      type: 'maintenance.updated',
+      payload: {
+        requestId: 'req-1',
+        recipientUserIds: ['user-org-1', 'user-org-2'],
+        status: 'resolved',
+      },
+    });
+    const alertWithReason = makeOutboxRow({
+      id: 'outbox-alert-reason',
+      orgId: null,
+      type: 'user.security_alert',
+      payload: { userId: 'user-sec-1', email: 'sec@example.com', reason: 'Password changed from new IP.' },
+    });
+    const alertFallback = makeOutboxRow({
+      id: 'outbox-alert-fallback',
+      orgId: null,
+      type: 'user.security_alert',
+      payload: { userId: 'user-sec-2', email: 'sec2@example.com' },
+    });
+
+    const userFindMany = vi
+      .fn()
+      .mockResolvedValueOnce([{ id: 'user-org-1', email: 'u1@example.com', fullName: 'Org1 User' }])
+      .mockResolvedValueOnce([{ id: 'user-sec-1', email: 'sec@example.com', fullName: 'Sec 1' }])
+      .mockResolvedValueOnce([{ id: 'user-sec-2', email: 'sec2@example.com', fullName: 'Sec 2' }]);
+
+    const { ctx, notificationsCreated } = makeMockContext([maintRow, alertWithReason, alertFallback], {
+      maintenanceRequest: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: 'req-1',
+          buildingId: 'bldg-1',
+          title: 'Leaking pipe',
+          status: 'resolved',
+          createdBy: 'user-org-1',
+          unit: { label: '1A' },
+          assignee: null,
+        }),
+      },
+      user: { findMany: userFindMany },
+    });
+
+    await runDeliverOutbox(ctx, {
+      emailSender: null,
+      pushSender: null,
+      emitter: null,
+      now: () => new Date('2026-12-05T10:00:00Z'),
+    });
+
+    expect(userFindMany).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        where: expect.objectContaining({
+          memberships: { some: { orgId: 'org-1', status: 'active' } },
+        }),
+      }),
+    );
+
+    const secReasonNotif = notificationsCreated.find((n) => n.userId === 'user-sec-1');
+    const secFallbackNotif = notificationsCreated.find((n) => n.userId === 'user-sec-2');
+    expect(secReasonNotif?.body).toBe('Password changed from new IP.');
+    expect(secFallbackNotif?.body).toContain('A security event occurred on your account');
+    expect(secFallbackNotif?.body).not.toContain('Reuse of a rotated');
   });
 });

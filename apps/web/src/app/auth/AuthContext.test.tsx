@@ -3,6 +3,7 @@ import { render, screen, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from './AuthContext';
 import * as ClientModule from '../../lib/api/client';
+import * as PushModule from '../../lib/push';
 
 function TestConsumer() {
   const { status, user, activeOrg, role, switchOrg, signOut } = useAuth();
@@ -233,5 +234,114 @@ describe('AuthProvider & useAuth', () => {
     expect(fetchSpy).toHaveBeenCalledWith('/api/auth/logout', { method: 'POST' });
     expect(localStorage.getItem('bm.activeOrg')).toBeNull();
     expect(mockNavigate).toHaveBeenCalled();
+  });
+
+  it('signOut unsubscribes push and deletes subscription before /api/auth/logout', async () => {
+    const mockNavigate = vi.fn();
+    const callOrder: string[] = [];
+    const endpoint = 'https://fcm.googleapis.com/fcm/send/sub-logout';
+
+    vi.spyOn(PushModule, 'unsubscribeFromPush').mockImplementation(async () => {
+      callOrder.push('unsubscribeFromPush');
+      return endpoint;
+    });
+
+    vi.spyOn(ClientModule, 'apiFetch').mockImplementation(async (path, opts): Promise<unknown> => {
+      if (path !== '/api/me') {
+        callOrder.push(`${opts?.method ?? 'GET'} ${path}`);
+      }
+      if (path === '/api/me') {
+        return {
+          user: { id: 'user-1', email: 'user@test.com', fullName: 'User', emailVerified: true },
+          memberships: [{ orgId: 'org-1', orgName: 'Org 1', role: 'tenant', status: 'active' }],
+        };
+      }
+      if (path === '/api/push/subscriptions') {
+        expect(opts).toMatchObject({ method: 'DELETE', body: { endpoint } });
+        return { deleted: true };
+      }
+      return { ok: true };
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider onNavigateToLogin={mockNavigate}>
+          <TestConsumer />
+        </AuthProvider>
+      </QueryClientProvider>,
+    );
+
+    await vi.waitFor(() => {
+      expect(screen.getByTestId('status').textContent).toBe('signedIn');
+    });
+
+    await act(async () => {
+      screen.getByTestId('btn-signout').click();
+    });
+
+    expect(callOrder).toEqual([
+      'unsubscribeFromPush',
+      'DELETE /api/push/subscriptions',
+      'POST /api/auth/logout',
+    ]);
+    expect(mockNavigate).toHaveBeenCalled();
+  });
+
+  it('signOut still logs out if push unsubscribe or DELETE /api/push/subscriptions fails', async () => {
+    const mockNavigate = vi.fn();
+    vi.spyOn(PushModule, 'unsubscribeFromPush').mockRejectedValueOnce(new Error('Service worker offline'));
+
+    const fetchSpy = vi.spyOn(ClientModule, 'apiFetch').mockImplementation(async (path): Promise<unknown> => {
+      if (path === '/api/me') {
+        return {
+          user: { id: 'user-1', email: 'user@test.com', fullName: 'User', emailVerified: true },
+          memberships: [{ orgId: 'org-1', orgName: 'Org 1', role: 'tenant', status: 'active' }],
+        };
+      }
+      return { ok: true };
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider onNavigateToLogin={mockNavigate}>
+          <TestConsumer />
+        </AuthProvider>
+      </QueryClientProvider>,
+    );
+
+    await vi.waitFor(() => {
+      expect(screen.getByTestId('status').textContent).toBe('signedIn');
+    });
+
+    await act(async () => {
+      screen.getByTestId('btn-signout').click();
+    });
+
+    expect(fetchSpy).toHaveBeenCalledWith('/api/auth/logout', { method: 'POST' });
+    expect(mockNavigate).toHaveBeenCalled();
+
+    // Also resilient when unsubscribe succeeds but DELETE /api/push/subscriptions fails
+    vi.spyOn(PushModule, 'unsubscribeFromPush').mockResolvedValueOnce(
+      'https://fcm.googleapis.com/fcm/send/sub-err',
+    );
+    fetchSpy.mockImplementation(async (path): Promise<unknown> => {
+      if (path === '/api/push/subscriptions') {
+        throw new Error('Network error during push delete');
+      }
+      if (path === '/api/me') {
+        return {
+          user: { id: 'user-1', email: 'user@test.com', fullName: 'User', emailVerified: true },
+          memberships: [{ orgId: 'org-1', orgName: 'Org 1', role: 'tenant', status: 'active' }],
+        };
+      }
+      return { ok: true };
+    });
+
+    await act(async () => {
+      screen.getByTestId('btn-signout').click();
+    });
+
+    expect(fetchSpy).toHaveBeenCalledWith('/api/auth/logout', { method: 'POST' });
+    expect(mockNavigate).toHaveBeenCalledTimes(2);
   });
 });

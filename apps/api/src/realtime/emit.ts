@@ -56,3 +56,11 @@ export async function updateCaretakerBuildingRooms(
     await ioInstance.in(userRoom).socketsJoin(joinRooms);
   }
 }
+
+/**
+ * Removes all sockets of a user from an organisation room when their membership is revoked/removed.
+ */
+export async function leaveOrgRoom(userId: string, orgId: string): Promise<void> {
+  if (!ioInstance) return;
+  await ioInstance.in(`user:${userId}`).socketsLeave(`org:${orgId}`);
+}

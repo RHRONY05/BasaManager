@@ -1099,19 +1099,23 @@ Did: PR #32 squash-merged to `main`. All 5 Goal 3 Bug Hunt issues closed:
 Next: Ready to start Goal 4 (Tasks V11–V13: Notifications, maintenance, notices and documents) via `/goal Complete goal 4 from .agent/GOAL.md`.
 
 ### 2026-12-04 — Antigravity (Gemini Neon lead + Gemini Hydrogen subagents) — Task V11 Notifications (`feat/V11`)
-Did: Implemented V11 Notifications (N1–N4, B5):
-- Shared (`packages/shared`): Notification schemas, preference defaults/locked rules (`resolvePreferences`), notification types, and OpenAPI-synced API contracts (`notifications.ts`, `api/notifications.ts`, 47 shared unit tests).
+Did: Implemented V11 Notifications (N1–N4, B5) and addressed Claude Opus PR #33 review items 1–14:
+- Shared (`packages/shared`): Notification schemas, preference defaults/locked rules (`resolvePreferences`), notification types, shared BDT formatter `formatMoney` (`money.ts`), and OpenAPI-synced API contracts (`notifications.ts`, `api/notifications.ts`).
 - Backend API (`apps/api`):
-  - `notifications` module: `GET /api/notifications` (cursor pagination), `GET /api/notifications/unread-count`, `POST /api/notifications/:id/read`, `POST /api/notifications/read-all`, `GET/PATCH /api/notifications/preferences`, `POST/DELETE /api/push/subscriptions`.
-  - Socket.io real-time server (`io.ts`, `emit.ts`): cookie handshake auth, `user:<id>` & `family:<familyId>` rooms, authorized `room:join`/`room:leave`, family-scoped `session:revoked`. Test-only `deliverOutboxNow` (`APP_ENV === 'test'`).
+  - `notifications` module: `GET /api/notifications` (cursor pagination), `GET /api/notifications/unread-count`, `POST /api/notifications/:id/read`, `POST /api/notifications/read-all`, `GET/PUT /api/notification-preferences`, `POST/DELETE /api/push/subscriptions` (SSRF allowlist + IP literal/non-443 rejection in `staging`/`prod`; key-matched reassignment with `409 CONFLICT` on mismatch).
+  - Socket.io real-time server (`io.ts`, `emit.ts`): mandatory `bm_at` + `prisma.session` handshake auth, `user:<id>`, `family:<familyId>`, and active landlord/caretaker `org:<id>` rooms (`leaveOrgRoom` on caretaker removal), family-scoped `session:revoked` on reuse detection (`auth.service.ts`), authorized `room:join`/`room:leave`. Test-only `deliverOutboxNow` (`APP_ENV === 'test'`).
+- Migrations (`apps/api/prisma/migrations`):
+  - `20261204000000_outbox_mark_legacy_auth_done`: deploy-time cutover marking pending legacy auth outbox rows as `done` (replaces fixed-date code constant).
+  - `20261204000100_outbox_reminder_dedupe`: partial unique index `outbox_reminder_dedupe` on `outbox ((payload->>'dedupeKey')) WHERE payload ? 'dedupeKey'`.
 - Worker (`apps/worker`):
   - React Email templates + `renderOutboxEmail` (`emails/`).
-  - `deliverOutbox` (`*/15 * * * * *`): `FOR UPDATE SKIP LOCKED` batch 50, 5-min stale lock recovery, pre-V11 cutover guard (`< 2026-12-04T00:00:00Z`), suspended org skip (except `org.suspended`), in-app notification persistence + Redis Socket emitter + Nodemailer SMTP + `web-push` VAPID delivery (404/410 subscription cleanup) + 5-attempt exponential backoff.
-  - `issueReminders` (`0 9 * * *` Asia/Dhaka, `-3/0/+1/+7` day offsets, Redis + DB dedup) & `applyLateFees` suspended-org guard.
+  - `deliverOutbox` (`*/15 * * * * *`): `FOR UPDATE SKIP LOCKED` batch 50, stale-lock recovery incrementing `attempts` (marking `failed` at 5 attempts), org-scoped `findFirst` + active membership user filtering, atomic in-app `notifications` creation + CAS `_delivery` checkpoint + Socket emitter, resumable per-recipient Nodemailer SMTP (20s timeouts), best-effort `web-push` VAPID delivery (10s timeout, 404/410 delete, other failures logged without endpoint/keys), CAS finalization/retry conditioned on `(id, status='processing', lockedAt)`, `formatMoney` whole-taka notification text, `payload.reason` on `user.security_alert`, and suspended org guard.
+  - `issueReminders` (`0 9 * * *` Asia/Dhaka, `-3/0/+1/+7` day offsets, Redis + `ON CONFLICT DO NOTHING` on `outbox_reminder_dedupe`) & `applyLateFees` suspended-org guard.
 - Frontend (`apps/web`):
-  - `VitePWA` `injectManifest` service worker (`src/sw.ts`), Web Push helpers (`src/lib/push.ts`), lazy `socket.io-client` (`src/lib/socket.ts`), `RealtimeProvider`, `NotificationBell` popover + live badge, `/notifications` page, `/account#notifications` matrix + push/iOS instructions, Tenant Home `.push-card`.
+  - `VitePWA` `injectManifest` service worker (`src/sw.ts` with `sanitizeSameOriginPath` blocking `//`, `/\`, backslashes, and off-origin links), Web Push helpers (`src/lib/push.ts`), sign-out push unsubscribe + `DELETE /api/push/subscriptions` (`AuthContext.tsx`), lazy `socket.io-client` (`src/lib/socket.ts`), `RealtimeProvider` (single-flight refresh + exponential backoff reconnect on auth `connect_error`, stopping on refresh failure), `NotificationBell` popover + live badge, `/notifications`, `/account#notifications`, Tenant Home `.push-card`.
   - Visual polish & stress QA: fixed `.list`/`.list-row` 320px overflow wrapping (`components.css`) and widened `TenantLayout` desktop header container to `max-w-5xl` to prevent brand/nav overlap.
-- Learning Docs (`docs/`): Added `docs/features/notifications.md`, 3 SVG diagrams in `docs/diagrams/notifications/`, `docs/concepts/{realtime-socketio,notification-pipeline-outbox,web-push-from-zero}.md`, and updated `docs/overview/data-map.md`.
-Next: Run full local verification, open PR for V11, pass CI + Claude Sonnet 5.5 review, merge, verify staging deploy, and proceed to V12 Maintenance.
+- Learning Docs (`docs/`): Added & updated `docs/features/notifications.md`, 3 SVG diagrams in `docs/diagrams/notifications/`, `docs/concepts/{realtime-socketio,notification-pipeline-outbox,web-push-from-zero}.md`, and updated `docs/overview/data-map.md`.
+- Open after merge: verify end-to-end staging AC (in-app + email + push within 30s on desktop Chrome) after deploy.
+Next: Lead to run full verification (`typecheck`, `lint`, `test`, `test:int`, `db:migrate`, `db:drift`, `db:docs` / `db:docs:check`), open/update PR #33, pass CI + Claude review, merge, and verify staging deploy.
 
 

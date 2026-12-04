@@ -12,3 +12,4 @@ export * from './api/notifications';
 export * from './notifications';
 export * from './enums';
 export * from './ids';
+export * from './money';

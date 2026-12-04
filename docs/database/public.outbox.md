@@ -29,11 +29,12 @@ Notification delivery queue. bm_app may only insert; the worker delivers.
 
 ## Indexes
 
-| Name                              | Definition                                                                                            |
-| --------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| outbox_pkey                       | CREATE UNIQUE INDEX outbox_pkey ON public.outbox USING btree (id)                                     |
-| outbox_status_next_attempt_at_idx | CREATE INDEX outbox_status_next_attempt_at_idx ON public.outbox USING btree (status, next_attempt_at) |
-| outbox_org_id_idx                 | CREATE INDEX outbox_org_id_idx ON public.outbox USING btree (org_id)                                  |
+| Name                              | Definition                                                                                                                                      |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| outbox_pkey                       | CREATE UNIQUE INDEX outbox_pkey ON public.outbox USING btree (id)                                                                               |
+| outbox_status_next_attempt_at_idx | CREATE INDEX outbox_status_next_attempt_at_idx ON public.outbox USING btree (status, next_attempt_at)                                           |
+| outbox_org_id_idx                 | CREATE INDEX outbox_org_id_idx ON public.outbox USING btree (org_id)                                                                            |
+| outbox_reminder_dedupe            | CREATE UNIQUE INDEX outbox_reminder_dedupe ON public.outbox USING btree (((payload ->> 'dedupeKey'::text))) WHERE (payload ? 'dedupeKey'::text) |
 
 ## Relations
 

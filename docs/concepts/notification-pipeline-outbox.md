@@ -20,18 +20,18 @@ The **transactional outbox pattern** solves all three: the API writes a row into
    - In `APP_ENV === 'test'`, `deliverOutboxNow` in [`apps/api/src/config/mailer.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/api/src/config/mailer.ts) still dispatches synchronous test mail for auth/legacy flows; in `dev`, `staging`, and `prod`, only the worker delivers.
 2. **Safe Batch Claim (`FOR UPDATE SKIP LOCKED`)**:
    Every 15 seconds (`*/15 * * * * *`), [`deliverOutboxJob`](https://github.com/RHRONY05/BasaManager/blob/main/apps/worker/src/jobs/deliverOutbox.ts) acquires a 30-second Redis lock (`withJobLock`) and runs `runDeliverOutbox`:
-   - First resets stale locks (`status = 'processing' AND locked_at < now - 5 minutes`) back to `pending` in case an earlier worker crashed mid-delivery.
-   - Claims up to 50 due rows (`status = 'pending' AND type <> 'pdf.render' AND next_attempt_at <= now`, ordered by `created_at ASC`) using `FOR UPDATE SKIP LOCKED`, atomically flipping them to `processing` with `locked_at = now`.
-3. **Guards & Preference Fan-Out**:
-   - Skips `PRE_V11_AUTH_TYPES` rows created before `2026-12-04T00:00:00Z` (`PRE_V11_CUTOVER`), marking them `done`.
+   - First recovers stale locks (`status = 'processing' AND locked_at < now - 5 minutes`), incrementing `attempts` and marking rows at `>= 5` attempts as `failed` while returning remaining rows to `pending` so stuck jobs cannot loop forever.
+   - Claims up to 50 due rows (`status = 'pending' AND type <> 'pdf.render' AND next_attempt_at <= now`, ordered by `created_at ASC`) using `FOR UPDATE SKIP LOCKED`, atomically flipping them to `processing` with `locked_at = date_trunc('milliseconds', now())`.
+3. **Org Scoping, Guards & Preference Fan-Out**:
+   - Pre-V11 pending auth rows were marked `done` once at deploy time by migration `20261204000000_outbox_mark_legacy_auth_done` (no hardcoded cutover date remains in worker code).
    - Skips all events for `suspended` organisations except `org.suspended`.
-   - `resolveDeliveryPlan` queries fresh database state (bill, lease tenants, building staff) to build recipient targets, copy, and role-specific links (`/l/payments`, `/c/payments`, `/t/bills/:id`).
+   - `resolveDeliveryPlan` queries fresh database state using org-scoped `findFirst({ where: { id, orgId: effectiveOrgId } })` lookups and filters explicit `recipientUserIds` by active membership in `effectiveOrgId` (skipping mismatches cleanly as `done` with a warning) to build recipient targets, whole-taka copy via `@bm/shared` `formatMoney`, `payload.reason` copy on security alerts, and role-specific links (`/l/payments`, `/c/payments`, `/t/bills/:id`).
    - For each recipient, `resolvePreferences` ([`packages/shared/src/notifications.ts`](https://github.com/RHRONY05/BasaManager/blob/main/packages/shared/src/notifications.ts)) merges `notification_preferences` overrides onto `DEFAULT_NOTIFICATION_PREFERENCES` while forcing `LOCKED_NOTIFICATION_TYPES` on.
-4. **Channel Delivery, Persistence & Backoff**:
-   - Sends React Email (`renderOutboxEmail` + `nodemailer`) if `email` is enabled and Web Push (`web-push`) for each registered device if `push` is enabled (deleting dead subscriptions on HTTP `404` or `410`).
-   - Inserts all `inApp` rows into `notifications` and sets `outbox.status = 'done'` in a single Postgres transaction.
-   - Emits `notification:new` and domain socket events via `@socket.io/redis-emitter`.
-   - Any non-404/410 error calls `sanitizeOutboxError` (redacting secrets, max 500 chars) and schedules exponential backoff (`BACKOFF_MS = [60_000, 300_000, 1_800_000, 7_200_000, 43_200_000]`), marking `status = 'failed'` on the 5th attempt (`MAX_OUTBOX_ATTEMPTS = 5`).
+4. **Per-Recipient, Per-Channel Delivery, CAS Persistence & Backoff**:
+   - **In-app & Socket.io first**: Inserts all pending `inApp` rows into `notifications` and records `payload._delivery` (`inAppUserIds`, `socketEmitted`) in one PostgreSQL transaction conditioned via compare-and-set (`where: { id, status: 'processing', lockedAt: row.lockedAt }`), then emits `notification:new` and domain socket events (`org:<id>`, `user:<id>`, `building:<id>`) over `@socket.io/redis-emitter`.
+   - **Resumable Email (20s timeouts)**: Configures `nodemailer` with 20-second `connectionTimeout`, `greetingTimeout`, and `socketTimeout`. Sends per recipient, checkpointing each delivered recipient in `_delivery.emailKeys` via CAS `updateMany` so retries only re-send recipients whose email failed.
+   - **Best-Effort Web Push (10s timeout)**: Passes `{ timeout: 10_000 }` to `webpush.sendNotification`. Deletes expired endpoints on HTTP `404`/`410`, logs `{ subscriptionId, statusCode }` (never endpoint URLs or keys) on other failures, and continues without failing or retrying the outbox row.
+   - **CAS Finalization & Retry**: Only email errors fail the attempt. Success marks `status = 'done'` via CAS; errors sanitize `last_error` via `sanitizeOutboxError` and update `pending`/`failed` (`BACKOFF_MS = [60_000, 300_000, 1_800_000, 7_200_000, 43_200_000]`, max 5 attempts) via CAS, logging and aborting cleanly if `count === 0` (`OutboxLockLostError`).
 
 ## Diagram
 
@@ -43,12 +43,14 @@ See also [Outbox Delivery, level 2](../diagrams/notifications/l2-outbox-delivery
 
 1. **Always use `createMany` from `bm_app`, never `create`**:
    `bm_app` has `SELECT` revoked on `outbox`. Calling `tx.outboxMessage.create(...)` generates `RETURNING *` and fails immediately with Postgres permission error `42501`.
-2. **External email/push happens before `notifications` + `done` commit**:
-   If a recipient has both email and push enabled and push throws a transient `502` after email succeeded, the outbox row is retried (up to 5 attempts). Providers can therefore see a retry; keep email/push delivery idempotent in tone, and persist `notifications` rows atomically with `status = 'done'` so in-app rows are never duplicated on retry.
+2. **In-app notifications & per-recipient progress commit before/independently of SMTP failures**:
+   If one recipient's push endpoint returns HTTP 500 or the second recipient's SMTP fails temporarily, in-app notifications are already committed once (never starved) and succeeded email recipients recorded in `payload._delivery.emailKeys` are skipped on retry, preventing spam and duplicate bell items.
 3. **`pdf.render` shares the `outbox` table**:
    Receipt PDF rendering uses `type = 'pdf.render'` handled by [`apps/worker/src/jobs/renderReceipts.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/worker/src/jobs/renderReceipts.ts). `runDeliverOutbox` explicitly filters `AND type <> 'pdf.render'` so the two worker jobs never fight over each other's rows.
-4. **Payload secrets in error logs**:
-   Never log raw error messages to `outbox.last_error`, because `SMTP_URL` or auth URLs inside exception strings can contain credentials. Always route through `sanitizeOutboxError`.
+4. **Payload secrets in error logs & push errors**:
+   Never log raw error messages to `outbox.last_error` or push warnings, because `SMTP_URL` or push subscription endpoints/auth tokens inside exception strings can leak credentials. Route outbox errors through `sanitizeOutboxError` and log only `{ subscriptionId, statusCode }` on push errors.
+5. **Deduplicating reminders via partial unique index**:
+   [`issueReminders.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/worker/src/jobs/issueReminders.ts) inserts with `ON CONFLICT ((payload->>'dedupeKey')) WHERE payload ? 'dedupeKey' DO NOTHING` backed by `outbox_reminder_dedupe` (migration `20261204000100_outbox_reminder_dedupe`) rather than scanning `outbox` before inserting.
 
 ## Where in code
 

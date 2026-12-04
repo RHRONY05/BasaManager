@@ -5,6 +5,7 @@ import type { Db } from '../../config/db';
 import type { Env } from '../../config/env';
 import { ApiError } from '../../lib/ApiError';
 import { hashPassword } from '../../lib/passwords';
+import * as RealtimeEmit from '../../realtime/emit';
 
 type Table = Record<'findFirst' | 'findUnique' | 'create' | 'update' | 'updateMany', Mock>;
 type MockDb = { user: Table; session: Table; authToken: Table; oauthAccount: Table; $queryRaw: Mock };
@@ -259,6 +260,7 @@ describe('AuthService unit tests', () => {
     });
 
     it('detects token reuse and kills session family', async () => {
+      const revokeSpy = vi.spyOn(RealtimeEmit, 'emitSessionRevoked').mockResolvedValue(undefined);
       mockReq.cookies = { bm_rt: 'reused-refresh-token' };
       mockDb.session.findUnique.mockResolvedValue({
         id: 's1',
@@ -276,7 +278,9 @@ describe('AuthService unit tests', () => {
       expect(mockDb.session.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({ where: { familyId: 'fam-1', revokedAt: null } }),
       );
+      expect(revokeSpy).toHaveBeenCalledWith('u1', { onlyFamilyId: 'fam-1' });
       expect(mockRes.clearCookie).toHaveBeenCalled();
+      revokeSpy.mockRestore();
     });
 
     it('rotates session and sets new cookies on valid unrotated token', async () => {

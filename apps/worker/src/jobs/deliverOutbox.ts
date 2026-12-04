@@ -2,10 +2,9 @@ import nodemailer from 'nodemailer';
 import * as webpush from 'web-push';
 import { Emitter } from '@socket.io/redis-emitter';
 import { tsImport } from 'tsx/esm/api';
-import { resolvePreferences, type NotificationType } from '@bm/shared';
+import { formatMoney, resolvePreferences, type NotificationType } from '@bm/shared';
 import type { Job, JobContext } from './index.js';
 import { withJobLock } from '../lib/jobLock.js';
-import { formatTaka } from '../pdf/receipt.template.js';
 
 type RenderOutboxEmailFn = (
   type: string,
@@ -28,16 +27,10 @@ async function getRenderOutboxEmail(): Promise<RenderOutboxEmailFn> {
 export const WORKER_SYSTEM_USER_ID = '00000000-0000-4000-8000-000000000000';
 export const MAX_OUTBOX_ATTEMPTS = 5;
 export const BACKOFF_MS = [60_000, 300_000, 1_800_000, 7_200_000, 43_200_000] as const;
-export const PRE_V11_CUTOVER = new Date('2026-12-04T00:00:00Z');
-
-const PRE_V11_AUTH_TYPES = new Set([
-  'user.verify_email',
-  'user.password_reset',
-  'user.security_alert',
-  'invite.sent',
-]);
 
 const STALE_LOCK_MS = 5 * 60_000;
+const SMTP_TIMEOUT_MS = 20_000;
+const PUSH_TIMEOUT_MS = 10_000;
 const BATCH_SIZE = 50;
 const DEFAULT_MAIL_FROM = 'BasaManager <no-reply@notify.basamanager.rhrony05.me>';
 const DEFAULT_APP_URL = 'http://localhost:5173';
@@ -123,6 +116,97 @@ interface DeliveryPlan {
   socketEvents: SocketBroadcast[];
 }
 
+interface DeliveryProgress {
+  inAppUserIds: string[];
+  emailKeys: string[];
+  pushKeys: string[];
+  socketEmitted: boolean;
+}
+
+type JsonPrimitive = string | number | boolean | null;
+type JsonValue = JsonPrimitive | JsonValue[] | { [key: string]: JsonValue };
+type JsonObject = { [key: string]: JsonValue };
+
+class OutboxLockLostError extends Error {
+  constructor(outboxId: string) {
+    super(`Outbox lock lost for message ${outboxId}`);
+    this.name = 'OutboxLockLostError';
+  }
+}
+
+function toJsonValue(value: unknown): JsonValue {
+  if (
+    value === null ||
+    typeof value === 'string' ||
+    typeof value === 'boolean' ||
+    (typeof value === 'number' && Number.isFinite(value))
+  ) {
+    return value;
+  }
+  if (typeof value === 'bigint') {
+    return value.toString();
+  }
+  if (value instanceof Date) {
+    return value.toISOString();
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => toJsonValue(item));
+  }
+  if (typeof value === 'object') {
+    const out: JsonObject = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (v !== undefined) {
+        out[k] = toJsonValue(v);
+      }
+    }
+    return out;
+  }
+  return String(value);
+}
+
+function readDeliveryProgress(payloadObj: Record<string, unknown>): DeliveryProgress {
+  const raw = asRecord(payloadObj._delivery);
+  return {
+    inAppUserIds: [...new Set(asStringArray(raw.inAppUserIds))],
+    emailKeys: [...new Set(asStringArray(raw.emailKeys))],
+    pushKeys: [...new Set(asStringArray(raw.pushKeys))],
+    socketEmitted: raw.socketEmitted === true,
+  };
+}
+
+function withDeliveryProgress(payloadObj: Record<string, unknown>, progress: DeliveryProgress): JsonObject {
+  const out: JsonObject = {};
+  for (const [k, v] of Object.entries(payloadObj)) {
+    if (k !== '_delivery' && v !== undefined) {
+      out[k] = toJsonValue(v);
+    }
+  }
+  out._delivery = {
+    inAppUserIds: progress.inAppUserIds,
+    emailKeys: progress.emailKeys,
+    pushKeys: progress.pushKeys,
+    socketEmitted: progress.socketEmitted,
+  };
+  return out;
+}
+
+function stripDeliveryProgress(payloadObj: Record<string, unknown>): Record<string, unknown> {
+  const { _delivery: _ignored, ...rest } = payloadObj;
+  return rest;
+}
+
+function recipientEmailKey(recipient: RecipientTarget): string | null {
+  if (recipient.userId) return recipient.userId;
+  if (recipient.email) return `email:${recipient.email.toLowerCase()}`;
+  return null;
+}
+
+function lockWhere(row: ClaimedOutboxRow): { id: string; status: 'processing'; lockedAt?: Date } {
+  return row.lockedAt
+    ? { id: row.id, status: 'processing', lockedAt: row.lockedAt }
+    : { id: row.id, status: 'processing' };
+}
+
 function asRecord(value: unknown): Record<string, unknown> {
   if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
     return value as Record<string, unknown>;
@@ -180,7 +264,12 @@ function resolveEmailSender(ctx: JobContext, deps?: DeliverOutboxDeps): EmailSen
   }
   const smtpUrl = ctx.env?.SMTP_URL;
   if (!smtpUrl) return null;
-  const transporter = nodemailer.createTransport(smtpUrl);
+  const transporter = nodemailer.createTransport({
+    url: smtpUrl,
+    connectionTimeout: SMTP_TIMEOUT_MS,
+    greetingTimeout: SMTP_TIMEOUT_MS,
+    socketTimeout: SMTP_TIMEOUT_MS,
+  });
   return {
     sendMail: (msg) => transporter.sendMail(msg),
   };
@@ -197,7 +286,7 @@ function resolvePushSender(ctx: JobContext, deps?: DeliverOutboxDeps): PushSende
   const subject = ctx.env?.VAPID_SUBJECT || DEFAULT_VAPID_SUBJECT;
   webpush.setVapidDetails(subject, publicKey, privateKey);
   return {
-    sendNotification: (sub, payload) => webpush.sendNotification(sub, payload),
+    sendNotification: (sub, payload) => webpush.sendNotification(sub, payload, { timeout: PUSH_TIMEOUT_MS }),
   };
 }
 
@@ -237,7 +326,7 @@ function buildReminderCopy(
 ): { title: string; body: string } {
   const unitSuffix = unitLabel ? ` (${unitLabel})` : '';
   const dueSuffix = dueDateStr ? ` on ${dueDateStr}` : '';
-  const amountStr = formatTaka(balancePoisha);
+  const amountStr = formatMoney(balancePoisha);
 
   switch (kind) {
     case 'due':
@@ -267,11 +356,30 @@ function buildReminderCopy(
 async function resolveUsersByIds(
   prisma: JobContext['prisma'],
   userIds: string[],
+  orgId: string | null,
+  allowRemovedMembership = false,
 ): Promise<RecipientTarget[]> {
   if (userIds.length === 0) return [];
-  const users = await prisma.$tx({ orgId: null, userId: WORKER_SYSTEM_USER_ID, role: null }, async (tx) =>
+  const membershipFilter =
+    orgId === null
+      ? {}
+      : {
+          memberships: {
+            some: {
+              orgId,
+              status: allowRemovedMembership
+                ? { in: ['active' as const, 'removed' as const] }
+                : ('active' as const),
+            },
+          },
+        };
+  const users = await prisma.$tx({ orgId, userId: WORKER_SYSTEM_USER_ID, role: null }, async (tx) =>
     tx.user.findMany({
-      where: { id: { in: userIds }, deletedAt: null },
+      where: {
+        id: { in: userIds },
+        deletedAt: null,
+        ...membershipFilter,
+      },
       select: { id: true, email: true, fullName: true },
     }),
   );
@@ -280,10 +388,11 @@ async function resolveUsersByIds(
 
 async function resolveLeaseTenants(
   prisma: JobContext['prisma'],
-  orgId: string | null,
+  orgId: string,
   leaseId: string,
   includeRemovedMemberships = false,
 ): Promise<{
+  found: boolean;
   tenants: RecipientTarget[];
   unitLabel?: string;
   buildingId?: string;
@@ -291,8 +400,8 @@ async function resolveLeaseTenants(
   orgName?: string;
 }> {
   const lease = await prisma.$tx({ orgId, userId: WORKER_SYSTEM_USER_ID, role: null }, async (tx) =>
-    tx.lease.findUnique({
-      where: { id: leaseId },
+    tx.lease.findFirst({
+      where: { id: leaseId, orgId },
       include: {
         org: { select: { name: true } },
         unit: {
@@ -317,7 +426,7 @@ async function resolveLeaseTenants(
     }),
   );
 
-  if (!lease) return { tenants: [] };
+  if (!lease) return { found: false, tenants: [] };
 
   const tenants: RecipientTarget[] = [];
   for (const lt of lease.tenants) {
@@ -331,6 +440,7 @@ async function resolveLeaseTenants(
   }
 
   return {
+    found: true,
     tenants: dedupeRecipients(tenants),
     unitLabel: lease.unit.label,
     buildingId: lease.unit.buildingId,
@@ -379,8 +489,8 @@ async function resolveDeliveryPlan(
   ctx: JobContext,
   row: ClaimedOutboxRow,
   effectiveOrgId: string | null,
-): Promise<DeliveryPlan> {
-  const payload = asRecord(row.payload);
+): Promise<DeliveryPlan | null> {
+  const payload = stripDeliveryProgress(asRecord(row.payload));
 
   switch (row.type) {
     case 'user.verify_email': {
@@ -388,7 +498,7 @@ async function resolveDeliveryPlan(
       let email = asString(payload.email) ?? null;
       let fullName: string | null = null;
       if (!email && userId) {
-        const users = await resolveUsersByIds(ctx.prisma, [userId]);
+        const users = await resolveUsersByIds(ctx.prisma, [userId], null);
         email = users[0]?.email ?? null;
         fullName = users[0]?.fullName ?? null;
       }
@@ -407,7 +517,7 @@ async function resolveDeliveryPlan(
       let email = asString(payload.email) ?? null;
       let fullName: string | null = null;
       if (!email && userId) {
-        const users = await resolveUsersByIds(ctx.prisma, [userId]);
+        const users = await resolveUsersByIds(ctx.prisma, [userId], null);
         email = users[0]?.email ?? null;
         fullName = users[0]?.fullName ?? null;
       }
@@ -426,17 +536,18 @@ async function resolveDeliveryPlan(
       let email = asString(payload.email) ?? null;
       let fullName: string | null = null;
       if (userId) {
-        const users = await resolveUsersByIds(ctx.prisma, [userId]);
+        const users = await resolveUsersByIds(ctx.prisma, [userId], null);
         if (users[0]) {
           email = email ?? users[0].email;
           fullName = users[0].fullName;
         }
       }
       const recipients: RecipientTarget[] = userId || email ? [{ userId, email, fullName }] : [];
+      const reason = asString(payload.reason);
       return {
         recipients,
         title: 'Security alert: Session revoked',
-        body: 'Reuse of a rotated session token was detected. All active sessions in that family were revoked.',
+        body: reason ?? 'A security event occurred on your account. Recent sessions may have been revoked.',
         link: '/account',
         emailPayload: { ...payload, email },
         socketEvents: [],
@@ -446,16 +557,23 @@ async function resolveDeliveryPlan(
     case 'invite.sent': {
       const email = asString(payload.email) ?? null;
       let orgName = asString(payload.orgName);
-      if (!orgName && effectiveOrgId) {
+      if (effectiveOrgId) {
         const org = await ctx.prisma.$tx(
           { orgId: effectiveOrgId, userId: WORKER_SYSTEM_USER_ID, role: null },
           async (tx) =>
-            tx.organization.findUnique({
+            tx.organization.findFirst({
               where: { id: effectiveOrgId },
               select: { name: true },
             }),
         );
-        orgName = org?.name;
+        if (!org) {
+          ctx.logger.warn(
+            { outboxId: row.id, orgId: effectiveOrgId },
+            'Organization not found for invite; skipping',
+          );
+          return null;
+        }
+        orgName = orgName ?? org.name;
       }
       return {
         recipients: email ? [{ userId: null, email, fullName: asString(payload.tenantName) ?? null }] : [],
@@ -470,6 +588,13 @@ async function resolveDeliveryPlan(
     case 'bill.issued':
     case 'bill.reminder':
     case 'bill.late_fee': {
+      if (!effectiveOrgId) {
+        ctx.logger.warn(
+          { outboxId: row.id, type: row.type },
+          'Missing orgId for bill outbox message; skipping',
+        );
+        return null;
+      }
       const billId = asString(payload.billId);
       let leaseId = asString(payload.leaseId);
       let billStatus = 'issued';
@@ -477,14 +602,13 @@ async function resolveDeliveryPlan(
       let dueDate = asString(payload.dueDate);
       let totalPoisha = asNumber(payload.totalPoisha) ?? 0;
       let balancePoisha = asNumber(payload.balancePoisha) ?? totalPoisha;
-      let billOrgId = effectiveOrgId;
 
       if (billId) {
         const bill = await ctx.prisma.$tx(
           { orgId: effectiveOrgId, userId: WORKER_SYSTEM_USER_ID, role: null },
           async (tx) =>
-            tx.bill.findUnique({
-              where: { id: billId },
+            tx.bill.findFirst({
+              where: { id: billId, orgId: effectiveOrgId },
               select: {
                 id: true,
                 orgId: true,
@@ -497,18 +621,31 @@ async function resolveDeliveryPlan(
               },
             }),
         );
-        if (bill) {
-          leaseId = bill.leaseId;
-          billOrgId = bill.orgId;
-          billStatus = bill.status;
-          periodMonth = formatMonthYm(bill.periodMonth) ?? periodMonth;
-          dueDate = formatDateYmd(bill.dueDate) ?? dueDate;
-          totalPoisha = Number(bill.totalPoisha);
-          balancePoisha = Math.max(0, Number(bill.totalPoisha - bill.paidPoisha));
+        if (!bill) {
+          ctx.logger.warn(
+            { outboxId: row.id, type: row.type, orgId: effectiveOrgId, billId },
+            'Bill not found for outbox org; skipping',
+          );
+          return null;
         }
+        leaseId = bill.leaseId;
+        billStatus = bill.status;
+        periodMonth = formatMonthYm(bill.periodMonth) ?? periodMonth;
+        dueDate = formatDateYmd(bill.dueDate) ?? dueDate;
+        totalPoisha = Number(bill.totalPoisha);
+        balancePoisha = Math.max(0, Number(bill.totalPoisha - bill.paidPoisha));
       }
 
-      const leaseInfo = leaseId ? await resolveLeaseTenants(ctx.prisma, billOrgId, leaseId) : { tenants: [] };
+      const leaseInfo = leaseId
+        ? await resolveLeaseTenants(ctx.prisma, effectiveOrgId, leaseId)
+        : { found: true, tenants: [] as RecipientTarget[], unitLabel: undefined, buildingName: undefined };
+      if (leaseId && !leaseInfo.found) {
+        ctx.logger.warn(
+          { outboxId: row.id, type: row.type, orgId: effectiveOrgId, leaseId },
+          'Lease not found for bill outbox org; skipping',
+        );
+        return null;
+      }
       const unitLabel = leaseInfo.unitLabel ?? asString(payload.unitLabel);
       const buildingName = leaseInfo.buildingName ?? asString(payload.buildingName);
       const link = billId ? `/t/bills/${billId}` : '/t/bills';
@@ -517,7 +654,7 @@ async function resolveDeliveryPlan(
       let body: string;
       if (row.type === 'bill.issued') {
         title = `New bill issued${periodMonth ? ` (${periodMonth})` : ''}`;
-        body = `Bill for ${unitLabel ?? 'your unit'}: ${formatTaka(totalPoisha)}${dueDate ? `. Due ${dueDate}` : ''}.`;
+        body = `Bill for ${unitLabel ?? 'your unit'}: ${formatMoney(totalPoisha)}${dueDate ? `. Due ${dueDate}` : ''}.`;
       } else if (row.type === 'bill.reminder') {
         const copy = buildReminderCopy(asString(payload.kind) ?? 'before', unitLabel, balancePoisha, dueDate);
         title = copy.title;
@@ -525,11 +662,11 @@ async function resolveDeliveryPlan(
       } else {
         const feePoisha = asNumber(payload.feePoisha) ?? 0;
         title = `Late fee applied${unitLabel ? ` (${unitLabel})` : ''}`;
-        body = `A late fee of ${formatTaka(feePoisha)} was added${periodMonth ? ` to your ${periodMonth} bill` : ''}. Updated total: ${formatTaka(totalPoisha)}.`;
+        body = `A late fee of ${formatMoney(feePoisha)} was added${periodMonth ? ` to your ${periodMonth} bill` : ''}. Updated total: ${formatMoney(totalPoisha)}.`;
       }
 
       const socketRooms = [
-        ...(billOrgId ? [`org:${billOrgId}`] : []),
+        `org:${effectiveOrgId}`,
         ...leaseInfo.tenants.filter((t) => t.userId).map((t) => `user:${t.userId!}`),
       ];
 
@@ -564,6 +701,13 @@ async function resolveDeliveryPlan(
     case 'payment.confirmed':
     case 'payment.rejected':
     case 'payment.voided': {
+      if (!effectiveOrgId) {
+        ctx.logger.warn(
+          { outboxId: row.id, type: row.type },
+          'Missing orgId for payment outbox message; skipping',
+        );
+        return null;
+      }
       const paymentId = asString(payload.paymentId);
       let leaseId = asString(payload.leaseId);
       let paymentStatus =
@@ -576,45 +720,55 @@ async function resolveDeliveryPlan(
       let method = asString(payload.method);
       let receiptNumber = asString(payload.receiptNumber);
       let reason = asString(payload.reason);
-      let paymentOrgId = effectiveOrgId;
       let submittedBy: string | undefined;
 
       if (paymentId) {
         const payment = await ctx.prisma.$tx(
           { orgId: effectiveOrgId, userId: WORKER_SYSTEM_USER_ID, role: null },
           async (tx) =>
-            tx.payment.findUnique({
-              where: { id: paymentId },
+            tx.payment.findFirst({
+              where: { id: paymentId, orgId: effectiveOrgId },
               include: {
                 receipt: { select: { number: true } },
               },
             }),
         );
-        if (payment) {
-          leaseId = payment.leaseId;
-          paymentOrgId = payment.orgId;
-          paymentStatus = payment.status;
-          amountPoisha = amountPoisha ?? Number(payment.amountPoisha);
-          method = method ?? payment.method;
-          receiptNumber = receiptNumber ?? payment.receipt?.number;
-          reason = reason ?? payment.rejectedReason ?? payment.voidReason ?? undefined;
-          submittedBy = payment.submittedBy;
+        if (!payment) {
+          ctx.logger.warn(
+            { outboxId: row.id, type: row.type, orgId: effectiveOrgId, paymentId },
+            'Payment not found for outbox org; skipping',
+          );
+          return null;
         }
+        leaseId = payment.leaseId;
+        paymentStatus = payment.status;
+        amountPoisha = amountPoisha ?? Number(payment.amountPoisha);
+        method = method ?? payment.method;
+        receiptNumber = receiptNumber ?? payment.receipt?.number;
+        reason = reason ?? payment.rejectedReason ?? payment.voidReason ?? undefined;
+        submittedBy = payment.submittedBy;
       }
 
       const leaseInfo = leaseId
-        ? await resolveLeaseTenants(ctx.prisma, paymentOrgId, leaseId)
-        : { tenants: [] };
+        ? await resolveLeaseTenants(ctx.prisma, effectiveOrgId, leaseId)
+        : { found: true, tenants: [] as RecipientTarget[], unitLabel: undefined };
+      if (leaseId && !leaseInfo.found) {
+        ctx.logger.warn(
+          { outboxId: row.id, type: row.type, orgId: effectiveOrgId, leaseId },
+          'Lease not found for payment outbox org; skipping',
+        );
+        return null;
+      }
       let recipients = leaseInfo.tenants;
       if (recipients.length === 0 && submittedBy) {
-        recipients = await resolveUsersByIds(ctx.prisma, [submittedBy]);
+        recipients = await resolveUsersByIds(ctx.prisma, [submittedBy], effectiveOrgId);
       }
 
       const unitLabel = leaseInfo.unitLabel ?? asString(payload.unitLabel);
-      const amountLabel = amountPoisha !== undefined ? formatTaka(amountPoisha) : '';
+      const amountLabel = amountPoisha !== undefined ? formatMoney(amountPoisha) : '';
       let title: string;
       let body: string;
-      const link = row.type === 'payment.rejected' ? '/t/bills' : '/t/bills';
+      const link = '/t/bills';
 
       if (row.type === 'payment.confirmed') {
         title = `Payment confirmed${amountLabel ? ` (${amountLabel})` : ''}`;
@@ -628,7 +782,7 @@ async function resolveDeliveryPlan(
       }
 
       const socketRooms = [
-        ...(paymentOrgId ? [`org:${paymentOrgId}`] : []),
+        `org:${effectiveOrgId}`,
         ...recipients.filter((r) => r.userId).map((r) => `user:${r.userId!}`),
       ];
 
@@ -659,6 +813,13 @@ async function resolveDeliveryPlan(
     }
 
     case 'payment.claim_submitted': {
+      if (!effectiveOrgId) {
+        ctx.logger.warn(
+          { outboxId: row.id, type: row.type },
+          'Missing orgId for payment claim outbox message; skipping',
+        );
+        return null;
+      }
       const paymentId = asString(payload.paymentId);
       const leaseId = asString(payload.leaseId);
       const amountPoisha = asNumber(payload.amountPoisha);
@@ -669,26 +830,37 @@ async function resolveDeliveryPlan(
 
       const leaseInfo = leaseId
         ? await resolveLeaseTenants(ctx.prisma, effectiveOrgId, leaseId)
-        : { tenants: [] };
+        : {
+            found: true,
+            tenants: [] as RecipientTarget[],
+            unitLabel: undefined,
+            buildingId: undefined,
+            buildingName: undefined,
+          };
+      if (leaseId && !leaseInfo.found) {
+        ctx.logger.warn(
+          { outboxId: row.id, type: row.type, orgId: effectiveOrgId, leaseId },
+          'Lease not found for payment claim outbox org; skipping',
+        );
+        return null;
+      }
 
-      const staffRecipients = effectiveOrgId
-        ? await resolveStaffForBuilding(ctx.prisma, effectiveOrgId, leaseInfo.buildingId)
-        : [];
+      const staffRecipients = await resolveStaffForBuilding(ctx.prisma, effectiveOrgId, leaseInfo.buildingId);
 
       let tenantName = asString(payload.tenantName);
       if (!tenantName && submittedBy) {
-        const submitters = await resolveUsersByIds(ctx.prisma, [submittedBy]);
+        const submitters = await resolveUsersByIds(ctx.prisma, [submittedBy], effectiveOrgId);
         tenantName = submitters[0]?.fullName ?? undefined;
       }
       tenantName = tenantName ?? leaseInfo.tenants[0]?.fullName ?? 'Tenant';
 
-      const amountLabel = amountPoisha !== undefined ? formatTaka(amountPoisha) : '';
+      const amountLabel = amountPoisha !== undefined ? formatMoney(amountPoisha) : '';
       const unitInfo = leaseInfo.unitLabel ? ` (${leaseInfo.unitLabel})` : '';
       const title = `New payment claim${amountLabel ? ` (${amountLabel})` : ''}`;
       const body = `${tenantName}${unitInfo} submitted a ${method ?? 'manual'} payment claim${amountLabel ? ` of ${amountLabel}` : ''}${reference ? ` (Ref: ${reference})` : ''}.`;
 
       const socketRooms = [
-        ...(effectiveOrgId ? [`org:${effectiveOrgId}`] : []),
+        `org:${effectiveOrgId}`,
         ...leaseInfo.tenants.filter((t) => t.userId).map((t) => `user:${t.userId!}`),
       ];
 
@@ -722,6 +894,13 @@ async function resolveDeliveryPlan(
 
     case 'maintenance.created':
     case 'maintenance.updated': {
+      if (!effectiveOrgId) {
+        ctx.logger.warn(
+          { outboxId: row.id, type: row.type },
+          'Missing orgId for maintenance outbox message; skipping',
+        );
+        return null;
+      }
       const requestId = asString(payload.requestId);
       const explicitUserIds = asStringArray(payload.recipientUserIds);
       let buildingId = asString(payload.buildingId);
@@ -735,33 +914,38 @@ async function resolveDeliveryPlan(
         const req = await ctx.prisma.$tx(
           { orgId: effectiveOrgId, userId: WORKER_SYSTEM_USER_ID, role: null },
           async (tx) =>
-            tx.maintenanceRequest.findUnique({
-              where: { id: requestId },
+            tx.maintenanceRequest.findFirst({
+              where: { id: requestId, orgId: effectiveOrgId },
               include: {
                 unit: { select: { label: true } },
                 assignee: { select: { userId: true } },
               },
             }),
         );
-        if (req) {
-          buildingId = buildingId ?? req.buildingId;
-          unitLabel = unitLabel ?? req.unit.label;
-          reqTitle = reqTitle ?? req.title;
-          reqStatus = reqStatus ?? req.status;
-          createdBy = createdBy ?? req.createdBy;
-          assigneeUserId = req.assignee?.userId;
+        if (!req) {
+          ctx.logger.warn(
+            { outboxId: row.id, type: row.type, orgId: effectiveOrgId, requestId },
+            'Maintenance request not found for outbox org; skipping',
+          );
+          return null;
         }
+        buildingId = buildingId ?? req.buildingId;
+        unitLabel = unitLabel ?? req.unit.label;
+        reqTitle = reqTitle ?? req.title;
+        reqStatus = reqStatus ?? req.status;
+        createdBy = createdBy ?? req.createdBy;
+        assigneeUserId = req.assignee?.userId;
       }
 
       let recipients: RecipientTarget[];
       if (explicitUserIds.length > 0) {
-        recipients = await resolveUsersByIds(ctx.prisma, explicitUserIds);
-      } else if (row.type === 'maintenance.created' && effectiveOrgId) {
+        recipients = await resolveUsersByIds(ctx.prisma, explicitUserIds, effectiveOrgId);
+      } else if (row.type === 'maintenance.created') {
         recipients = await resolveStaffForBuilding(ctx.prisma, effectiveOrgId, buildingId);
         recipients = recipients.map((r) => ({ ...r, linkOverride: '/l/maintenance' }));
       } else {
         const ids = [createdBy, assigneeUserId].filter((v): v is string => Boolean(v));
-        recipients = await resolveUsersByIds(ctx.prisma, ids);
+        recipients = await resolveUsersByIds(ctx.prisma, ids, effectiveOrgId);
       }
 
       const title =
@@ -787,6 +971,13 @@ async function resolveDeliveryPlan(
     }
 
     case 'notice.posted': {
+      if (!effectiveOrgId) {
+        ctx.logger.warn(
+          { outboxId: row.id, type: row.type },
+          'Missing orgId for notice outbox message; skipping',
+        );
+        return null;
+      }
       const noticeId = asString(payload.noticeId);
       const explicitUserIds = asStringArray(payload.recipientUserIds);
       let buildingId = asString(payload.buildingId);
@@ -798,23 +989,28 @@ async function resolveDeliveryPlan(
         const notice = await ctx.prisma.$tx(
           { orgId: effectiveOrgId, userId: WORKER_SYSTEM_USER_ID, role: null },
           async (tx) =>
-            tx.notice.findUnique({
-              where: { id: noticeId },
+            tx.notice.findFirst({
+              where: { id: noticeId, orgId: effectiveOrgId },
               include: { building: { select: { name: true } } },
             }),
         );
-        if (notice) {
-          buildingId = buildingId ?? notice.buildingId;
-          noticeTitle = noticeTitle ?? notice.title;
-          noticeBody = noticeBody ?? notice.body;
-          buildingName = buildingName ?? notice.building.name;
+        if (!notice) {
+          ctx.logger.warn(
+            { outboxId: row.id, type: row.type, orgId: effectiveOrgId, noticeId },
+            'Notice not found for outbox org; skipping',
+          );
+          return null;
         }
+        buildingId = buildingId ?? notice.buildingId;
+        noticeTitle = noticeTitle ?? notice.title;
+        noticeBody = noticeBody ?? notice.body;
+        buildingName = buildingName ?? notice.building.name;
       }
 
       let recipients: RecipientTarget[];
       if (explicitUserIds.length > 0) {
-        recipients = await resolveUsersByIds(ctx.prisma, explicitUserIds);
-      } else if (effectiveOrgId && buildingId) {
+        recipients = await resolveUsersByIds(ctx.prisma, explicitUserIds, effectiveOrgId);
+      } else if (buildingId) {
         const buildingTargets = await ctx.prisma.$tx(
           { orgId: effectiveOrgId, userId: WORKER_SYSTEM_USER_ID, role: null },
           async (tx) => {
@@ -884,13 +1080,29 @@ async function resolveDeliveryPlan(
     }
 
     case 'lease.ended': {
+      if (!effectiveOrgId) {
+        ctx.logger.warn(
+          { outboxId: row.id, type: row.type },
+          'Missing orgId for lease.ended outbox message; skipping',
+        );
+        return null;
+      }
       const leaseId = asString(payload.leaseId);
       const explicitUserIds = asStringArray(payload.recipientUserIds);
       const leaseInfo = leaseId
         ? await resolveLeaseTenants(ctx.prisma, effectiveOrgId, leaseId, true)
-        : { tenants: [] };
+        : { found: true, tenants: [] as RecipientTarget[], unitLabel: undefined };
+      if (leaseId && !leaseInfo.found) {
+        ctx.logger.warn(
+          { outboxId: row.id, type: row.type, orgId: effectiveOrgId, leaseId },
+          'Lease not found for lease.ended outbox org; skipping',
+        );
+        return null;
+      }
       const recipients =
-        explicitUserIds.length > 0 ? await resolveUsersByIds(ctx.prisma, explicitUserIds) : leaseInfo.tenants;
+        explicitUserIds.length > 0
+          ? await resolveUsersByIds(ctx.prisma, explicitUserIds, effectiveOrgId, true)
+          : leaseInfo.tenants;
       const unitLabel = leaseInfo.unitLabel ?? asString(payload.unitLabel);
       const title = `Lease ended${unitLabel ? ` (${unitLabel})` : ''}`;
       const body = asString(payload.body) ?? `Your lease${unitLabel ? ` for ${unitLabel}` : ''} has ended.`;
@@ -913,14 +1125,14 @@ async function resolveDeliveryPlan(
       let recipients: RecipientTarget[] = [];
 
       if (explicitUserIds.length > 0) {
-        recipients = await resolveUsersByIds(ctx.prisma, explicitUserIds);
+        recipients = await resolveUsersByIds(ctx.prisma, explicitUserIds, effectiveOrgId);
       } else if (singleUserId) {
-        recipients = await resolveUsersByIds(ctx.prisma, [singleUserId]);
+        recipients = await resolveUsersByIds(ctx.prisma, [singleUserId], effectiveOrgId);
       } else if (effectiveOrgId) {
         const orgData = await ctx.prisma.$tx(
           { orgId: effectiveOrgId, userId: WORKER_SYSTEM_USER_ID, role: null },
           async (tx) => {
-            const org = await tx.organization.findUnique({
+            const org = await tx.organization.findFirst({
               where: { id: effectiveOrgId },
               select: { name: true },
             });
@@ -964,6 +1176,13 @@ async function resolveDeliveryPlan(
     }
 
     case 'statement.monthly': {
+      if (!effectiveOrgId) {
+        ctx.logger.warn(
+          { outboxId: row.id, type: row.type },
+          'Missing orgId for statement.monthly outbox message; skipping',
+        );
+        return null;
+      }
       const explicitUserIds = asStringArray(payload.recipientUserIds);
       const singleUserId = asString(payload.userId);
       const periodMonth = asString(payload.month) ?? asString(payload.periodMonth);
@@ -971,10 +1190,10 @@ async function resolveDeliveryPlan(
       let recipients: RecipientTarget[] = [];
 
       if (explicitUserIds.length > 0) {
-        recipients = await resolveUsersByIds(ctx.prisma, explicitUserIds);
+        recipients = await resolveUsersByIds(ctx.prisma, explicitUserIds, effectiveOrgId);
       } else if (singleUserId) {
-        recipients = await resolveUsersByIds(ctx.prisma, [singleUserId]);
-      } else if (effectiveOrgId) {
+        recipients = await resolveUsersByIds(ctx.prisma, [singleUserId], effectiveOrgId);
+      } else {
         const landlord = await ctx.prisma.$tx(
           { orgId: effectiveOrgId, userId: WORKER_SYSTEM_USER_ID, role: null },
           async (tx) =>
@@ -1017,7 +1236,7 @@ async function resolveDeliveryPlan(
       const ids = explicitUserIds.length > 0 ? explicitUserIds : singleUserId ? [singleUserId] : [];
       const recipients =
         ids.length > 0
-          ? await resolveUsersByIds(ctx.prisma, ids)
+          ? await resolveUsersByIds(ctx.prisma, ids, effectiveOrgId)
           : asString(payload.email)
             ? [{ userId: null, email: asString(payload.email)!, fullName: null }]
             : [];
@@ -1033,17 +1252,48 @@ async function resolveDeliveryPlan(
   }
 }
 
-async function markOutboxDone(prisma: JobContext['prisma'], id: string): Promise<void> {
-  await prisma.$tx({ orgId: null, userId: WORKER_SYSTEM_USER_ID, role: null }, async (tx) => {
-    await tx.outboxMessage.update({
-      where: { id },
+async function persistDeliveryProgressCas(
+  prisma: JobContext['prisma'],
+  row: ClaimedOutboxRow,
+  payloadObj: Record<string, unknown>,
+  progress: DeliveryProgress,
+): Promise<void> {
+  const res = await prisma.$tx({ orgId: null, userId: WORKER_SYSTEM_USER_ID, role: null }, async (tx) =>
+    tx.outboxMessage.updateMany({
+      where: lockWhere(row),
+      data: { payload: withDeliveryProgress(payloadObj, progress) },
+    }),
+  );
+  if (res.count === 0) {
+    throw new OutboxLockLostError(row.id);
+  }
+}
+
+async function markOutboxDoneCas(
+  prisma: JobContext['prisma'],
+  row: ClaimedOutboxRow,
+  logger: JobContext['logger'],
+  payloadOverride?: JsonObject,
+): Promise<boolean> {
+  const res = await prisma.$tx({ orgId: null, userId: WORKER_SYSTEM_USER_ID, role: null }, async (tx) =>
+    tx.outboxMessage.updateMany({
+      where: lockWhere(row),
       data: {
         status: 'done',
         lockedAt: null,
         lastError: null,
+        ...(payloadOverride ? { payload: payloadOverride } : {}),
       },
-    });
-  });
+    }),
+  );
+  if (res.count === 0) {
+    logger.warn(
+      { outboxId: row.id, type: row.type, lockedAt: row.lockedAt?.toISOString() ?? null },
+      'Outbox lock lost before marking done',
+    );
+    return false;
+  }
+  return true;
 }
 
 export async function runDeliverOutbox(
@@ -1063,12 +1313,17 @@ export async function runDeliverOutbox(
   const claimed = await ctx.prisma.$tx(
     { orgId: null, userId: WORKER_SYSTEM_USER_ID, role: null },
     async (tx) => {
-      // Recover stale processing locks older than 5 minutes
+      // Recover stale processing locks older than 5 minutes and count the lost attempt
       await tx.$executeRaw`
         UPDATE outbox
-        SET status = 'pending',
+        SET attempts = attempts + 1,
+            status = CASE
+              WHEN attempts + 1 >= ${MAX_OUTBOX_ATTEMPTS} THEN 'failed'::outbox_status
+              ELSE 'pending'::outbox_status
+            END,
             locked_at = NULL,
-            updated_at = COALESCE(${effectiveNow}::timestamptz, now())
+            last_error = COALESCE(last_error, 'Worker lock expired'),
+            updated_at = COALESCE(${effectiveNow}::timestamptz, date_trunc('milliseconds', now()))
         WHERE status = 'processing'
           AND locked_at < COALESCE(${staleCutoff}::timestamptz, now() - interval '5 minutes')
       `;
@@ -1086,8 +1341,8 @@ export async function runDeliverOutbox(
         )
         UPDATE outbox o
         SET status = 'processing',
-            locked_at = COALESCE(${effectiveNow}::timestamptz, now()),
-            updated_at = COALESCE(${effectiveNow}::timestamptz, now())
+            locked_at = COALESCE(${effectiveNow}::timestamptz, date_trunc('milliseconds', now())),
+            updated_at = COALESCE(${effectiveNow}::timestamptz, date_trunc('milliseconds', now()))
         FROM claimed
         WHERE o.id = claimed.id
         RETURNING
@@ -1122,13 +1377,6 @@ export async function runDeliverOutbox(
     }
 
     try {
-      const createdAtMs = new Date(row.createdAt).getTime();
-      if (PRE_V11_AUTH_TYPES.has(row.type) && createdAtMs < PRE_V11_CUTOVER.getTime()) {
-        await markOutboxDone(ctx.prisma, row.id);
-        stats.skipped++;
-        continue;
-      }
-
       const payloadObj = asRecord(row.payload);
       const effectiveOrgId = row.orgId ?? asString(payloadObj.orgId) ?? null;
 
@@ -1136,24 +1384,35 @@ export async function runDeliverOutbox(
         const org = await ctx.prisma.$tx(
           { orgId: effectiveOrgId, userId: WORKER_SYSTEM_USER_ID, role: null },
           async (tx) =>
-            tx.organization.findUnique({
+            tx.organization.findFirst({
               where: { id: effectiveOrgId },
               select: { status: true },
             }),
         );
-        if (org?.status === 'suspended') {
-          await markOutboxDone(ctx.prisma, row.id);
-          stats.skipped++;
+        if (!org || org.status === 'suspended') {
+          if (await markOutboxDoneCas(ctx.prisma, row, ctx.logger)) {
+            stats.skipped++;
+          }
           continue;
         }
       }
 
       const plan = await resolveDeliveryPlan(ctx, row, effectiveOrgId);
-      const pendingInApp: Array<{
-        userId: string;
-        title: string;
-        body: string;
+      if (!plan) {
+        if (await markOutboxDoneCas(ctx.prisma, row, ctx.logger)) {
+          stats.skipped++;
+        }
+        continue;
+      }
+
+      let progress = readDeliveryProgress(payloadObj);
+
+      const recipientPlans: Array<{
+        recipient: RecipientTarget;
         link: string;
+        inAppEnabled: boolean;
+        emailEnabled: boolean;
+        pushEnabled: boolean;
       }> = [];
 
       for (const recipient of plan.recipients) {
@@ -1180,26 +1439,139 @@ export async function runDeliverOutbox(
           }
         }
 
-        if (emailEnabled && recipient.email && emailSender) {
-          const renderOutboxEmail = await getRenderOutboxEmail();
-          const rendered = await renderOutboxEmail(
-            row.type,
-            {
-              ...plan.emailPayload,
-              email: recipient.email,
-              recipientName: recipient.fullName ?? undefined,
-              link,
-            },
-            appUrl,
-          );
-          if (rendered) {
-            await emailSender.sendMail({
-              from: mailFrom,
-              to: rendered.to,
-              subject: rendered.subject,
-              html: rendered.html,
-              text: rendered.text,
+        recipientPlans.push({
+          recipient,
+          link,
+          inAppEnabled,
+          emailEnabled,
+          pushEnabled,
+        });
+      }
+
+      // 1) Persist in-app notifications first and atomically with a CAS progress checkpoint
+      //    so email/push failures never block in-app rows and retries never duplicate them.
+      const pendingInApp = recipientPlans
+        .filter(
+          (item): item is typeof item & { recipient: RecipientTarget & { userId: string } } =>
+            item.inAppEnabled &&
+            Boolean(item.recipient.userId) &&
+            !progress.inAppUserIds.includes(item.recipient.userId!),
+        )
+        .map((item) => ({
+          userId: item.recipient.userId,
+          title: plan.title,
+          body: plan.body,
+          link: item.link,
+        }));
+
+      const wasSocketEmitted = progress.socketEmitted;
+      const needsInAppTx = pendingInApp.length > 0 || (plan.socketEvents.length > 0 && !wasSocketEmitted);
+
+      let createdNotifs: Array<{ id: string; userId: string; title: string; link: string }> = [];
+      if (needsInAppTx) {
+        const nextProgress: DeliveryProgress = {
+          ...progress,
+          inAppUserIds: [...new Set([...progress.inAppUserIds, ...pendingInApp.map((i) => i.userId)])],
+          socketEmitted: true,
+        };
+
+        createdNotifs = await ctx.prisma.$tx(
+          { orgId: effectiveOrgId, userId: WORKER_SYSTEM_USER_ID, role: null },
+          async (tx) => {
+            const cas = await tx.outboxMessage.updateMany({
+              where: lockWhere(row),
+              data: { payload: withDeliveryProgress(payloadObj, nextProgress) },
             });
+            if (cas.count === 0) {
+              throw new OutboxLockLostError(row.id);
+            }
+
+            const created: Array<{ id: string; userId: string; title: string; link: string }> = [];
+            for (const item of pendingInApp) {
+              const notif = await tx.notification.create({
+                data: {
+                  orgId: effectiveOrgId,
+                  userId: item.userId,
+                  type: row.type,
+                  title: item.title,
+                  body: item.body,
+                  link: item.link,
+                },
+                select: { id: true, userId: true, title: true, link: true },
+              });
+              created.push({
+                id: notif.id,
+                userId: notif.userId,
+                title: notif.title,
+                link: notif.link ?? item.link,
+              });
+            }
+            return created;
+          },
+        );
+        progress = nextProgress;
+      }
+
+      if (emitter) {
+        for (const notif of createdNotifs) {
+          emitter.to(`user:${notif.userId}`).emit('notification:new', {
+            id: notif.id,
+            type: row.type,
+            title: notif.title,
+            link: notif.link,
+          });
+        }
+        if (!wasSocketEmitted) {
+          for (const broadcast of plan.socketEvents) {
+            for (const room of broadcast.rooms) {
+              emitter.to(room).emit(broadcast.event, broadcast.data);
+            }
+          }
+        }
+      }
+
+      // 2) Send email (resumable per recipient) and best-effort push (per subscription)
+      const emailErrors: unknown[] = [];
+      let pushProgressDirty = false;
+
+      for (const item of recipientPlans) {
+        const { recipient, link, emailEnabled, pushEnabled } = item;
+
+        if (emailEnabled && recipient.email && emailSender) {
+          const emailKey = recipientEmailKey(recipient);
+          if (emailKey && !progress.emailKeys.includes(emailKey)) {
+            try {
+              const renderOutboxEmail = await getRenderOutboxEmail();
+              const rendered = await renderOutboxEmail(
+                row.type,
+                {
+                  ...plan.emailPayload,
+                  email: recipient.email,
+                  recipientName: recipient.fullName ?? undefined,
+                  link,
+                },
+                appUrl,
+              );
+              if (rendered) {
+                await emailSender.sendMail({
+                  from: mailFrom,
+                  to: rendered.to,
+                  subject: rendered.subject,
+                  html: rendered.html,
+                  text: rendered.text,
+                });
+              }
+              progress = {
+                ...progress,
+                emailKeys: [...progress.emailKeys, emailKey],
+              };
+              await persistDeliveryProgressCas(ctx.prisma, row, payloadObj, progress);
+            } catch (emailErr) {
+              if (emailErr instanceof OutboxLockLostError) {
+                throw emailErr;
+              }
+              emailErrors.push(emailErr);
+            }
           }
         }
 
@@ -1220,6 +1592,9 @@ export async function runDeliverOutbox(
           });
 
           for (const sub of subscriptions) {
+            if (progress.pushKeys.includes(sub.id)) {
+              continue;
+            }
             try {
               await pushSender.sendNotification(
                 {
@@ -1234,6 +1609,11 @@ export async function runDeliverOutbox(
                   data: { lastSuccessAt: nowFn() },
                 });
               });
+              progress = {
+                ...progress,
+                pushKeys: [...progress.pushKeys, sub.id],
+              };
+              pushProgressDirty = true;
             } catch (pushErr) {
               const statusCode = getHttpStatusCode(pushErr);
               if (statusCode === 404 || statusCode === 410) {
@@ -1248,78 +1628,46 @@ export async function runDeliverOutbox(
                   'Deleted expired push subscription',
                 );
               } else {
-                throw pushErr;
+                ctx.logger.warn(
+                  {
+                    outboxId: row.id,
+                    subscriptionId: sub.id,
+                    userId: recipient.userId,
+                    statusCode: statusCode ?? null,
+                  },
+                  'Push notification delivery failed; continuing',
+                );
               }
             }
           }
         }
-
-        if (inAppEnabled && recipient.userId) {
-          pendingInApp.push({
-            userId: recipient.userId,
-            title: plan.title,
-            body: plan.body,
-            link,
-          });
-        }
       }
 
-      // Persist in-app notifications and mark outbox done in one transaction
-      const createdNotifs = await ctx.prisma.$tx(
-        { orgId: effectiveOrgId, userId: WORKER_SYSTEM_USER_ID, role: null },
-        async (tx) => {
-          const created: Array<{ id: string; userId: string; title: string; link: string }> = [];
-          for (const item of pendingInApp) {
-            const notif = await tx.notification.create({
-              data: {
-                orgId: effectiveOrgId,
-                userId: item.userId,
-                type: row.type,
-                title: item.title,
-                body: item.body,
-                link: item.link,
-              },
-              select: { id: true, userId: true, title: true, link: true },
-            });
-            created.push({
-              id: notif.id,
-              userId: notif.userId,
-              title: notif.title,
-              link: notif.link ?? item.link,
-            });
-          }
+      if (emailErrors.length > 0) {
+        if (pushProgressDirty) {
+          await persistDeliveryProgressCas(ctx.prisma, row, payloadObj, progress);
+        }
+        throw emailErrors[0];
+      }
 
-          await tx.outboxMessage.update({
-            where: { id: row.id },
-            data: {
-              status: 'done',
-              lockedAt: null,
-              lastError: null,
-            },
-          });
-
-          return created;
-        },
+      const markedDone = await markOutboxDoneCas(
+        ctx.prisma,
+        row,
+        ctx.logger,
+        pushProgressDirty ? withDeliveryProgress(payloadObj, progress) : undefined,
       );
-
-      if (emitter) {
-        for (const notif of createdNotifs) {
-          emitter.to(`user:${notif.userId}`).emit('notification:new', {
-            id: notif.id,
-            type: row.type,
-            title: notif.title,
-            link: notif.link,
-          });
-        }
-        for (const broadcast of plan.socketEvents) {
-          for (const room of broadcast.rooms) {
-            emitter.to(room).emit(broadcast.event, broadcast.data);
-          }
-        }
+      if (markedDone) {
+        stats.delivered++;
+      }
+    } catch (err) {
+      if (err instanceof OutboxLockLostError) {
+        ctx.logger.warn(
+          { outboxId: row.id, type: row.type, lockedAt: row.lockedAt?.toISOString() ?? null },
+          'Outbox lock lost during delivery; skipping retry update',
+        );
+        continue;
       }
 
-      stats.delivered++;
-    } catch (err) {
       const nextAttempts = row.attempts + 1;
       const lastError = sanitizeOutboxError(err);
       const isFinalFailure = nextAttempts >= MAX_OUTBOX_ATTEMPTS;
@@ -1327,25 +1675,35 @@ export async function runDeliverOutbox(
       const backoffMs = BACKOFF_MS[row.attempts] ?? BACKOFF_MS[BACKOFF_MS.length - 1] ?? 43_200_000;
       const nextAttemptAt = new Date(errorNow.getTime() + backoffMs);
 
-      await ctx.prisma.$tx({ orgId: null, userId: WORKER_SYSTEM_USER_ID, role: null }, async (tx) => {
-        await tx.outboxMessage.update({
-          where: { id: row.id },
-          data: isFinalFailure
-            ? {
-                status: 'failed',
-                attempts: nextAttempts,
-                lockedAt: null,
-                lastError,
-              }
-            : {
-                status: 'pending',
-                attempts: nextAttempts,
-                nextAttemptAt,
-                lockedAt: null,
-                lastError,
-              },
-        });
-      });
+      const casRes = await ctx.prisma.$tx(
+        { orgId: null, userId: WORKER_SYSTEM_USER_ID, role: null },
+        async (tx) =>
+          tx.outboxMessage.updateMany({
+            where: lockWhere(row),
+            data: isFinalFailure
+              ? {
+                  status: 'failed',
+                  attempts: nextAttempts,
+                  lockedAt: null,
+                  lastError,
+                }
+              : {
+                  status: 'pending',
+                  attempts: nextAttempts,
+                  nextAttemptAt,
+                  lockedAt: null,
+                  lastError,
+                },
+          }),
+      );
+
+      if (casRes.count === 0) {
+        ctx.logger.warn(
+          { outboxId: row.id, type: row.type, lockedAt: row.lockedAt?.toISOString() ?? null },
+          'Outbox lock lost before recording failure; skipping stats update',
+        );
+        continue;
+      }
 
       ctx.logger.error(
         {

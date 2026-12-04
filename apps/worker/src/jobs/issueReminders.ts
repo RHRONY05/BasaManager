@@ -105,34 +105,19 @@ export async function runIssueReminders(
       const inserted = await ctx.prisma.$tx(
         { orgId: bill.orgId, userId: WORKER_SYSTEM_USER_ID, role: null },
         async (tx) => {
-          const existing = await tx.$queryRaw<Array<{ id: string }>>`
-            SELECT id
-            FROM outbox
-            WHERE type = 'bill.reminder'
-              AND payload->>'dedupeKey' = ${dedupeKey}
-            LIMIT 1
-          `;
-
-          if (existing.length > 0) {
-            return false;
-          }
-
-          await tx.outboxMessage.createMany({
-            data: [
-              {
-                orgId: bill.orgId,
-                type: 'bill.reminder',
-                payload: {
-                  billId: bill.id,
-                  leaseId: bill.leaseId,
-                  orgId: bill.orgId,
-                  kind,
-                  dedupeKey,
-                },
-              },
-            ],
+          const payloadJson = JSON.stringify({
+            billId: bill.id,
+            leaseId: bill.leaseId,
+            orgId: bill.orgId,
+            kind,
+            dedupeKey,
           });
-          return true;
+          const insertedCount = await tx.$executeRaw`
+            INSERT INTO outbox (org_id, type, payload)
+            VALUES (${bill.orgId}::uuid, 'bill.reminder', ${payloadJson}::jsonb)
+            ON CONFLICT ((payload->>'dedupeKey')) WHERE payload ? 'dedupeKey' DO NOTHING
+          `;
+          return insertedCount > 0;
         },
       );
 

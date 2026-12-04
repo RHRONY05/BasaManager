@@ -43,92 +43,95 @@
 
 ## Stored procedures and functions
 
-| Name                         | ReturnType | Arguments                          | Type     |
-| ---------------------------- | ---------- | ---------------------------------- | -------- |
-| public.citextin              | citext     | cstring                            | FUNCTION |
-| public.citextout             | cstring    | citext                             | FUNCTION |
-| public.citextrecv            | citext     | internal                           | FUNCTION |
-| public.citextsend            | bytea      | citext                             | FUNCTION |
-| public.citext                | citext     | character                          | FUNCTION |
-| public.citext                | citext     | boolean                            | FUNCTION |
-| public.citext                | citext     | inet                               | FUNCTION |
-| public.citext_eq             | bool       | citext, citext                     | FUNCTION |
-| public.citext_ne             | bool       | citext, citext                     | FUNCTION |
-| public.citext_lt             | bool       | citext, citext                     | FUNCTION |
-| public.citext_le             | bool       | citext, citext                     | FUNCTION |
-| public.citext_gt             | bool       | citext, citext                     | FUNCTION |
-| public.citext_ge             | bool       | citext, citext                     | FUNCTION |
-| public.citext_cmp            | int4       | citext, citext                     | FUNCTION |
-| public.citext_hash           | int4       | citext                             | FUNCTION |
-| public.citext_smaller        | citext     | citext, citext                     | FUNCTION |
-| public.citext_larger         | citext     | citext, citext                     | FUNCTION |
-| public.min                   | citext     | citext                             | a        |
-| public.max                   | citext     | citext                             | a        |
-| public.texticlike            | bool       | citext, citext                     | FUNCTION |
-| public.texticnlike           | bool       | citext, citext                     | FUNCTION |
-| public.texticregexeq         | bool       | citext, citext                     | FUNCTION |
-| public.texticregexne         | bool       | citext, citext                     | FUNCTION |
-| public.texticlike            | bool       | citext, text                       | FUNCTION |
-| public.texticnlike           | bool       | citext, text                       | FUNCTION |
-| public.texticregexeq         | bool       | citext, text                       | FUNCTION |
-| public.texticregexne         | bool       | citext, text                       | FUNCTION |
-| public.regexp_match          | _text      | citext, citext                     | FUNCTION |
-| public.regexp_match          | _text      | citext, citext, text               | FUNCTION |
-| public.regexp_matches        | _text      | citext, citext                     | FUNCTION |
-| public.regexp_matches        | _text      | citext, citext, text               | FUNCTION |
-| public.regexp_replace        | text       | citext, citext, text               | FUNCTION |
-| public.regexp_replace        | text       | citext, citext, text, text         | FUNCTION |
-| public.regexp_split_to_array | _text      | citext, citext                     | FUNCTION |
-| public.regexp_split_to_array | _text      | citext, citext, text               | FUNCTION |
-| public.regexp_split_to_table | text       | citext, citext                     | FUNCTION |
-| public.regexp_split_to_table | text       | citext, citext, text               | FUNCTION |
-| public.strpos                | int4       | citext, citext                     | FUNCTION |
-| public.replace               | text       | citext, citext, citext             | FUNCTION |
-| public.split_part            | text       | citext, citext, integer            | FUNCTION |
-| public.translate             | text       | citext, citext, text               | FUNCTION |
-| public.citext_pattern_lt     | bool       | citext, citext                     | FUNCTION |
-| public.citext_pattern_le     | bool       | citext, citext                     | FUNCTION |
-| public.citext_pattern_gt     | bool       | citext, citext                     | FUNCTION |
-| public.citext_pattern_ge     | bool       | citext, citext                     | FUNCTION |
-| public.citext_pattern_cmp    | int4       | citext, citext                     | FUNCTION |
-| public.citext_hash_extended  | int8       | citext, bigint                     | FUNCTION |
-| public.digest                | bytea      | text, text                         | FUNCTION |
-| public.digest                | bytea      | bytea, text                        | FUNCTION |
-| public.hmac                  | bytea      | text, text, text                   | FUNCTION |
-| public.hmac                  | bytea      | bytea, bytea, text                 | FUNCTION |
-| public.crypt                 | text       | text, text                         | FUNCTION |
-| public.gen_salt              | text       | text                               | FUNCTION |
-| public.gen_salt              | text       | text, integer                      | FUNCTION |
-| public.encrypt               | bytea      | bytea, bytea, text                 | FUNCTION |
-| public.decrypt               | bytea      | bytea, bytea, text                 | FUNCTION |
-| public.encrypt_iv            | bytea      | bytea, bytea, bytea, text          | FUNCTION |
-| public.decrypt_iv            | bytea      | bytea, bytea, bytea, text          | FUNCTION |
-| public.gen_random_bytes      | bytea      | integer                            | FUNCTION |
-| public.gen_random_uuid       | uuid       |                                    | FUNCTION |
-| public.pgp_sym_encrypt       | bytea      | text, text                         | FUNCTION |
-| public.pgp_sym_encrypt_bytea | bytea      | bytea, text                        | FUNCTION |
-| public.pgp_sym_encrypt       | bytea      | text, text, text                   | FUNCTION |
-| public.pgp_sym_encrypt_bytea | bytea      | bytea, text, text                  | FUNCTION |
-| public.pgp_sym_decrypt       | text       | bytea, text                        | FUNCTION |
-| public.pgp_sym_decrypt_bytea | bytea      | bytea, text                        | FUNCTION |
-| public.pgp_sym_decrypt       | text       | bytea, text, text                  | FUNCTION |
-| public.pgp_sym_decrypt_bytea | bytea      | bytea, text, text                  | FUNCTION |
-| public.pgp_pub_encrypt       | bytea      | text, bytea                        | FUNCTION |
-| public.pgp_pub_encrypt_bytea | bytea      | bytea, bytea                       | FUNCTION |
-| public.pgp_pub_encrypt       | bytea      | text, bytea, text                  | FUNCTION |
-| public.pgp_pub_encrypt_bytea | bytea      | bytea, bytea, text                 | FUNCTION |
-| public.pgp_pub_decrypt       | text       | bytea, bytea                       | FUNCTION |
-| public.pgp_pub_decrypt_bytea | bytea      | bytea, bytea                       | FUNCTION |
-| public.pgp_pub_decrypt       | text       | bytea, bytea, text                 | FUNCTION |
-| public.pgp_pub_decrypt_bytea | bytea      | bytea, bytea, text                 | FUNCTION |
-| public.pgp_pub_decrypt       | text       | bytea, bytea, text, text           | FUNCTION |
-| public.pgp_pub_decrypt_bytea | bytea      | bytea, bytea, text, text           | FUNCTION |
-| public.pgp_key_id            | text       | bytea                              | FUNCTION |
-| public.armor                 | text       | bytea                              | FUNCTION |
-| public.armor                 | text       | bytea, text[], text[]              | FUNCTION |
-| public.dearmor               | bytea      | text                               | FUNCTION |
-| public.pgp_armor_headers     | record     | text, OUT key text, OUT value text | FUNCTION |
-| public.app_find_invitation   | record     | p_token_hash bytea                 | FUNCTION |
+| Name                                      | ReturnType | Arguments                          | Type     |
+| ----------------------------------------- | ---------- | ---------------------------------- | -------- |
+| public.citextin                           | citext     | cstring                            | FUNCTION |
+| public.citextout                          | cstring    | citext                             | FUNCTION |
+| public.citextrecv                         | citext     | internal                           | FUNCTION |
+| public.citextsend                         | bytea      | citext                             | FUNCTION |
+| public.citext                             | citext     | character                          | FUNCTION |
+| public.citext                             | citext     | boolean                            | FUNCTION |
+| public.citext                             | citext     | inet                               | FUNCTION |
+| public.citext_eq                          | bool       | citext, citext                     | FUNCTION |
+| public.citext_ne                          | bool       | citext, citext                     | FUNCTION |
+| public.citext_lt                          | bool       | citext, citext                     | FUNCTION |
+| public.citext_le                          | bool       | citext, citext                     | FUNCTION |
+| public.citext_gt                          | bool       | citext, citext                     | FUNCTION |
+| public.citext_ge                          | bool       | citext, citext                     | FUNCTION |
+| public.citext_cmp                         | int4       | citext, citext                     | FUNCTION |
+| public.citext_hash                        | int4       | citext                             | FUNCTION |
+| public.citext_smaller                     | citext     | citext, citext                     | FUNCTION |
+| public.citext_larger                      | citext     | citext, citext                     | FUNCTION |
+| public.min                                | citext     | citext                             | a        |
+| public.max                                | citext     | citext                             | a        |
+| public.texticlike                         | bool       | citext, citext                     | FUNCTION |
+| public.texticnlike                        | bool       | citext, citext                     | FUNCTION |
+| public.texticregexeq                      | bool       | citext, citext                     | FUNCTION |
+| public.texticregexne                      | bool       | citext, citext                     | FUNCTION |
+| public.texticlike                         | bool       | citext, text                       | FUNCTION |
+| public.texticnlike                        | bool       | citext, text                       | FUNCTION |
+| public.texticregexeq                      | bool       | citext, text                       | FUNCTION |
+| public.texticregexne                      | bool       | citext, text                       | FUNCTION |
+| public.regexp_match                       | _text      | citext, citext                     | FUNCTION |
+| public.regexp_match                       | _text      | citext, citext, text               | FUNCTION |
+| public.regexp_matches                     | _text      | citext, citext                     | FUNCTION |
+| public.regexp_matches                     | _text      | citext, citext, text               | FUNCTION |
+| public.regexp_replace                     | text       | citext, citext, text               | FUNCTION |
+| public.regexp_replace                     | text       | citext, citext, text, text         | FUNCTION |
+| public.regexp_split_to_array              | _text      | citext, citext                     | FUNCTION |
+| public.regexp_split_to_array              | _text      | citext, citext, text               | FUNCTION |
+| public.regexp_split_to_table              | text       | citext, citext                     | FUNCTION |
+| public.regexp_split_to_table              | text       | citext, citext, text               | FUNCTION |
+| public.strpos                             | int4       | citext, citext                     | FUNCTION |
+| public.replace                            | text       | citext, citext, citext             | FUNCTION |
+| public.split_part                         | text       | citext, citext, integer            | FUNCTION |
+| public.translate                          | text       | citext, citext, text               | FUNCTION |
+| public.citext_pattern_lt                  | bool       | citext, citext                     | FUNCTION |
+| public.citext_pattern_le                  | bool       | citext, citext                     | FUNCTION |
+| public.citext_pattern_gt                  | bool       | citext, citext                     | FUNCTION |
+| public.citext_pattern_ge                  | bool       | citext, citext                     | FUNCTION |
+| public.citext_pattern_cmp                 | int4       | citext, citext                     | FUNCTION |
+| public.citext_hash_extended               | int8       | citext, bigint                     | FUNCTION |
+| public.digest                             | bytea      | text, text                         | FUNCTION |
+| public.digest                             | bytea      | bytea, text                        | FUNCTION |
+| public.hmac                               | bytea      | text, text, text                   | FUNCTION |
+| public.hmac                               | bytea      | bytea, bytea, text                 | FUNCTION |
+| public.crypt                              | text       | text, text                         | FUNCTION |
+| public.gen_salt                           | text       | text                               | FUNCTION |
+| public.gen_salt                           | text       | text, integer                      | FUNCTION |
+| public.encrypt                            | bytea      | bytea, bytea, text                 | FUNCTION |
+| public.decrypt                            | bytea      | bytea, bytea, text                 | FUNCTION |
+| public.encrypt_iv                         | bytea      | bytea, bytea, bytea, text          | FUNCTION |
+| public.decrypt_iv                         | bytea      | bytea, bytea, bytea, text          | FUNCTION |
+| public.gen_random_bytes                   | bytea      | integer                            | FUNCTION |
+| public.gen_random_uuid                    | uuid       |                                    | FUNCTION |
+| public.pgp_sym_encrypt                    | bytea      | text, text                         | FUNCTION |
+| public.pgp_sym_encrypt_bytea              | bytea      | bytea, text                        | FUNCTION |
+| public.pgp_sym_encrypt                    | bytea      | text, text, text                   | FUNCTION |
+| public.pgp_sym_encrypt_bytea              | bytea      | bytea, text, text                  | FUNCTION |
+| public.pgp_sym_decrypt                    | text       | bytea, text                        | FUNCTION |
+| public.pgp_sym_decrypt_bytea              | bytea      | bytea, text                        | FUNCTION |
+| public.pgp_sym_decrypt                    | text       | bytea, text, text                  | FUNCTION |
+| public.pgp_sym_decrypt_bytea              | bytea      | bytea, text, text                  | FUNCTION |
+| public.pgp_pub_encrypt                    | bytea      | text, bytea                        | FUNCTION |
+| public.pgp_pub_encrypt_bytea              | bytea      | bytea, bytea                       | FUNCTION |
+| public.pgp_pub_encrypt                    | bytea      | text, bytea, text                  | FUNCTION |
+| public.pgp_pub_encrypt_bytea              | bytea      | bytea, bytea, text                 | FUNCTION |
+| public.pgp_pub_decrypt                    | text       | bytea, bytea                       | FUNCTION |
+| public.pgp_pub_decrypt_bytea              | bytea      | bytea, bytea                       | FUNCTION |
+| public.pgp_pub_decrypt                    | text       | bytea, bytea, text                 | FUNCTION |
+| public.pgp_pub_decrypt_bytea              | bytea      | bytea, bytea, text                 | FUNCTION |
+| public.pgp_pub_decrypt                    | text       | bytea, bytea, text, text           | FUNCTION |
+| public.pgp_pub_decrypt_bytea              | bytea      | bytea, bytea, text, text           | FUNCTION |
+| public.pgp_key_id                         | text       | bytea                              | FUNCTION |
+| public.armor                              | text       | bytea                              | FUNCTION |
+| public.armor                              | text       | bytea, text[], text[]              | FUNCTION |
+| public.dearmor                            | bytea      | text                               | FUNCTION |
+| public.pgp_armor_headers                  | record     | text, OUT key text, OUT value text | FUNCTION |
+| public.app_find_invitation                | record     | p_token_hash bytea                 | FUNCTION |
+| public.app_void_payment                   | void       | p_org_id uuid, p_payment_id uuid   | FUNCTION |
+| public.app_find_payment_intent_by_tran_id | record     | p_tran_id text                     | FUNCTION |
+| public.app_find_stale_payment_intents     | record     | p_cutoff_minutes integer           | FUNCTION |
 
 ## Enums
 

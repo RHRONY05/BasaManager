@@ -74,7 +74,7 @@
   <text x="712" y="226" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">2. Claim &amp; Guard</text>
   <text x="712" y="254" font-size="13" fill="#3a3a3a" text-anchor="middle">deliverOutbox (every 15s)</text>
   <text x="712" y="276" font-size="13" fill="#3a3a3a" text-anchor="middle">Recover locks &gt; 5 min old</text>
-  <text x="712" y="298" font-size="13" fill="#3a3a3a" text-anchor="middle">Skip pre-V11 auth rows</text>
+  <text x="712" y="298" font-size="13" fill="#3a3a3a" text-anchor="middle">Legacy auth done via migration</text>
   <text x="712" y="320" font-size="13" fill="#3a3a3a" text-anchor="middle">Skip suspended orgs</text>
 
   <!-- 3. Resolve & Prefs -->
@@ -107,7 +107,7 @@
   <rect x="1330" y="290" width="285" height="110" rx="6" fill="#FEC8C3"/>
   <text x="1472" y="327" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">Web Push (VAPID)</text>
   <text x="1472" y="353" font-size="13" fill="#3a3a3a" text-anchor="middle">webpush.sendNotification()</text>
-  <text x="1472" y="375" font-size="13" fill="#3a3a3a" text-anchor="middle">404 / 410 deletes stale sub</text>
+  <text x="1472" y="375" font-size="13" fill="#3a3a3a" text-anchor="middle">404/410 del · 5xx best-effort</text>
 
   <!-- Right Channel 3: In-App + Socket.io -->
   <rect x="1330" y="450" width="285" height="110" rx="6" fill="#C9F2D6"/>
@@ -130,9 +130,9 @@
     <text x="1282" y="333" font-weight="700">VAPID push</text>
     <text x="1045" y="422" text-anchor="end">read devices</text>
     <text x="1095" y="422" text-anchor="start">del 404/410</text>
-    <text x="828" y="385" font-weight="700">create row + mark done (1 tx)</text>
+    <text x="828" y="385" font-weight="700">CAS _delivery + insert (in-app first)</text>
     <text x="1100" y="608" font-weight="700">Redis Emitter -&gt; notification:new &amp; bill:updated</text>
     <text x="505" y="738" font-weight="700">requeue backoff</text>
   </g>
-  <text x="1648" y="555" font-size="14" font-weight="700" fill="#1f1f1f" text-anchor="middle" transform="rotate(-90 1648 555)">error thrown</text>
+  <text x="1648" y="555" font-size="14" font-weight="700" fill="#1f1f1f" text-anchor="middle" transform="rotate(-90 1648 555)">email error</text>
 </svg>

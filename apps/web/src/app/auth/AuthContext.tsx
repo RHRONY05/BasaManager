@@ -10,6 +10,7 @@ import {
 } from '@bm/shared';
 import { apiFetch, setActiveOrgId, setSessionRevokedHandler } from '../../lib/api/client';
 import { keys } from '../../lib/api/keys';
+import { unsubscribeFromPush } from '../../lib/push';
 
 const meDataSchema = z.object({
   user: userProfileSchema,
@@ -111,6 +112,18 @@ export function AuthProvider({ children, onNavigateToLogin }: AuthProviderProps)
   );
 
   const signOut = useCallback(async () => {
+    try {
+      const endpoint = await unsubscribeFromPush();
+      if (endpoint) {
+        await apiFetch('/api/push/subscriptions', {
+          method: 'DELETE',
+          body: { endpoint },
+        });
+      }
+    } catch {
+      // Best-effort cleanup: never block sign-out if push unsubscription fails
+    }
+
     try {
       await apiFetch('/api/auth/logout', { method: 'POST' });
     } catch {

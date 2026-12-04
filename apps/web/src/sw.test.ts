@@ -1,0 +1,99 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { sanitizeSameOriginPath } from './sw';
+
+describe('sw same-origin link validation', () => {
+  const origin = 'https://basamanager.rhrony05.me';
+
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('allows normal same-origin paths with query strings and hashes', () => {
+    expect(sanitizeSameOriginPath('/notifications', origin)).toBe('/notifications');
+    expect(sanitizeSameOriginPath('/t/bills/123?tab=all#details', origin)).toBe(
+      '/t/bills/123?tab=all#details',
+    );
+  });
+
+  it('rejects protocol-relative // links and backslash variants', () => {
+    const dangerousLinks = [
+      '//evil.example/phish',
+      '///evil.example/phish',
+      '/\\evil.example/phish',
+      '\\/evil.example/phish',
+      '\\\\evil.example\\share',
+      '/path\\evil',
+      'https://evil.example/phish',
+      'javascript:alert(1)',
+      ' /\\evil.example',
+      '\t//evil.example',
+      '/good\npath',
+      '',
+      null,
+      123,
+    ];
+
+    for (const candidate of dangerousLinks) {
+      expect(sanitizeSameOriginPath(candidate, origin)).toBe('/notifications');
+    }
+  });
+
+  it('notificationclick handler ignores protocol-relative // and backslash links', async () => {
+    const openWindow = vi.fn().mockResolvedValue(null);
+    const matchAll = vi.fn().mockResolvedValue([]);
+    const showNotification = vi.fn().mockResolvedValue(undefined);
+    const close = vi.fn();
+
+    const listeners = new Map<string, (ev: unknown) => void>();
+    const addSpy = vi
+      .spyOn(self, 'addEventListener')
+      .mockImplementation((type: string, cb: EventListenerOrEventListenerObject | null) => {
+        if (typeof cb === 'function') {
+          listeners.set(type, cb as (ev: unknown) => void);
+        }
+      });
+
+    Object.defineProperty(self, 'clients', {
+      configurable: true,
+      value: { matchAll, openWindow, claim: vi.fn() },
+    });
+    Object.defineProperty(self, 'registration', {
+      configurable: true,
+      value: { showNotification },
+    });
+
+    vi.resetModules();
+    await import('./sw');
+
+    const pushHandler = listeners.get('push');
+    const clickHandler = listeners.get('notificationclick');
+    expect(pushHandler).toBeDefined();
+    expect(clickHandler).toBeDefined();
+
+    const pushPromises: Promise<unknown>[] = [];
+    pushHandler!({
+      data: {
+        json: () => ({ title: 'Test', body: 'Hello', link: '//evil.example/steal' }),
+        text: () => '',
+      },
+      waitUntil: (p: Promise<unknown>) => pushPromises.push(p),
+    });
+    await Promise.all(pushPromises);
+    expect(showNotification).toHaveBeenCalledWith('Test', {
+      body: 'Hello',
+      tag: undefined,
+      data: { link: '/notifications' },
+    });
+
+    const clickPromises: Promise<unknown>[] = [];
+    clickHandler!({
+      notification: { data: { link: '/\\evil.example/steal' }, close },
+      waitUntil: (p: Promise<unknown>) => clickPromises.push(p),
+    });
+    await Promise.all(clickPromises);
+
+    expect(close).toHaveBeenCalled();
+    expect(openWindow).toHaveBeenCalledWith(`${self.location.origin}/notifications`);
+    addSpy.mockRestore();
+  });
+});

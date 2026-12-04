@@ -12,12 +12,15 @@ import {
   insertUser,
   loginAs,
   cookie,
+  cookiesOf,
   extractLink,
   tokenFromLink,
   latestMailTo,
   type TestAgent,
   type TestCtx,
 } from '../helpers/auth';
+import { makeOrg, makeBuilding } from '../helpers/factories';
+import { actorIn, landlordOf } from '../helpers/roles';
 
 describe('auth: socket handshake auth and session:revoked (04 Socket events)', () => {
   let ctx: TestCtx;
@@ -122,5 +125,84 @@ describe('auth: socket handshake auth and session:revoked (04 Socket events)', (
     await revoked;
     await disconnected;
     expect(s.connected).toBe(false);
+  });
+
+  it('refresh reuse detection revokes only the reused session family and keeps other device sockets connected', async () => {
+    const u = await insertUser();
+    const deviceA = await loginAs(agentOnServer(), u.email, u.password);
+    const deviceB = await loginAs(agentOnServer(), u.email, u.password);
+    const stolenA = { ...cookiesOf(deviceA) };
+
+    const sockA = await open(cookie(deviceA, 'bm_at'));
+    const sockB = await open(cookie(deviceB, 'bm_at'));
+
+    expect((await deviceA.post('/api/auth/refresh')).status).toBe(200);
+
+    const revokedA = once(sockA, 'session:revoked');
+    const disconnectedA = once(sockA, 'disconnect');
+
+    const replay = await request(server)
+      .post('/api/auth/refresh')
+      .set('Origin', ctx.env.APP_URL)
+      .set('Cookie', `bm_rt=${stolenA['bm_rt']}; bm_csrf=${stolenA['bm_csrf']}`)
+      .set('X-CSRF-Token', stolenA['bm_csrf']!);
+    expect(replay.status).toBe(401);
+
+    await revokedA;
+    await disconnectedA;
+    expect(sockA.connected).toBe(false);
+
+    await new Promise((r) => setTimeout(r, 300));
+    expect(sockB.connected).toBe(true);
+  });
+
+  it('joins org:<id> on connect for landlord and caretaker only, and removes caretaker sockets on member removal', async () => {
+    const org = await makeOrg();
+    const bldg = await makeBuilding(org.id);
+    const landlord = await landlordOf(ctx, org);
+    const caretaker = await actorIn(ctx, org.id, 'caretaker', { buildingIds: [bldg] });
+    const tenant = await actorIn(ctx, org.id, 'tenant');
+
+    const landlordSock = await open(cookie(landlord.agent, 'bm_at'));
+    const caretakerSock = await open(cookie(caretaker.agent, 'bm_at'));
+    const tenantSock = await open(cookie(tenant.agent, 'bm_at'));
+
+    const orgRoom = `org:${org.id}`;
+    // Wait briefly for async joinStaffOrgRooms to join org:<id> after connection
+    let orgSocketIds: string[] = [];
+    for (let i = 0; i < 40; i++) {
+      const members = await realtime.io.in(orgRoom).fetchSockets();
+      orgSocketIds = members.map((m) => m.id);
+      if (orgSocketIds.length >= 2) break;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+
+    expect(orgSocketIds).toContain(landlordSock.id);
+    expect(orgSocketIds).toContain(caretakerSock.id);
+    expect(orgSocketIds).not.toContain(tenantSock.id);
+
+    const landlordEvt = once<{ billId: string }>(landlordSock, 'bill:updated');
+    const caretakerEvt = once<{ billId: string }>(caretakerSock, 'bill:updated');
+    let tenantGotBillUpdate = false;
+    tenantSock.once('bill:updated', () => {
+      tenantGotBillUpdate = true;
+    });
+
+    realtime.io.to(orgRoom).emit('bill:updated', { billId: 'b-org-1', status: 'issued' });
+    expect(await landlordEvt).toEqual({ billId: 'b-org-1', status: 'issued' });
+    expect(await caretakerEvt).toEqual({ billId: 'b-org-1', status: 'issued' });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(tenantGotBillUpdate).toBe(false);
+
+    // Removing caretaker leaves org:<id> and disconnects their sockets
+    const caretakerDisconnected = once(caretakerSock, 'disconnect');
+    const delRes = await landlord.agent.delete(`/api/org/members/${caretaker.membershipId}`);
+    expect([200, 204]).toContain(delRes.status);
+    await caretakerDisconnected;
+
+    const afterMembers = await realtime.io.in(orgRoom).fetchSockets();
+    const afterIds = afterMembers.map((m) => m.id);
+    expect(afterIds).not.toContain(caretakerSock.id);
+    expect(afterIds).toContain(landlordSock.id);
   });
 });
