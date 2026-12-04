@@ -2,7 +2,7 @@
 
 How BasaManager is built: who does what, on which model, and what must be true before anything merges. This doc is also the **experiment**: the lead records metrics so the owner can judge what the agents could and couldn't do.
 
-**History.** Owner decision 2026-11-09: Antigravity leads, one session per goal. Two days with a Claude lead relayed through a script used 4-5 five-hour Claude windows without finishing V5, mostly on repeated session start-up and CI waiting. That script is gone.
+**History.** Owner decision 2026-11-09: Antigravity leads, one session per goal. Two days with a Claude lead relayed through a script used 4-5 five-hour Claude windows without finishing V5, mostly on repeated session start-up and CI waiting. That script is gone. Owner update 2026-12-04: Antigravity models updated to **Gemini Neon** (lead & complex work) and **Gemini Hydrogen** (parallel subagents for scoped slices), keeping **Claude Opus 5.5 / Sonnet 5.5** strictly via the `claude` CLI (owner's Claude subscription).
 
 ## Principles
 1. **The plan is the contract.** Agents build what `.agent/` says. A gap in the docs is fixed in the docs first, then built. Nobody improvises product or design decisions.
@@ -16,7 +16,7 @@ How BasaManager is built: who does what, on which model, and what must be true b
 ## Roles
 | Role | Runs as | Does |
 |---|---|---|
-| **Lead and builder** | Antigravity session, Gemini 3.8 Flash (High), started by the owner with `/goal` (`.agent/GOAL.md`) | Everything not listed below: routine tests, backend, frontend, e2e, learning docs, fixes, PRs, CI waiting, merges, `PROGRESS.md`, `METRICS.md`, release tags |
+| **Lead and builder** | Antigravity session: Gemini Neon (lead, complex/security-sensitive work, integration, verification, merges) + Gemini Hydrogen subagents (well-scoped parallel slices: UI from `design/`, unit/e2e tests, learning docs), started with `/goal` (`.agent/GOAL.md`) | Everything not listed below: routine tests, backend, frontend, e2e, learning docs, fixes, PRs, CI waiting, merges, `PROGRESS.md`, `METRICS.md`, release tags |
 | **Test designer** | Claude, Sonnet 5.5 | Failing tests first for critical logic |
 | **Reviewer** | Claude, Sonnet 5.5, or Opus 5.5 for critical areas | Two-pass review of every PR; on critical areas, also tries to break it |
 | **Bug hunter** | Claude, Sonnet 5.5, or Opus 5.5 for goals 1 and 3 | One hunt at the end of each goal |
@@ -25,13 +25,13 @@ How BasaManager is built: who does what, on which model, and what must be true b
 
 **Critical areas:** auth, sessions, permissions/RLS, migrations, billing, allocation, payments, file access, account deletion.
 
-Antigravity uses Gemini 3.8 Flash (High) for its own work. Schema and migration work is done by the lead and reviewed by Opus. The design is done (V2): follow `design/` and make no design decisions.
+Antigravity uses **Gemini Neon** (`inherit`/`pro`) for lead orchestration and complex/security-sensitive work, and **Gemini Hydrogen** (`flash`) for scoped parallel subagents. Schema and migration work is done by the lead and reviewed by Opus. Claude roles always run through the `claude` CLI (`claude-opus-5-5` / `claude-sonnet-5-5`, never Antigravity's Claude models). The design is done (V2): follow `design/` and make no design decisions.
 
 ## Parallel agents
 The lead may run up to **3 Gemini agents at once** when it saves time. It decides this per task, and one agent is fine when the work is small or tightly connected.
 
 - **When:** parts that don't touch the same files, such as backend, frontend and e2e, once the shared contracts (schema, `packages/shared`) are committed on the task branch. Tasks in a goal stay in order unless they don't depend on each other.
-- **Setup:** each part gets `git worktree add ../bm-wt/<task>-<part> -b feat/<task>-<part>` from the task branch. `scripts/ports.mjs` gives each worktree its own test database and dev ports, so they never collide.
+- **Setup:** use native Antigravity subagents (`invoke_subagent` with `workspace: "share"`, using `flash` / Hydrogen for scoped slices and `inherit`/`pro` / Neon for complex slices) or dedicated `git worktree add ../bm-wt/<task>-<part> -b feat/<task>-<part>` paths from the task branch. `scripts/ports.mjs` gives each worktree its own test database and dev ports, so they never collide.
 - **Finish:** the lead merges the parts into the task branch, removes their worktrees, and runs the full verify itself. Each task still ends in one PR with one Claude review.
 - **Claude stays one call at a time.** Three Opus runs at once used up a 5-hour window on 2026-11-08.
 

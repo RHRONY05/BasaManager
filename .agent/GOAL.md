@@ -1,6 +1,6 @@
 # Goals
 
-The project is built goal by goal, one Antigravity session per goal. Open `D:\Projects\BasaManager` in Antigravity (Gemini 3.8 Flash High, turbo) and paste one line. Start a new session for each goal.
+The project is built goal by goal, one Antigravity session per goal. Open `D:\Projects\BasaManager` in Antigravity (Gemini Neon lead + Gemini Hydrogen subagents, plus Claude Opus 5.5 / Sonnet 5.5 via the `claude` CLI) and paste one line. Start a new session for each goal.
 
 | Goal | Tasks | What you get | Paste this |
 |---|---|---|---|
