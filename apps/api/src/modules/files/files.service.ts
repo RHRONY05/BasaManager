@@ -373,6 +373,19 @@ export class FilesService {
                 });
                 if (receiptFile) {
                   allowed = true;
+                } else if (file.kind === 'maintenance_photo') {
+                  const maintenancePhoto = await tx.maintenanceEvent.findFirst({
+                    where: {
+                      orgId: params.orgId,
+                      fileId: file.id,
+                      request: {
+                        leaseId: { in: leaseIds },
+                      },
+                    },
+                  });
+                  if (maintenancePhoto) {
+                    allowed = true;
+                  }
                 }
               }
             }

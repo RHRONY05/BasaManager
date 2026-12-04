@@ -27,6 +27,7 @@ import {
 import { createPaymentsRoutes } from './modules/payments/payments.routes';
 import { createFilesRoutes } from './modules/files/files.routes';
 import { createNotificationsRoutes } from './modules/notifications/notifications.routes';
+import { createMaintenanceRoutes } from './modules/maintenance/maintenance.routes';
 
 export interface AppDeps {
   env: Env;
@@ -195,6 +196,15 @@ export function createApp(deps: AppDeps): Express {
   app.use('/api/notifications', notificationsRouter);
   app.use('/api/notification-preferences', preferencesRouter);
   app.use('/api/push', pushRouter);
+
+  app.use(
+    '/api/maintenance',
+    createMaintenanceRoutes({
+      env: deps.env,
+      prisma: deps.prisma,
+      redis: deps.redis,
+    }),
+  );
 
   // 8. Not Found handler for unmatched routes
   app.use(notFound);

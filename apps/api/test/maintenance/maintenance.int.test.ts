@@ -187,7 +187,8 @@ describe('V12: maintenance requests', () => {
   const photo = (uploadedBy: string, kind = 'maintenance_photo', orgId = org.id) =>
     makeFile(orgId, uploadedBy, kind);
   const ids = (res: { body: { data: { id: string }[] } }) => res.body.data.map((r) => r.id);
-  const who = (role: string): Actor => (role === 'landlord' ? landlord : role === 'caretaker' ? careB1 : tenant1);
+  const who = (role: string): Actor =>
+    role === 'landlord' ? landlord : role === 'caretaker' ? careB1 : tenant1;
 
   /** Proves the landlord can see the request, so a following 404 for someone else is a real denial. */
   async function expectHidden(id: string, a: Actor): Promise<void> {
@@ -589,7 +590,9 @@ describe('V12: maintenance requests', () => {
       const id = await seed();
       expect((await assign(id, careB1.membershipId)).status).toBe(200);
       await q(`update maintenance_requests set status='open', assigned_to=null where id=$1`, [id]);
-      await q(`update memberships set status='removed', removed_at=now() where id=$1`, [careB1b.membershipId]);
+      await q(`update memberships set status='removed', removed_at=now() where id=$1`, [
+        careB1b.membershipId,
+      ]);
       const res = await assign(id, careB1b.membershipId);
       expect([400, 404]).toContain(res.status);
       expect((await row(id)).assigned_to).toBeNull();
@@ -789,7 +792,11 @@ describe('V12: maintenance requests', () => {
         expect(res.body.data).toMatchObject({ kind: 'comment', body: 'Please check today' });
         expect(res.body.data.actor.id).toBe(actor.userId);
         const evs = await events(id);
-        expect(evs.at(-1)).toMatchObject({ kind: 'comment', body: 'Please check today', actor_id: actor.userId });
+        expect(evs.at(-1)).toMatchObject({
+          kind: 'comment',
+          body: 'Please check today',
+          actor_id: actor.userId,
+        });
         expect(await outbox('maintenance.updated')).toHaveLength(1);
         expect((await row(id)).status).toBe(status); // a comment never changes the status
       },
