@@ -8,11 +8,11 @@
 ## Now
 | | |
 |---|---|
-| **Phase** | **Goal 4 in progress: Task V11 (Notifications, N1–N4, B5) ready for PR & review.** Implementation, docs, unit/integration/E2E verification complete on branch `feat/V11`. |
-| **Next task** | Merge V11 PR, verify staging deploy, then proceed to Task V12 (Maintenance) and Task V13 (Notices & Documents). |
+| **Phase** | **Goal 4 in progress.** V11 Notifications merged (PR #33, `c6824bd`). Lead: Claude Code (orchestrator); builder: Gemini Hydrogen via `agy`. |
+| **Next task** | V12 Maintenance (briefs drafted in `D:/Projects/bm-runs/briefs/`), then V13, then the Goal 4 bug hunt. |
 | **Blocked on** | — |
 | **Production URL** | — (will be https://basamanager.rhrony05.me; staging at https://staging.basamanager.rhrony05.me) |
-| **Last updated** | 2026-12-04 by Antigravity (Gemini Neon lead + Gemini Hydrogen subagents): Completed V11 (outbox worker, React Email, Web Push/VAPID + VitePWA injectManifest sw, Socket.io live bell, `/notifications`, `/account#notifications`, tenant push prompt, docs + SVGs); preparing PR & Claude Sonnet 5.5 CLI review. |
+| **Last updated** | 2026-12-05 by Claude Code (lead): PR #33 reviewed twice by Opus (CHANGES, then APPROVE), all findings fixed by Hydrogen, CI 8/8, squash merged. |
 
 ## Resume here (written at the 2026-11-08 pause)
 **First item:** ✅ done 2026-11-08: VM `vm-basamanager` started (public IP 172.198.71.173, SSH with the deploy key works). The ssh user cannot run `docker ps` (permission denied on the socket), so staging container state is unchecked; devops should check with sudo when finishing #3. **2026-11-09: devops finished all 25 V3 review items (head `fed9bc2`, CI green, blocker proved on staging, runs 42507019561 / 42507429890). Next item: devops fixes the 2026-11-09 Opus re-review of #3 (CHANGES REQUESTED, https://github.com/RHRONY05/BasaManager/pull/3#pullrequestreview-5819099087): (1) BLOCKER: install openssl in the `base` stage of `infra/docker/api.Dockerfile` and `worker.Dockerfile` (migrate fails "Can't write to @prisma/engines" on every new image); prove with a clean build + green migrate on staging. (2) Re-run both rollback drills (migrate/early failure and smoke failure) with the new scripts and record them. (3) Correct PROGRESS and `docs/operations/rollback.md`: runs 42507019561/42507429890 failed at migrate, not at a forced hook. (4) Add a CI step that builds the api image and runs migrate. (5) Nits: deploy.yml:160-161, rollback.sh:566, sentry.test.ts:215-217, provision-secrets.sh:26. Then Opus re-review, squash merge, lead tags `v0.1.0`, checks prod `/api/health`, runs `weekly` once. Environment branch policies are still unset (deployment_branch_policy null on staging and production): set via `gh api` if the token allows, else keep as an owner Human step.**
@@ -1120,4 +1120,9 @@ Did: Implemented V11 Notifications (N1–N4, B5) and addressed Claude Opus PR #3
 - Open after merge: verify end-to-end staging AC (in-app + email + push within 30s on desktop Chrome) after deploy.
 Next: Lead to run full verification (`typecheck`, `lint`, `test`, `test:int`, `db:migrate`, `db:drift`, `db:docs` / `db:docs:check`), open/update PR #33, pass CI + Claude review, merge, and verify staging deploy.
 
-
+### 2026-12-05 — Claude Code (lead) — V11 review, fixes, merge
+Did: Opus reviewer on PR #33: CHANGES (blocker: one recipient's push failure re-sent everyone's email and dropped in-app rows; shoulds: push endpoint SSRF, subscription takeover, stale-lock double send, fixed-date cutover, reuse revocation scope, worker org scoping, socket reconnect, org rooms, reminder dedupe). Hydrogen (`gemini-4-hydrogen-xhigh`) fixed all in 3 rounds (new migrations: legacy auth outbox done, reminder dedupe index). Opus re-review: APPROVE with 2 shoulds (emits not best effort, so a Redis error could crash the worker; stale legacy backlog flood) + 4 nits, all fixed (third migration settles pending rows older than 24 h). Squash merged `c6824bd`.
+Tests: typecheck ✅ lint ✅ unit 773 ✅ int 508 ✅ e2e (CI) ✅ docs ✅
+Commits / PR: #33
+Problems / surprises: agy edit-only cannot read files outside the worktree (copy review files into `.agent/briefs/`). The `weekly` workflow failed on 2026-11-23 and 2026-11-30 (not looked at yet; DevOps).
+Next: verify staging (`/api/health`, `/api/public-config` vapidPublicKey), then V12.
