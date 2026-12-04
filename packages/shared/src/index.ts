@@ -8,5 +8,7 @@ export * from './api/leases';
 export * from './api/billing';
 export * from './api/payments';
 export * from './api/files';
+export * from './api/notifications';
+export * from './notifications';
 export * from './enums';
 export * from './ids';
