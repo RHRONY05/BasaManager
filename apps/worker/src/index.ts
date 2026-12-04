@@ -22,7 +22,23 @@ async function bootstrap() {
   const redis = createRedis(env.REDIS_URL);
   const prisma = createPrisma(env.DATABASE_WORKER_URL || env.DATABASE_URL);
 
-  const worker = await startWorker({ env, logger, redis, prisma, jobs, exit: (code) => process.exit(code) });
+  const worker = await startWorker({
+    env: {
+      APP_ENV: env.APP_ENV,
+      STORAGE_DRIVER: env.STORAGE_DRIVER,
+      SMTP_URL: env.SMTP_URL,
+      MAIL_FROM: env.MAIL_FROM,
+      APP_URL: env.APP_URL,
+      VAPID_PUBLIC_KEY: env.VAPID_PUBLIC_KEY,
+      VAPID_PRIVATE_KEY: env.VAPID_PRIVATE_KEY,
+      VAPID_SUBJECT: env.VAPID_SUBJECT,
+    },
+    logger,
+    redis,
+    prisma,
+    jobs,
+    exit: (code) => process.exit(code),
+  });
   if (!worker) return;
 
   // Graceful shutdown
@@ -33,6 +49,7 @@ async function bootstrap() {
     logger.info({ signal }, `Worker received ${signal}, shutting down gracefully...`);
     try {
       await worker.shutdown();
+      await prisma.$disconnect();
       logger.info('Worker shutdown complete.');
       process.exit(0);
     } catch (err) {

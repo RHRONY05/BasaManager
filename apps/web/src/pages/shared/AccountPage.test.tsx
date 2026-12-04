@@ -6,6 +6,7 @@ import AccountPage from './AccountPage';
 import { AuthProvider } from '../../app/auth/AuthContext';
 import { ToastProvider } from '../../components/ui/Toast';
 import * as ClientModule from '../../lib/api/client';
+import * as PushModule from '../../lib/push';
 
 const mockMe = {
   user: {
@@ -42,6 +43,29 @@ const mockSessions = [
   },
 ];
 
+const mockPreferences = [
+  {
+    type: 'bill.issued',
+    inApp: true,
+    email: true,
+    push: true,
+    locked: false,
+  },
+  {
+    type: 'user.security_alert',
+    inApp: true,
+    email: true,
+    push: false,
+    locked: true,
+  },
+];
+
+const mockPublicConfig = {
+  appEnv: 'test',
+  sentryDsn: null,
+  vapidPublicKey: 'SGVsbG8h',
+};
+
 describe('AccountPage', () => {
   let queryClient: QueryClient;
 
@@ -62,6 +86,15 @@ describe('AccountPage', () => {
       }
       if (path === '/api/me/sessions' && (!options || options.method === 'GET' || !options.method)) {
         return mockSessions;
+      }
+      if (
+        path === '/api/notification-preferences' &&
+        (!options || options.method === 'GET' || !options.method)
+      ) {
+        return mockPreferences;
+      }
+      if (path === '/api/public-config') {
+        return mockPublicConfig;
       }
       return { ok: true };
     });
@@ -124,6 +157,12 @@ describe('AccountPage', () => {
       if (path === '/api/me/sessions') {
         return mockSessions;
       }
+      if (path === '/api/notification-preferences') {
+        return mockPreferences;
+      }
+      if (path === '/api/public-config') {
+        return mockPublicConfig;
+      }
       if (path === '/api/me/change-password') {
         throw new ClientModule.ApiRequestError(
           400,
@@ -164,6 +203,12 @@ describe('AccountPage', () => {
       }
       if (path === '/api/me/sessions' && (!options || options.method === 'GET' || !options.method)) {
         return mockSessions;
+      }
+      if (path === '/api/notification-preferences') {
+        return mockPreferences;
+      }
+      if (path === '/api/public-config') {
+        return mockPublicConfig;
       }
       if (path === '/api/me/sessions/sess-other' && options?.method === 'DELETE') {
         return { ok: true };
@@ -227,6 +272,12 @@ describe('AccountPage', () => {
       if (path === '/api/me/sessions') {
         return mockSessions;
       }
+      if (path === '/api/notification-preferences') {
+        return mockPreferences;
+      }
+      if (path === '/api/public-config') {
+        return mockPublicConfig;
+      }
       if (path === '/api/me' && options?.method === 'DELETE') {
         throw new ClientModule.ApiRequestError(
           409,
@@ -278,6 +329,104 @@ describe('AccountPage', () => {
           /as the landlord, you must first hand over or close your organisations before deleting your account/i,
         ),
       ).toBeInTheDocument();
+    });
+  });
+
+  it('renders notification preferences grid, toggles unlocked switches, and blocks locked switches', async () => {
+    const fetchSpy = vi.spyOn(ClientModule, 'apiFetch').mockImplementation(async (url, options) => {
+      const path = typeof url === 'string' ? url : '';
+      if (path === '/api/me') return mockMe;
+      if (path === '/api/me/sessions') return mockSessions;
+      if (path === '/api/public-config') return mockPublicConfig;
+      if (path === '/api/notification-preferences' && options?.method === 'PUT') {
+        return [{ ...mockPreferences[0]!, email: false }, mockPreferences[1]!];
+      }
+      if (path === '/api/notification-preferences') return mockPreferences;
+      return { ok: true };
+    });
+
+    renderAccount();
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Bill issued').length).toBeGreaterThan(0);
+    });
+
+    // Locked switch should have aria-disabled="true" and clicking does not call PUT
+    const lockedSwitches = screen.getAllByRole('switch', {
+      name: /security alerts, email, locked/i,
+    });
+    expect(lockedSwitches[0]).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(lockedSwitches[0]!);
+    expect(fetchSpy).not.toHaveBeenCalledWith(
+      '/api/notification-preferences',
+      expect.objectContaining({ method: 'PUT' }),
+    );
+
+    // Unlocked switch toggles optimistically and calls PUT
+    const billEmailSwitches = screen.getAllByRole('switch', {
+      name: /bill issued, email/i,
+    });
+    expect(billEmailSwitches[0]).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(billEmailSwitches[0]!);
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        '/api/notification-preferences',
+        expect.objectContaining({
+          method: 'PUT',
+          body: {
+            preferences: [{ type: 'bill.issued', channel: 'email', enabled: false }],
+          },
+        }),
+      );
+    });
+  });
+
+  it('shows device push toggle and enables push on click', async () => {
+    vi.spyOn(PushModule, 'isIosSafariNotStandalone').mockReturnValue(false);
+    vi.spyOn(PushModule, 'isPushSupported').mockReturnValue(true);
+    vi.spyOn(PushModule, 'getCurrentPushSubscription').mockResolvedValue(null);
+    vi.spyOn(PushModule, 'subscribeToPush').mockResolvedValue({
+      endpoint: 'https://push.example.com/sub/1',
+      keys: { p256dh: 'p256dh-1', auth: 'auth-1' },
+    });
+
+    const fetchSpy = vi.spyOn(ClientModule, 'apiFetch').mockImplementation(async (url, options) => {
+      const path = typeof url === 'string' ? url : '';
+      if (path === '/api/me') return mockMe;
+      if (path === '/api/me/sessions') return mockSessions;
+      if (path === '/api/public-config') return mockPublicConfig;
+      if (path === '/api/notification-preferences') return mockPreferences;
+      if (path === '/api/push/subscriptions' && options?.method === 'POST') {
+        return {
+          id: '33333333-3333-4333-8333-333333333333',
+          endpoint: 'https://push.example.com/sub/1',
+          createdAt: '2026-11-08T10:00:00Z',
+        };
+      }
+      return { ok: true };
+    });
+
+    renderAccount();
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /turn on on this device/i })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /turn on on this device/i }));
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        '/api/push/subscriptions',
+        expect.objectContaining({
+          method: 'POST',
+          body: {
+            endpoint: 'https://push.example.com/sub/1',
+            keys: { p256dh: 'p256dh-1', auth: 'auth-1' },
+          },
+        }),
+      );
+      expect(screen.getByRole('button', { name: /turn off on this device/i })).toBeInTheDocument();
     });
   });
 });

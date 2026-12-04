@@ -20,4 +20,8 @@ export const keys = {
   payments: (filters?: Record<string, unknown>) => ['payments', filters] as const,
   payment: (id: string) => ['payments', id] as const,
   receiptDownload: (id: string) => ['receipts', id, 'download'] as const,
+  notifications: (filters?: Record<string, unknown>) =>
+    filters ? (['notifications', 'list', filters] as const) : (['notifications', 'list'] as const),
+  unreadNotificationCount: () => ['notifications', 'unread-count'] as const,
+  notificationPreferences: () => ['notification-preferences'] as const,
 };

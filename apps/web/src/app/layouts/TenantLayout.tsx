@@ -8,6 +8,7 @@ import { TopProgressBar } from '../../components/ui/TopProgressBar';
 import { RouteSkeleton } from '../../components/ui/RouteSkeleton';
 import { OrgSwitcher } from '../../components/ui/OrgSwitcher';
 import { AccountMenu } from '../../components/ui/AccountMenu';
+import { NotificationBell } from '../../components/ui/NotificationBell';
 
 export function TenantLayout() {
   const location = useLocation();
@@ -73,7 +74,8 @@ export function TenantLayout() {
             })}
           </nav>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1 shrink-0">
+            <NotificationBell />
             <AccountMenu />
           </div>
         </div>

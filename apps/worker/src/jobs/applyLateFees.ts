@@ -19,9 +19,11 @@ export async function runApplyLateFees(
           status: { in: ['issued', 'partially_paid'] },
           lateFeeAppliedAt: null,
           totalPoisha: { gt: tx.bill.fields.paidPoisha },
+          org: { status: 'active' },
         },
         include: {
           lines: true,
+          org: { select: { status: true } },
           lease: {
             include: {
               unit: {
@@ -40,6 +42,10 @@ export async function runApplyLateFees(
   let totalFeePoisha = 0;
 
   for (const bill of candidateBills) {
+    if ((bill as { org?: { status?: string } }).org?.status === 'suspended') {
+      continue;
+    }
+
     const building = bill.lease.unit.building;
     const dueDateStr =
       bill.dueDate instanceof Date
@@ -59,10 +65,14 @@ export async function runApplyLateFees(
           // 3. Re-read bill under lock with its lines
           const freshBill = await tx.bill.findUnique({
             where: { id: bill.id },
-            include: { lines: true },
+            include: { lines: true, org: { select: { status: true } } },
           });
 
           if (!freshBill || freshBill.lateFeeAppliedAt !== null) {
+            return;
+          }
+
+          if (freshBill.org?.status === 'suspended') {
             return;
           }
 

@@ -3,6 +3,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from '../lib/api/queryClient';
 import { publicConfigQuery } from '../lib/api/publicConfig';
 import { AuthProvider } from './auth';
+import { RealtimeProvider } from './RealtimeProvider';
 import { ToastProvider } from '../components/ui/Toast';
 import '../lib/i18n';
 
@@ -19,7 +20,9 @@ export function Providers({ children }: ProvidersProps) {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <ToastProvider>{children}</ToastProvider>
+        <ToastProvider>
+          <RealtimeProvider>{children}</RealtimeProvider>
+        </ToastProvider>
       </AuthProvider>
     </QueryClientProvider>
   );

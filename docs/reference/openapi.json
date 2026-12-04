@@ -337,6 +337,182 @@
             }
           }
         }
+      },
+      "NotificationsListResponse": {
+        "type": "object",
+        "properties": {
+          "data": { "type": "array", "items": { "$ref": "#/components/schemas/NotificationDto" } },
+          "page": { "$ref": "#/components/schemas/Page" }
+        },
+        "required": ["data", "page"]
+      },
+      "NotificationDto": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "orgId": { "type": ["string", "null"], "format": "uuid" },
+          "type": { "type": "string" },
+          "title": { "type": "string" },
+          "body": { "type": ["string", "null"] },
+          "link": { "type": ["string", "null"] },
+          "readAt": { "type": ["string", "null"] },
+          "createdAt": { "type": "string" }
+        },
+        "required": ["id", "orgId", "type", "title", "body", "link", "readAt", "createdAt"]
+      },
+      "Page": {
+        "type": "object",
+        "properties": { "nextCursor": { "type": ["string", "null"] } },
+        "required": ["nextCursor"]
+      },
+      "UnreadCountResponse": {
+        "type": "object",
+        "properties": { "data": { "$ref": "#/components/schemas/UnreadCountData" } },
+        "required": ["data"]
+      },
+      "UnreadCountData": {
+        "type": "object",
+        "properties": { "count": { "type": "integer", "minimum": 0 } },
+        "required": ["count"]
+      },
+      "MarkReadResponse": {
+        "type": "object",
+        "properties": { "data": { "$ref": "#/components/schemas/NotificationDto" } },
+        "required": ["data"]
+      },
+      "MarkAllReadResponse": {
+        "type": "object",
+        "properties": { "data": { "$ref": "#/components/schemas/MarkAllReadData" } },
+        "required": ["data"]
+      },
+      "MarkAllReadData": {
+        "type": "object",
+        "properties": { "updated": { "type": "integer", "minimum": 0 } },
+        "required": ["updated"]
+      },
+      "NotificationPreferencesResponse": {
+        "type": "object",
+        "properties": {
+          "data": { "type": "array", "items": { "$ref": "#/components/schemas/NotificationPreferenceItem" } }
+        },
+        "required": ["data"]
+      },
+      "NotificationPreferenceItem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "user.verify_email",
+              "user.password_reset",
+              "user.security_alert",
+              "invite.sent",
+              "bill.issued",
+              "bill.reminder",
+              "bill.late_fee",
+              "payment.claim_submitted",
+              "payment.confirmed",
+              "payment.rejected",
+              "payment.voided",
+              "maintenance.created",
+              "maintenance.updated",
+              "notice.posted",
+              "lease.ended",
+              "org.suspended",
+              "statement.monthly"
+            ]
+          },
+          "inApp": { "type": "boolean" },
+          "email": { "type": "boolean" },
+          "push": { "type": "boolean" },
+          "locked": { "type": "boolean" }
+        },
+        "required": ["type", "inApp", "email", "push", "locked"]
+      },
+      "UpdateNotificationPreferencesRequest": {
+        "type": "object",
+        "properties": {
+          "preferences": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "user.verify_email",
+                    "user.password_reset",
+                    "user.security_alert",
+                    "invite.sent",
+                    "bill.issued",
+                    "bill.reminder",
+                    "bill.late_fee",
+                    "payment.claim_submitted",
+                    "payment.confirmed",
+                    "payment.rejected",
+                    "payment.voided",
+                    "maintenance.created",
+                    "maintenance.updated",
+                    "notice.posted",
+                    "lease.ended",
+                    "org.suspended",
+                    "statement.monthly"
+                  ]
+                },
+                "channel": { "type": "string", "enum": ["in_app", "email", "push"] },
+                "enabled": { "type": "boolean" }
+              },
+              "required": ["type", "channel", "enabled"]
+            },
+            "minItems": 1,
+            "maxItems": 100
+          }
+        },
+        "required": ["preferences"]
+      },
+      "PushSubscriptionResponse": {
+        "type": "object",
+        "properties": { "data": { "$ref": "#/components/schemas/PushSubscriptionDto" } },
+        "required": ["data"]
+      },
+      "PushSubscriptionDto": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "endpoint": { "type": "string" },
+          "createdAt": { "type": "string" }
+        },
+        "required": ["id", "endpoint", "createdAt"]
+      },
+      "PushSubscriptionRequest": {
+        "type": "object",
+        "properties": {
+          "endpoint": { "type": "string", "maxLength": 2048, "format": "uri" },
+          "keys": {
+            "type": "object",
+            "properties": {
+              "p256dh": { "type": "string", "minLength": 1, "maxLength": 512 },
+              "auth": { "type": "string", "minLength": 1, "maxLength": 256 }
+            },
+            "required": ["p256dh", "auth"]
+          }
+        },
+        "required": ["endpoint", "keys"]
+      },
+      "DeletePushSubscriptionResponse": {
+        "type": "object",
+        "properties": { "data": { "$ref": "#/components/schemas/DeletePushSubscriptionData" } },
+        "required": ["data"]
+      },
+      "DeletePushSubscriptionData": {
+        "type": "object",
+        "properties": { "deleted": { "type": "boolean" } },
+        "required": ["deleted"]
+      },
+      "DeletePushSubscriptionRequest": {
+        "type": "object",
+        "properties": { "endpoint": { "type": "string", "maxLength": 2048, "format": "uri" } },
+        "required": ["endpoint"]
       }
     },
     "parameters": {}
@@ -2011,6 +2187,210 @@
           },
           "403": {
             "description": "Forbidden",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          }
+        }
+      }
+    },
+    "/api/notifications": {
+      "get": {
+        "tags": ["Notifications"],
+        "summary": "List notifications for current user",
+        "parameters": [
+          {
+            "schema": { "type": "string", "format": "uuid" },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 25 },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated notifications list.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/NotificationsListResponse" } }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          }
+        }
+      }
+    },
+    "/api/notifications/unread-count": {
+      "get": {
+        "tags": ["Notifications"],
+        "summary": "Get unread notification count for current user",
+        "responses": {
+          "200": {
+            "description": "Unread notification count.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/UnreadCountResponse" } }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          }
+        }
+      }
+    },
+    "/api/notifications/{id}/read": {
+      "post": {
+        "tags": ["Notifications"],
+        "summary": "Mark a notification as read",
+        "parameters": [
+          { "schema": { "type": "string", "format": "uuid" }, "required": true, "name": "id", "in": "path" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Notification marked as read.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/MarkReadResponse" } }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "404": {
+            "description": "Notification not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          }
+        }
+      }
+    },
+    "/api/notifications/read-all": {
+      "post": {
+        "tags": ["Notifications"],
+        "summary": "Mark all unread notifications as read",
+        "responses": {
+          "200": {
+            "description": "All unread notifications marked as read.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/MarkAllReadResponse" } }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          }
+        }
+      }
+    },
+    "/api/notification-preferences": {
+      "get": {
+        "tags": ["Notifications"],
+        "summary": "Get notification preferences for current user",
+        "responses": {
+          "200": {
+            "description": "Resolved notification preferences.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/NotificationPreferencesResponse" }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          }
+        }
+      },
+      "put": {
+        "tags": ["Notifications"],
+        "summary": "Update notification preferences for current user",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/UpdateNotificationPreferencesRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated notification preferences.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/NotificationPreferencesResponse" }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed or attempted to disable a locked notification type",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          }
+        }
+      }
+    },
+    "/api/push/subscriptions": {
+      "post": {
+        "tags": ["Notifications"],
+        "summary": "Register or refresh a Web Push subscription",
+        "requestBody": {
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/PushSubscriptionRequest" } }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Push subscription registered.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/PushSubscriptionResponse" } }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          }
+        }
+      },
+      "delete": {
+        "tags": ["Notifications"],
+        "summary": "Delete a Web Push subscription owned by current user",
+        "requestBody": {
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/DeletePushSubscriptionRequest" } }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Push subscription deleted.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DeletePushSubscriptionResponse" }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "401": {
+            "description": "Unauthenticated",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
           }
         }

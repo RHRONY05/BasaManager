@@ -15,7 +15,8 @@
     "today": "Today",
     "organizations": "Organizations",
     "team": "Team",
-    "settings": "Settings"
+    "settings": "Settings",
+    "notifications": "Notifications"
   },
   "actions": {
     "retry": "Retry",
@@ -243,7 +244,8 @@
     "tenants": "Tenants & Leases",
     "leaseDetail": "Lease Agreement",
     "tenantHistory": "Tenant History",
-    "tenantLease": "My Lease"
+    "tenantLease": "My Lease",
+    "notifications": "Notifications"
   },
   "buildings": {
     "title": "Buildings",
@@ -417,6 +419,7 @@
     "navProfile": "Profile",
     "navPassword": "Password",
     "navSessions": "Devices",
+    "navNotifications": "Notifications",
     "navDelete": "Delete account",
     "profileTitle": "Profile",
     "fullName": "Full name",
@@ -467,7 +470,25 @@
     "accountSettings": "Account settings",
     "signOut": "Sign out",
     "cancel": "Cancel",
-    "dismiss": "Dismiss"
+    "dismiss": "Dismiss",
+    "notificationsTitle": "Notifications",
+    "savedAsYouSwitch": "Saved as you switch",
+    "prefWhat": "What",
+    "prefInApp": "In app",
+    "prefEmail": "Email",
+    "prefPush": "Push",
+    "prefSwitchLabel": "{{label}}, {{channel}}",
+    "prefSwitchLocked": "{{label}}, {{channel}}, locked",
+    "pushOnThisDevice": "Push on this device:",
+    "pushOn": "on",
+    "pushOff": "off",
+    "pushTurnOn": "Turn on on this device",
+    "pushTurnOff": "Turn off on this device",
+    "pushEnabling": "Enabling…",
+    "pushDisabling": "Turning off…",
+    "pushEnabled": "Push notifications enabled on this device.",
+    "pushDisabled": "Push notifications turned off on this device.",
+    "pushUnsupported": "Push notifications are not supported in this browser."
   },
   "leases": {
     "title": "Leases",
@@ -750,5 +771,53 @@
     "stillProcessingDesc": "SSLCommerz hasn't confirmed yet. We'll notify you as soon as it does; don't pay twice.",
     "paymentExpired": "Payment Session Expired",
     "expiredDesc": "This payment session timed out without confirmation. No money was taken. You can try again from your bills page."
+  },
+  "realtime": {
+    "reconnecting": "Reconnecting…"
+  },
+  "notifications": {
+    "title": "Notifications",
+    "subtitle": "Bills, payments, repairs and building updates.",
+    "ariaLabel": "Notifications",
+    "ariaLabelUnread": "Notifications, {{count}} unread",
+    "markAllRead": "Mark all read",
+    "markingAllRead": "Marking…",
+    "markedAllRead": "All notifications marked as read.",
+    "viewAll": "View all",
+    "loadMore": "Load more",
+    "endOfList": "That's everything ({{count}})",
+    "emptyTitle": "No notifications yet",
+    "emptyDesc": "Updates about your bills, payments and maintenance requests will appear here.",
+    "unreadDot": "Unread",
+    "types": {
+      "user.verify_email": "Email verification",
+      "user.password_reset": "Password reset",
+      "user.security_alert": "Security alerts",
+      "invite.sent": "Invitations",
+      "org.suspended": "Account status alerts",
+      "bill.issued": "Bill issued",
+      "bill.reminder": "Bill due reminders",
+      "bill.late_fee": "Late fee applied",
+      "payment.claim_submitted": "Payment claim submitted",
+      "payment.confirmed": "Payment confirmed",
+      "payment.rejected": "Payment rejected",
+      "payment.voided": "Payment voided",
+      "maintenance.created": "Maintenance request opened",
+      "maintenance.updated": "Maintenance request updated",
+      "notice.posted": "Building notice posted",
+      "lease.ended": "Lease ended",
+      "statement.monthly": "Monthly statement ready"
+    }
+  },
+  "push": {
+    "optInTitle": "Get reminders on this phone",
+    "optInDesc": "We'll tell you 3 days before the 10th, on the due date, and when a payment is confirmed. Nothing else unless you choose.",
+    "turnOn": "Turn on",
+    "enabling": "Turning on…",
+    "notNow": "Not now",
+    "iosTitle": "Add BasaManager to your Home Screen",
+    "iosDesc": "On iPhone, reminders work only from the installed app. Tap Share, then \"Add to Home Screen\", then open it from there.",
+    "enabledToast": "Push reminders turned on for this device.",
+    "enableFailed": "Couldn't turn on push notifications on this device."
   }
 }

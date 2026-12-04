@@ -34,6 +34,7 @@ export const pageLoaders = {
   '/pay/result': () => import('../../pages/tenant/PaymentResultPage'),
   '/a': () => import('../../pages/admin/AdminPage'),
   '/account': () => import('../../pages/shared/AccountPage'),
+  '/notifications': () => import('../../pages/shared/NotificationsPage'),
 } as const;
 
 export type RoutePath = keyof typeof pageLoaders;

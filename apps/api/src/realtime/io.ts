@@ -1,6 +1,8 @@
 import type http from 'node:http';
 import { Server as SocketIOServer } from 'socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
+import { z } from 'zod';
+import { uuidSchema } from '@bm/shared/api/common';
 import type { Db } from '../config/db';
 import type { Env } from '../config/env';
 import type { Redis } from '../config/redis';
@@ -20,6 +22,92 @@ function parseCookie(cookieHeader: string | undefined, name: string): string | u
   if (!cookieHeader) return undefined;
   const match = cookieHeader.match(new RegExp(`(?:^|;\\s*)${name}=([^;]*)`));
   return match ? decodeURIComponent(match[1]!) : undefined;
+}
+
+type RoomAck = (res: { ok: boolean; error?: string }) => void;
+
+const roomPayloadSchema = z.object({
+  type: z.enum(['building', 'request']),
+  id: uuidSchema,
+});
+
+async function canJoinRoom(
+  prisma: Db,
+  userId: string,
+  type: 'building' | 'request',
+  id: string,
+): Promise<boolean> {
+  const memberships = await prisma.$tx({ orgId: null, userId, role: null }, (tx) =>
+    tx.membership.findMany({
+      where: { userId, status: 'active' },
+      select: { id: true, orgId: true, role: true },
+    }),
+  );
+
+  for (const m of memberships) {
+    const allowed = await prisma.$tx({ orgId: m.orgId, userId, role: m.role }, async (tx) => {
+      if (type === 'building') {
+        if (m.role === 'landlord') {
+          const building = await tx.building.findFirst({
+            where: { id, orgId: m.orgId },
+            select: { id: true },
+          });
+          return Boolean(building);
+        }
+        if (m.role === 'caretaker') {
+          const assignment = await tx.caretakerBuilding.findFirst({
+            where: { orgId: m.orgId, membershipId: m.id, buildingId: id },
+            select: { buildingId: true },
+          });
+          return Boolean(assignment);
+        }
+        if (m.role === 'tenant') {
+          const leaseTenant = await tx.leaseTenant.findFirst({
+            where: {
+              orgId: m.orgId,
+              membershipId: m.id,
+              lease: {
+                unit: { buildingId: id },
+                status: { in: ['active', 'notice'] },
+              },
+            },
+            select: { leaseId: true },
+          });
+          return Boolean(leaseTenant);
+        }
+        return false;
+      }
+
+      const request = await tx.maintenanceRequest.findFirst({
+        where: { id, orgId: m.orgId },
+        select: { id: true, buildingId: true, leaseId: true },
+      });
+      if (!request) return false;
+
+      if (m.role === 'landlord') {
+        return true;
+      }
+      if (m.role === 'caretaker') {
+        const assignment = await tx.caretakerBuilding.findFirst({
+          where: { orgId: m.orgId, membershipId: m.id, buildingId: request.buildingId },
+          select: { buildingId: true },
+        });
+        return Boolean(assignment);
+      }
+      if (m.role === 'tenant') {
+        const leaseTenant = await tx.leaseTenant.findFirst({
+          where: { orgId: m.orgId, membershipId: m.id, leaseId: request.leaseId },
+          select: { leaseId: true },
+        });
+        return Boolean(leaseTenant);
+      }
+      return false;
+    });
+
+    if (allowed) return true;
+  }
+
+  return false;
 }
 
 /**
@@ -72,9 +160,46 @@ export async function attachRealtime(server: http.Server, deps: RealtimeDeps) {
 
   io.on('connection', (socket) => {
     const userId = socket.data.userId as string | undefined;
-    if (userId) {
-      socket.join(`user:${userId}`);
-    }
+    if (!userId) return;
+
+    void socket.join(`user:${userId}`);
+
+    socket.on('room:join', async (payload: unknown, ack?: RoomAck) => {
+      const parsed = roomPayloadSchema.safeParse(payload);
+      if (!parsed.success) {
+        if (typeof ack === 'function') ack({ ok: false, error: 'Invalid room payload' });
+        return;
+      }
+
+      try {
+        const allowed = await canJoinRoom(deps.prisma, userId, parsed.data.type, parsed.data.id);
+        if (!allowed) {
+          if (typeof ack === 'function') ack({ ok: false, error: 'Forbidden' });
+          return;
+        }
+        await socket.join(`${parsed.data.type}:${parsed.data.id}`);
+        if (typeof ack === 'function') ack({ ok: true });
+      } catch (err) {
+        deps.logger?.warn({ err, userId, room: parsed.data }, 'room:join failed');
+        if (typeof ack === 'function') ack({ ok: false, error: 'Failed to join room' });
+      }
+    });
+
+    socket.on('room:leave', async (payload: unknown, ack?: RoomAck) => {
+      const parsed = roomPayloadSchema.safeParse(payload);
+      if (!parsed.success) {
+        if (typeof ack === 'function') ack({ ok: false, error: 'Invalid room payload' });
+        return;
+      }
+
+      try {
+        await socket.leave(`${parsed.data.type}:${parsed.data.id}`);
+        if (typeof ack === 'function') ack({ ok: true });
+      } catch (err) {
+        deps.logger?.warn({ err, userId, room: parsed.data }, 'room:leave failed');
+        if (typeof ack === 'function') ack({ ok: false, error: 'Failed to leave room' });
+      }
+    });
   });
 
   setRealtimeServer(io);

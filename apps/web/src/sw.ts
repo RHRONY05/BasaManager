@@ -1,0 +1,215 @@
+interface PrecacheEntry {
+  url: string;
+  revision: string | null;
+}
+
+interface SwExtendableEvent extends Event {
+  waitUntil(f: Promise<unknown>): void;
+}
+
+interface SwFetchEvent extends SwExtendableEvent {
+  readonly request: Request;
+  respondWith(r: Response | Promise<Response>): void;
+}
+
+interface SwPushMessageData {
+  json(): unknown;
+  text(): string;
+}
+
+interface SwPushEvent extends SwExtendableEvent {
+  readonly data: SwPushMessageData | null;
+}
+
+interface SwNotification {
+  readonly data: unknown;
+  close(): void;
+}
+
+interface SwNotificationEvent extends SwExtendableEvent {
+  readonly notification: SwNotification;
+}
+
+interface SwWindowClient {
+  readonly url: string;
+  focus(): Promise<SwWindowClient>;
+  navigate?(url: string): Promise<SwWindowClient | null>;
+}
+
+interface SwClients {
+  claim(): Promise<void>;
+  matchAll(options?: {
+    type?: 'window' | 'worker' | 'sharedworker' | 'all';
+    includeUncontrolled?: boolean;
+  }): Promise<SwWindowClient[]>;
+  openWindow(url: string): Promise<SwWindowClient | null>;
+}
+
+interface SwNotificationOptions {
+  body?: string;
+  tag?: string;
+  data?: unknown;
+}
+
+interface SwRegistration {
+  showNotification(title: string, options?: SwNotificationOptions): Promise<void>;
+}
+
+interface SwGlobalScope {
+  readonly __WB_MANIFEST: Array<PrecacheEntry | string>;
+  readonly location: Location;
+  readonly registration: SwRegistration;
+  readonly clients: SwClients;
+  skipWaiting(): Promise<void>;
+  addEventListener(type: 'install' | 'activate', listener: (event: SwExtendableEvent) => void): void;
+  addEventListener(type: 'fetch', listener: (event: SwFetchEvent) => void): void;
+  addEventListener(type: 'push', listener: (event: SwPushEvent) => void): void;
+  addEventListener(type: 'notificationclick', listener: (event: SwNotificationEvent) => void): void;
+}
+
+const sw = self as unknown as SwGlobalScope;
+const PRECACHE_NAME = 'bm-precache-v1';
+
+function precacheAndRoute(entries: readonly (PrecacheEntry | string)[]): void {
+  const urls = entries
+    .map((entry) => (typeof entry === 'string' ? entry : entry.url))
+    .map((url) => new URL(url, sw.location.origin).pathname);
+  const precacheSet = new Set(urls);
+
+  sw.addEventListener('install', (event: SwExtendableEvent) => {
+    event.waitUntil(
+      (async () => {
+        if (urls.length > 0) {
+          const cache = await caches.open(PRECACHE_NAME);
+          await cache.addAll(urls);
+        }
+        await sw.skipWaiting();
+      })(),
+    );
+  });
+
+  sw.addEventListener('activate', (event: SwExtendableEvent) => {
+    event.waitUntil(
+      (async () => {
+        const cacheKeys = await caches.keys();
+        await Promise.all(cacheKeys.filter((key) => key !== PRECACHE_NAME).map((key) => caches.delete(key)));
+        await sw.clients.claim();
+      })(),
+    );
+  });
+
+  sw.addEventListener('fetch', (event: SwFetchEvent) => {
+    const { request } = event;
+    if (request.method !== 'GET') return;
+
+    const url = new URL(request.url);
+    if (url.origin !== sw.location.origin) return;
+    if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/socket.io')) return;
+
+    if (precacheSet.has(url.pathname)) {
+      event.respondWith(
+        (async () => {
+          const cache = await caches.open(PRECACHE_NAME);
+          const cached = await cache.match(request);
+          if (cached) return cached;
+          const response = await fetch(request);
+          if (response.ok) {
+            await cache.put(request, response.clone());
+          }
+          return response;
+        })(),
+      );
+      return;
+    }
+
+    if (request.mode === 'navigate') {
+      event.respondWith(
+        (async () => {
+          try {
+            return await fetch(request);
+          } catch {
+            const cache = await caches.open(PRECACHE_NAME);
+            const fallback = (await cache.match('/index.html')) ?? (await cache.match('/'));
+            if (fallback) return fallback;
+            return Response.error();
+          }
+        })(),
+      );
+    }
+  });
+}
+
+precacheAndRoute((self as unknown as SwGlobalScope).__WB_MANIFEST);
+
+sw.addEventListener('push', (event: SwPushEvent) => {
+  let title = 'BasaManager';
+  let body = '';
+  let link = '/notifications';
+  let tag: string | undefined;
+
+  if (event.data) {
+    try {
+      const payload = event.data.json() as {
+        title?: unknown;
+        body?: unknown;
+        link?: unknown;
+        tag?: unknown;
+        id?: unknown;
+      };
+      if (typeof payload.title === 'string' && payload.title.trim()) {
+        title = payload.title;
+      }
+      if (typeof payload.body === 'string') {
+        body = payload.body;
+      }
+      if (typeof payload.link === 'string' && payload.link.startsWith('/')) {
+        link = payload.link;
+      }
+      if (typeof payload.tag === 'string') {
+        tag = payload.tag;
+      } else if (typeof payload.id === 'string') {
+        tag = payload.id;
+      }
+    } catch {
+      const text = event.data.text();
+      if (text) {
+        body = text;
+      }
+    }
+  }
+
+  event.waitUntil(
+    sw.registration.showNotification(title, {
+      body,
+      tag,
+      data: { link },
+    }),
+  );
+});
+
+sw.addEventListener('notificationclick', (event: SwNotificationEvent) => {
+  event.notification.close();
+  const data = event.notification.data as { link?: unknown } | undefined;
+  const targetPath =
+    typeof data?.link === 'string' && data.link.startsWith('/') ? data.link : '/notifications';
+  const targetUrl = new URL(targetPath, sw.location.origin).href;
+
+  event.waitUntil(
+    (async () => {
+      const windowClients = await sw.clients.matchAll({
+        type: 'window',
+        includeUncontrolled: true,
+      });
+      for (const client of windowClients) {
+        if (client.url.startsWith(sw.location.origin) && 'focus' in client) {
+          await client.focus();
+          if (typeof client.navigate === 'function') {
+            await client.navigate(targetUrl);
+          }
+          return;
+        }
+      }
+      await sw.clients.openWindow(targetUrl);
+    })(),
+  );
+});

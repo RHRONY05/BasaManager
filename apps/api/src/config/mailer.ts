@@ -15,12 +15,14 @@ function getTransporter(): Transporter | null {
 }
 
 /**
- * In-process outbox email deliverer for dev/test.
- * Directly sends outbox messages via nodemailer until the V11 worker takes over.
+ * In-process outbox email deliverer for test runs.
+ * Sends synchronously only when APP_ENV === 'test'; in dev/staging/prod the worker's
+ * deliverOutbox job handles delivery asynchronously.
  */
 export async function deliverOutboxNow(
   messages: Array<{ type: string; payload: Record<string, unknown> }>,
 ): Promise<void> {
+  if (env.APP_ENV !== 'test') return;
   const mailer = getTransporter();
   if (!mailer) return;
 

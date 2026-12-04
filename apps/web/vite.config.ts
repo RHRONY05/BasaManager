@@ -2,6 +2,7 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import { VitePWA } from 'vite-plugin-pwa';
 
 const proxyTarget = process.env.API_PROXY_TARGET ?? 'http://localhost:4000';
 const proxy = {
@@ -16,7 +17,25 @@ const proxy = {
 };
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    VitePWA({
+      strategies: 'injectManifest',
+      srcDir: 'src',
+      filename: 'sw.ts',
+      injectRegister: 'auto',
+      registerType: 'autoUpdate',
+      manifest: {
+        name: 'BasaManager',
+        short_name: 'BasaManager',
+        theme_color: '#0b5a61',
+        background_color: '#f5f3ee',
+        display: 'standalone',
+        start_url: '/',
+      },
+    }),
+  ],
   server: {
     port: Number(process.env.WEB_PORT) || 5173,
     proxy,

@@ -65,6 +65,18 @@ const {
   waiveLateFeeSchema,
   voidBillSchema,
   duesResponseSchema,
+  idParam,
+  listNotificationsQuerySchema,
+  notificationsListResponseSchema,
+  unreadCountResponseSchema,
+  markReadResponseSchema,
+  markAllReadResponseSchema,
+  notificationPreferencesResponseSchema,
+  updateNotificationPreferencesRequestSchema,
+  pushSubscriptionRequestSchema,
+  pushSubscriptionResponseSchema,
+  deletePushSubscriptionRequestSchema,
+  deletePushSubscriptionResponseSchema,
 } = shared;
 
 // Schemas with `.meta({ id })` in packages/shared become named components automatically.
@@ -594,6 +606,126 @@ registry.registerPath({
     200: { description: 'Dues summary.', content: json(duesResponseSchema) },
     401: errorResponse('Unauthenticated'),
     403: errorResponse('Forbidden'),
+  },
+});
+
+// ── Notifications & Push ─────────────────────────────────────────────────────
+
+registry.registerPath({
+  method: 'get',
+  path: '/api/notifications',
+  tags: ['Notifications'],
+  summary: 'List notifications for current user',
+  request: {
+    query: listNotificationsQuerySchema,
+  },
+  responses: {
+    200: { description: 'Paginated notifications list.', content: json(notificationsListResponseSchema) },
+    400: errorResponse('Validation failed'),
+    401: errorResponse('Unauthenticated'),
+  },
+});
+
+registry.registerPath({
+  method: 'get',
+  path: '/api/notifications/unread-count',
+  tags: ['Notifications'],
+  summary: 'Get unread notification count for current user',
+  responses: {
+    200: { description: 'Unread notification count.', content: json(unreadCountResponseSchema) },
+    401: errorResponse('Unauthenticated'),
+  },
+});
+
+registry.registerPath({
+  method: 'post',
+  path: '/api/notifications/{id}/read',
+  tags: ['Notifications'],
+  summary: 'Mark a notification as read',
+  request: {
+    params: idParam,
+  },
+  responses: {
+    200: { description: 'Notification marked as read.', content: json(markReadResponseSchema) },
+    400: errorResponse('Validation failed'),
+    401: errorResponse('Unauthenticated'),
+    404: errorResponse('Notification not found'),
+  },
+});
+
+registry.registerPath({
+  method: 'post',
+  path: '/api/notifications/read-all',
+  tags: ['Notifications'],
+  summary: 'Mark all unread notifications as read',
+  responses: {
+    200: {
+      description: 'All unread notifications marked as read.',
+      content: json(markAllReadResponseSchema),
+    },
+    401: errorResponse('Unauthenticated'),
+  },
+});
+
+registry.registerPath({
+  method: 'get',
+  path: '/api/notification-preferences',
+  tags: ['Notifications'],
+  summary: 'Get notification preferences for current user',
+  responses: {
+    200: {
+      description: 'Resolved notification preferences.',
+      content: json(notificationPreferencesResponseSchema),
+    },
+    401: errorResponse('Unauthenticated'),
+  },
+});
+
+registry.registerPath({
+  method: 'put',
+  path: '/api/notification-preferences',
+  tags: ['Notifications'],
+  summary: 'Update notification preferences for current user',
+  request: {
+    body: { content: json(updateNotificationPreferencesRequestSchema) },
+  },
+  responses: {
+    200: {
+      description: 'Updated notification preferences.',
+      content: json(notificationPreferencesResponseSchema),
+    },
+    400: errorResponse('Validation failed or attempted to disable a locked notification type'),
+    401: errorResponse('Unauthenticated'),
+  },
+});
+
+registry.registerPath({
+  method: 'post',
+  path: '/api/push/subscriptions',
+  tags: ['Notifications'],
+  summary: 'Register or refresh a Web Push subscription',
+  request: {
+    body: { content: json(pushSubscriptionRequestSchema) },
+  },
+  responses: {
+    201: { description: 'Push subscription registered.', content: json(pushSubscriptionResponseSchema) },
+    400: errorResponse('Validation failed'),
+    401: errorResponse('Unauthenticated'),
+  },
+});
+
+registry.registerPath({
+  method: 'delete',
+  path: '/api/push/subscriptions',
+  tags: ['Notifications'],
+  summary: 'Delete a Web Push subscription owned by current user',
+  request: {
+    body: { content: json(deletePushSubscriptionRequestSchema) },
+  },
+  responses: {
+    200: { description: 'Push subscription deleted.', content: json(deletePushSubscriptionResponseSchema) },
+    400: errorResponse('Validation failed'),
+    401: errorResponse('Unauthenticated'),
   },
 });
 
