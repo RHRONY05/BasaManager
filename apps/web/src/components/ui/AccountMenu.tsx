@@ -1,5 +1,4 @@
 import { useState, useRef, useEffect } from 'react';
-import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { User, LogOut, ChevronDown, Users, Settings } from 'lucide-react';
 import { useAuth } from '../../app/auth/AuthContext';
@@ -22,7 +21,6 @@ function getInitials(name?: string | null): string {
 
 export function AccountMenu({ className = '' }: AccountMenuProps) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const { user, memberships, signOut } = useAuth();
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -56,7 +54,6 @@ export function AccountMenu({ className = '' }: AccountMenuProps) {
   const handleSignOut = async () => {
     setIsOpen(false);
     await signOut();
-    navigate('/login');
   };
 
   const initials = getInitials(user?.fullName);

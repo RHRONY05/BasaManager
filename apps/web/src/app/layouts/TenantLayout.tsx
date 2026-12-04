@@ -35,15 +35,13 @@ export function TenantLayout() {
 
       {/* Top Header (Desktop & Mobile) */}
       <header className="border-b border-border bg-surface shrink-0">
-        <div className="max-w-content mx-auto px-4 h-14 flex items-center justify-between gap-3">
+        <div className="max-w-5xl mx-auto px-4 h-14 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <PrefetchLink
               to="/t"
-              className="text-base font-bold text-fg min-h-tap flex items-center whitespace-nowrap min-w-0 shrink-0"
+              className="text-base font-bold text-fg min-h-tap flex items-center whitespace-nowrap shrink-0"
             >
-              <span title={t('appName')} className="truncate">
-                {t('appName')}
-              </span>
+              <span title={t('appName')}>{t('appName')}</span>
             </PrefetchLink>
             <OrgSwitcher />
           </div>

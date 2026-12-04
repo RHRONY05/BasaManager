@@ -148,6 +148,8 @@ export async function attachRealtime(server: http.Server, deps: RealtimeDeps) {
         if (!session || session.revokedAt !== null) {
           return next(new Error('Session revoked'));
         }
+
+        socket.data.familyId = session.familyId;
       }
 
       socket.data.userId = payload.sub;
@@ -163,6 +165,10 @@ export async function attachRealtime(server: http.Server, deps: RealtimeDeps) {
     if (!userId) return;
 
     void socket.join(`user:${userId}`);
+    const familyId = socket.data.familyId as string | undefined;
+    if (familyId) {
+      void socket.join(`family:${familyId}`);
+    }
 
     socket.on('room:join', async (payload: unknown, ack?: RoomAck) => {
       const parsed = roomPayloadSchema.safeParse(payload);

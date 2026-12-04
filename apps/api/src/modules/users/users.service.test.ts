@@ -1,7 +1,12 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { UsersService } from './users.service';
 import type { Db } from '../../config/db';
 import { hashPassword } from '../../lib/passwords';
+import * as emitModule from '../../realtime/emit';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe('UsersService', () => {
   it('returns me data with user and memberships', async () => {
@@ -74,6 +79,7 @@ describe('UsersService', () => {
       },
     } as unknown as Db;
 
+    const emitSpy = vi.spyOn(emitModule, 'emitSessionRevoked').mockResolvedValue(undefined);
     const service = new UsersService(mockDb);
     const res = await service.changePassword('u1', 'fam-1', {
       currentPassword: 'Current-Password-123',
@@ -81,6 +87,7 @@ describe('UsersService', () => {
     });
     expect(res.ok).toBe(true);
     expect(mockDb.user.update).toHaveBeenCalled();
+    expect(emitSpy).toHaveBeenCalledWith('u1', { exceptFamilyId: 'fam-1' });
   });
 
   it('lists active sessions', async () => {
@@ -117,8 +124,10 @@ describe('UsersService', () => {
       },
     } as unknown as Db;
 
+    const emitSpy = vi.spyOn(emitModule, 'emitSessionRevoked').mockResolvedValue(undefined);
     const service = new UsersService(mockDb);
     const res = await service.revokeSession('u1', targetSessionId);
     expect(res.ok).toBe(true);
+    expect(emitSpy).toHaveBeenCalledWith('u1', { onlyFamilyId: 'fam-target' });
   });
 });

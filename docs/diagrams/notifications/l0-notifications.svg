@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1700 880" width="1700" height="880" font-family="'Segoe UI', Inter, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1f1f1f"/>
+    </marker>
+  </defs>
+
+  <rect width="1700" height="880" fill="#ffffff"/>
+
+  <!-- Title & Subtitle -->
+  <text x="40" y="52" font-size="28" font-weight="700" fill="#1f1f1f">Notifications &amp; Real-Time, level 0</text>
+  <text x="40" y="82" font-size="16" fill="#3a3a3a">Domain actions and daily crons write outbox events; the worker delivers across In-App Bell, React Email, and Web Push.</text>
+
+  <!-- Legend -->
+  <g font-size="15" fill="#3a3a3a">
+    <line x1="1120" y1="36" x2="1180" y2="36" stroke="#1f1f1f" stroke-width="2.4" marker-end="url(#arrow)"/>
+    <text x="1192" y="41">trigger / read</text>
+    <line x1="1120" y1="64" x2="1180" y2="64" stroke="#1f1f1f" stroke-width="2.4" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <text x="1192" y="69">write / async deliver</text>
+    <rect x="1365" y="24" width="26" height="18" rx="3" fill="#FEC8C3"/><text x="1400" y="39">people / external</text>
+    <rect x="1540" y="24" width="26" height="18" rx="7" fill="#BFE3FD"/><text x="1575" y="39">our code</text>
+    <circle cx="1378" cy="64" r="9" fill="#E3CCFD"/><text x="1400" y="69">data store</text>
+    <rect x="1540" y="55" width="26" height="18" rx="3" fill="#C9F2D6"/><text x="1575" y="69">output</text>
+  </g>
+
+  <!-- Arrows (drawn first) -->
+  <g fill="none" stroke="#1f1f1f" stroke-width="2.4">
+    <!-- Users <-> Main System -->
+    <path d="M290,255 H464" marker-end="url(#arrow)"/>
+    <path d="M468,315 H294" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <!-- Cron Triggers -> Main System -->
+    <path d="M290,485 H464" marker-end="url(#arrow)"/>
+
+    <!-- Main System <-> Postgres (cx=615, cy=735, r=82; at x=580/650 dx=35 -> y_edge=661) -->
+    <path d="M580,570 V657" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <path d="M650,661 V574" marker-end="url(#arrow)"/>
+
+    <!-- Main System <-> Redis (cx=905, cy=735, r=82; at x=870/940 dx=35 -> y_edge=661) -->
+    <path d="M870,570 V657" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <path d="M940,661 V574" marker-end="url(#arrow)"/>
+
+    <!-- Fan-out from Main System right edge (1050, 395) to 3 channels -->
+    <path d="M1050,395 H1168 Q1180,395 1180,383 V252 Q1180,240 1192,240 H1354" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <path d="M1050,395 H1354" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <path d="M1180,395 V538 Q1180,550 1192,550 H1354" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+  </g>
+
+  <!-- Arrow Labels -->
+  <g font-size="15" fill="#1f1f1f" text-anchor="middle">
+    <text x="379" y="244" font-weight="700">actions, prefs, opt-in</text>
+    <text x="379" y="338">live bell &amp; counts</text>
+    <text x="379" y="474" font-weight="700">scheduled ticks</text>
+
+    <text x="568" y="618" text-anchor="end">write</text>
+    <text x="662" y="618" text-anchor="start">claim / read</text>
+    <text x="858" y="618" text-anchor="end">emit / lock</text>
+    <text x="952" y="618" text-anchor="start">sub / dedupe</text>
+
+    <text x="1270" y="228" font-weight="700">notification:new</text>
+    <text x="1270" y="383" font-weight="700">React Email SMTP</text>
+    <text x="1270" y="538" font-weight="700">VAPID Web Push</text>
+  </g>
+
+  <!-- Left Actors -->
+  <rect x="50" y="205" width="240" height="150" rx="6" fill="#FEC8C3"/>
+  <text x="170" y="248" font-size="20" font-weight="700" fill="#1f1f1f" text-anchor="middle">Users &amp; PWA</text>
+  <text x="170" y="276" font-size="14" fill="#3a3a3a" text-anchor="middle">Landlord · Caretaker · Tenant</text>
+  <text x="170" y="298" font-size="14" fill="#3a3a3a" text-anchor="middle">Domain actions, bell popover,</text>
+  <text x="170" y="318" font-size="14" fill="#3a3a3a" text-anchor="middle">preferences &amp; push opt-in</text>
+
+  <rect x="50" y="420" width="240" height="130" rx="6" fill="#FEC8C3"/>
+  <text x="170" y="463" font-size="20" font-weight="700" fill="#1f1f1f" text-anchor="middle">Cron Schedules</text>
+  <text x="170" y="491" font-size="14" fill="#3a3a3a" text-anchor="middle">deliverOutbox (every 15s)</text>
+  <text x="170" y="512" font-size="14" fill="#3a3a3a" text-anchor="middle">issueReminders (09:00 Dhaka)</text>
+  <text x="170" y="533" font-size="14" fill="#3a3a3a" text-anchor="middle">applyLateFees (00:20 Dhaka)</text>
+
+  <!-- Center System Box -->
+  <rect x="468" y="195" width="582" height="375" rx="52" fill="#BFE3FD"/>
+  <text x="759" y="248" font-size="24" font-weight="700" fill="#1f1f1f" text-anchor="middle">BasaManager Notification System</text>
+  <text x="759" y="276" font-size="14" fill="#3a3a3a" text-anchor="middle">apps/api (notifications, Socket.io) · apps/worker (deliverOutbox, issueReminders)</text>
+
+  <g font-size="17" fill="#1f1f1f">
+    <text x="512" y="330"><tspan font-weight="700">①</tspan> Services &amp; jobs queue outbox rows inside domain transactions</text>
+    <text x="512" y="378"><tspan font-weight="700">②</tspan> Worker claims up to 50 pending rows via SKIP LOCKED</text>
+    <text x="512" y="426"><tspan font-weight="700">③</tspan> Resolve target users, per-role links &amp; channel preferences</text>
+    <text x="512" y="474"><tspan font-weight="700">④</tspan> Send Email + Web Push, write in-app row, emit live Socket.io</text>
+  </g>
+  <text x="759" y="532" font-size="14" fill="#3a3a3a" text-anchor="middle">Test mode sends auth/billing mail synchronously; dev/staging/prod deliver via worker</text>
+
+  <!-- Data Stores -->
+  <circle cx="615" cy="735" r="82" fill="#E3CCFD"/>
+  <text x="615" y="720" font-size="20" font-weight="700" fill="#1f1f1f" text-anchor="middle">Postgres</text>
+  <text x="615" y="744" font-size="13" fill="#3a3a3a" text-anchor="middle">outbox · notifications</text>
+  <text x="615" y="764" font-size="13" fill="#3a3a3a" text-anchor="middle">prefs · push_subscriptions</text>
+
+  <circle cx="905" cy="735" r="82" fill="#E3CCFD"/>
+  <text x="905" y="720" font-size="20" font-weight="700" fill="#1f1f1f" text-anchor="middle">Redis</text>
+  <text x="905" y="744" font-size="13" fill="#3a3a3a" text-anchor="middle">Socket.io pub/sub adapter</text>
+  <text x="905" y="764" font-size="13" fill="#3a3a3a" text-anchor="middle">job locks · reminder dedupe</text>
+
+  <!-- Right Outputs & External Channels -->
+  <rect x="1360" y="185" width="290" height="110" rx="6" fill="#C9F2D6"/>
+  <text x="1505" y="223" font-size="19" font-weight="700" fill="#1f1f1f" text-anchor="middle">In-App Bell &amp; Socket.io</text>
+  <text x="1505" y="250" font-size="14" fill="#3a3a3a" text-anchor="middle">Live unread badge &amp; popover</text>
+  <text x="1505" y="272" font-size="14" fill="#3a3a3a" text-anchor="middle">bill:updated / payment:updated</text>
+
+  <rect x="1360" y="340" width="290" height="110" rx="6" fill="#FEC8C3"/>
+  <text x="1505" y="378" font-size="19" font-weight="700" fill="#1f1f1f" text-anchor="middle">Email Server (SMTP)</text>
+  <text x="1505" y="405" font-size="14" fill="#3a3a3a" text-anchor="middle">Resend SMTP (prod) · Mailpit (dev)</text>
+  <text x="1505" y="427" font-size="14" fill="#3a3a3a" text-anchor="middle">17 React Email templates + text</text>
+
+  <rect x="1360" y="495" width="290" height="110" rx="6" fill="#FEC8C3"/>
+  <text x="1505" y="533" font-size="19" font-weight="700" fill="#1f1f1f" text-anchor="middle">Web Push (VAPID)</text>
+  <text x="1505" y="560" font-size="14" fill="#3a3a3a" text-anchor="middle">Browser Push Service -&gt; sw.ts</text>
+  <text x="1505" y="582" font-size="14" fill="#3a3a3a" text-anchor="middle">404/410 auto-deletes stale device</text>
+</svg>

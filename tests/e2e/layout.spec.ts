@@ -179,10 +179,51 @@ const AUTH_SCENARIOS: AuthScenario[] = [
       await uiLogin(page, stressLandlord!.email, stressLandlord!.password);
       await page.goto(`/account${q}`);
       await page.locator('#sessions').waitFor();
+      await page.locator('#notifications').waitFor();
       await page.locator('#currentPassword').fill('x');
       await page.locator('#newPassword').fill('short');
       await page.locator('#password button[type="submit"]').click();
       await page.locator('#new-password-error').waitFor();
+    },
+  },
+  {
+    name: 'notifications page with stress content',
+    setup: async (page, q) => {
+      await uiLogin(page, stressLandlord!.email, stressLandlord!.password);
+      await page.route('**/api/notifications?*', async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            data: [
+              {
+                id: '11111111-1111-4111-8111-111111111111',
+                orgId: null,
+                type: 'bill.issued',
+                title: `${STRESS_BUILDING} — ${STRESS_NAMES[0]}`,
+                body: `Monthly bill issued for ${STRESS_IDS.unbroken40Char} (৳1,25,00,000)`,
+                link: '/l/billing',
+                readAt: null,
+                createdAt: new Date().toISOString(),
+              },
+              {
+                id: '22222222-2222-4222-8222-222222222222',
+                orgId: null,
+                type: 'payment.confirmed',
+                title: 'Payment confirmed',
+                body: 'Receipt BM-2026-000123 is ready to download.',
+                link: '/l/payments',
+                readAt: new Date().toISOString(),
+                createdAt: new Date().toISOString(),
+              },
+            ],
+            page: { nextCursor: null },
+          }),
+        });
+      });
+      await page.goto(`/notifications${q}`);
+      await page.locator('h1').waitFor();
+      await page.locator('[data-testid="notification-row-11111111-1111-4111-8111-111111111111"]').waitFor();
     },
   },
 ];

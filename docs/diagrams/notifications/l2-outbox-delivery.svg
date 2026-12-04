@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1700 920" width="1700" height="920" font-family="'Segoe UI', Inter, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1f1f1f"/>
+    </marker>
+  </defs>
+
+  <rect width="1700" height="920" fill="#ffffff"/>
+
+  <!-- Title & Subtitle -->
+  <text x="40" y="52" font-size="28" font-weight="700" fill="#1f1f1f">Outbox Delivery, level 2: Batch Claim, Guards, Fan-Out &amp; Retry</text>
+  <text x="40" y="82" font-size="16" fill="#3a3a3a">Inside runDeliverOutbox(): stale lock recovery, pre-V11 cutover, suspended org rules, 404/410 push cleanup, and 5-attempt backoff.</text>
+
+  <!-- Legend -->
+  <g font-size="15" fill="#3a3a3a">
+    <line x1="1100" y1="36" x2="1160" y2="36" stroke="#1f1f1f" stroke-width="2.4" marker-end="url(#arrow)"/>
+    <text x="1172" y="41">call / next step</text>
+    <line x1="1100" y1="64" x2="1160" y2="64" stroke="#1f1f1f" stroke-width="2.4" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <text x="1172" y="69">write / update row</text>
+    <rect x="1335" y="24" width="24" height="18" rx="3" fill="#FEC8C3"/><text x="1367" y="39">external</text>
+    <rect x="1450" y="24" width="24" height="18" rx="7" fill="#BFE3FD"/><text x="1482" y="39">our code</text>
+    <rect x="1570" y="24" width="24" height="18" rx="3" fill="#FFF1B8"/><text x="1602" y="39">guard / retry</text>
+    <circle cx="1347" cy="64" r="9" fill="#E3CCFD"/><text x="1367" y="69">data store</text>
+    <rect x="1450" y="55" width="24" height="18" rx="3" fill="#C9F2D6"/><text x="1482" y="69">output</text>
+  </g>
+
+  <!-- Arrows (drawn first) -->
+  <g fill="none" stroke="#1f1f1f" stroke-width="2.4">
+    <!-- outbox (cx=180, cy=540, r=85): at x=140 dx=-40 -> y_top=465; at x=240 dx=+60 -> y_top=480; bottom=625 -->
+    <!-- Claim up from outbox -> 1. Recover & Claim -->
+    <path d="M140,465 V346" marker-end="url(#arrow)"/>
+    <!-- 1 -> 2 -->
+    <path d="M360,258 H424" marker-end="url(#arrow)"/>
+    <!-- 2 -> 3 -->
+    <path d="M740,258 H804" marker-end="url(#arrow)"/>
+    <!-- 3 -> 4 -->
+    <path d="M1150,258 H1214" marker-end="url(#arrow)"/>
+    <!-- 4 -> 5 Persist & Emit -->
+    <path d="M1435,342 V444" marker-end="url(#arrow)"/>
+    <!-- 2 Skip -> outbox (status='done') -->
+    <path d="M585,342 V386 Q585,398 573,398 H252 Q240,398 240,410 V476" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <!-- 4 Error -> 6 Retry & Backoff -->
+    <path d="M1260,342 V386 Q1260,398 1248,398 H787 Q775,398 775,410 V444" marker-end="url(#arrow)"/>
+    <!-- 5 -> outbox (status='done') along bottom -->
+    <path d="M1435,610 V688 Q1435,700 1423,700 H192 Q180,700 180,688 V629" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <!-- 6 -> outbox (status='pending' / 'failed') -->
+    <path d="M430,540 H269" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+  </g>
+
+  <!-- Arrow Labels -->
+  <g font-size="14" fill="#1f1f1f" text-anchor="middle">
+    <text x="128" y="405" text-anchor="end" font-weight="700">claim 50</text>
+    <text x="395" y="246" font-weight="700">rows</text>
+    <text x="775" y="246" font-weight="700">pass</text>
+    <text x="1185" y="246" font-weight="700">fan-out</text>
+    <text x="1447" y="400" text-anchor="start" font-weight="700">ok / 410 deleted</text>
+    <text x="415" y="388" font-weight="700">skip -&gt; mark done</text>
+    <text x="1020" y="388" font-weight="700">error thrown (non-404/410)</text>
+    <text x="810" y="688" font-weight="700">UPDATE outbox SET status = 'done', locked_at = NULL, last_error = NULL</text>
+    <text x="348" y="528" font-weight="700">pending / failed</text>
+  </g>
+
+  <!-- Top Row Boxes -->
+  <rect x="40" y="172" width="320" height="170" rx="14" fill="#BFE3FD"/>
+  <text x="200" y="206" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">1. Recover &amp; Claim Batch</text>
+  <text x="200" y="234" font-size="13" fill="#3a3a3a" text-anchor="middle">withJobLock('deliverOutbox', 30s)</text>
+  <text x="200" y="256" font-size="13" fill="#3a3a3a" text-anchor="middle">Reset processing rows locked &gt; 5 min</text>
+  <text x="200" y="278" font-size="13" fill="#3a3a3a" text-anchor="middle">Claim pending (next_attempt_at &lt;= now)</text>
+  <text x="200" y="300" font-size="13" fill="#3a3a3a" text-anchor="middle">Exclude type = 'pdf.render' (LIMIT 50)</text>
+  <text x="200" y="322" font-size="13" font-weight="600" fill="#1f1f1f" text-anchor="middle">FOR UPDATE SKIP LOCKED -&gt; 'processing'</text>
+
+  <rect x="430" y="172" width="310" height="170" rx="6" fill="#FFF1B8"/>
+  <text x="585" y="206" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">2. Cutover &amp; Org Guards</text>
+  <text x="585" y="236" font-size="13" fill="#3a3a3a" text-anchor="middle">Pre-V11 cutover (created &lt; 2026-12-04Z):</text>
+  <text x="585" y="256" font-size="13" fill="#3a3a3a" text-anchor="middle">skip auth/invite rows already sent in-proc</text>
+  <text x="585" y="284" font-size="13" fill="#3a3a3a" text-anchor="middle">Suspended org check:</text>
+  <text x="585" y="304" font-size="13" fill="#3a3a3a" text-anchor="middle">skip org events (except 'org.suspended')</text>
+
+  <rect x="810" y="172" width="340" height="170" rx="14" fill="#BFE3FD"/>
+  <text x="980" y="206" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">3. Plan &amp; Preference Fan-Out</text>
+  <text x="980" y="234" font-size="13" fill="#3a3a3a" text-anchor="middle">resolveDeliveryPlan() loads bill/lease/staff</text>
+  <text x="980" y="256" font-size="13" fill="#3a3a3a" text-anchor="middle">Dedupe recipients; set role links (/l, /c, /t)</text>
+  <text x="980" y="278" font-size="13" fill="#3a3a3a" text-anchor="middle">Per user: resolvePreferences(overrides)</text>
+  <text x="980" y="300" font-size="13" fill="#3a3a3a" text-anchor="middle">Locked types always stay enabled</text>
+  <text x="980" y="322" font-size="13" fill="#3a3a3a" text-anchor="middle">Queue pendingInApp[] for single tx</text>
+
+  <rect x="1220" y="172" width="430" height="170" rx="6" fill="#FEC8C3"/>
+  <text x="1435" y="206" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">4. External Channel Delivery</text>
+  <text x="1435" y="234" font-size="13" fill="#3a3a3a" text-anchor="middle">Email: renderOutboxEmail() -&gt; emailSender.sendMail()</text>
+  <text x="1435" y="256" font-size="13" fill="#3a3a3a" text-anchor="middle">Push: for each user device -&gt; pushSender.sendNotification()</text>
+  <text x="1435" y="278" font-size="13" font-weight="600" fill="#1f1f1f" text-anchor="middle">Success: update push_subscriptions.last_success_at</text>
+  <text x="1435" y="300" font-size="13" font-weight="600" fill="#1f1f1f" text-anchor="middle">HTTP 404 / 410: delete dead subscription &amp; continue</text>
+  <text x="1435" y="322" font-size="13" fill="#3a3a3a" text-anchor="middle">Any other error: rethrow to backoff handler</text>
+
+  <!-- Bottom Row -->
+  <circle cx="180" cy="540" r="85" fill="#E3CCFD"/>
+  <text x="180" y="522" font-size="20" font-weight="700" fill="#1f1f1f" text-anchor="middle">outbox</text>
+  <text x="180" y="546" font-size="13" fill="#3a3a3a" text-anchor="middle">status, attempts,</text>
+  <text x="180" y="566" font-size="13" fill="#3a3a3a" text-anchor="middle">next_attempt_at,</text>
+  <text x="180" y="586" font-size="13" fill="#3a3a3a" text-anchor="middle">locked_at, last_error</text>
+
+  <rect x="430" y="450" width="690" height="175" rx="6" fill="#FFF1B8"/>
+  <text x="775" y="486" font-size="19" font-weight="700" fill="#1f1f1f" text-anchor="middle">6. Error Sanitization &amp; 5-Attempt Exponential Backoff</text>
+  <text x="775" y="516" font-size="14" fill="#3a3a3a" text-anchor="middle">sanitizeOutboxError(err): redacts token=/key=/secret=/password=, SMTP URLs, Bearer JWTs; max 500 chars</text>
+  <text x="775" y="542" font-size="14" fill="#3a3a3a" text-anchor="middle">BACKOFF_MS = [60s (1m), 300s (5m), 1,800s (30m), 7,200s (2h), 43,200s (12h)]</text>
+  <text x="775" y="568" font-size="14" fill="#3a3a3a" text-anchor="middle">attempts &lt; 5 -&gt; status = 'pending', attempts += 1, next_attempt_at = now + BACKOFF_MS[attempts]</text>
+  <text x="775" y="594" font-size="14" font-weight="700" fill="#1f1f1f" text-anchor="middle">attempts &gt;= 5 -&gt; status = 'failed', locked_at = NULL (visible in admin_health)</text>
+
+  <rect x="1220" y="450" width="430" height="160" rx="6" fill="#C9F2D6"/>
+  <text x="1435" y="486" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">5. Persist In-App &amp; Emit Live</text>
+  <text x="1435" y="516" font-size="13" fill="#3a3a3a" text-anchor="middle">Single $tx: insert pendingInApp[] into notifications</text>
+  <text x="1435" y="538" font-size="13" fill="#3a3a3a" text-anchor="middle">+ mark outbox status = 'done'</text>
+  <text x="1435" y="564" font-size="13" fill="#3a3a3a" text-anchor="middle">Socket.io Redis Emitter (best effort after commit):</text>
+  <text x="1435" y="586" font-size="13" font-weight="600" fill="#1f1f1f" text-anchor="middle">notification:new (user) + domain events (org/building)</text>
+
+  <!-- Footer Note -->
+  <text x="40" y="885" font-size="15" fill="#555">Note: If an outbox row crashes mid-delivery, its 5-minute stale lock expires and another worker run reclaims it safely.</text>
+</svg>

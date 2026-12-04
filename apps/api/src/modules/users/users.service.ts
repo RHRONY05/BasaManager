@@ -112,7 +112,7 @@ export class UsersService {
       },
     });
 
-    await emitSessionRevoked(userId);
+    await emitSessionRevoked(userId, { exceptFamilyId: currentFamilyId });
 
     return { ok: true };
   }
@@ -175,7 +175,7 @@ export class UsersService {
       },
     });
 
-    await emitSessionRevoked(userId);
+    await emitSessionRevoked(userId, { onlyFamilyId: session.familyId });
 
     return { ok: true };
   }

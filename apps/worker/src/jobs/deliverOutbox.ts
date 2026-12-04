@@ -1050,9 +1050,10 @@ export async function runDeliverOutbox(
   ctx: JobContext,
   deps?: DeliverOutboxDeps,
 ): Promise<DeliverOutboxStats> {
-  const nowFn = deps?.now ?? ctx.now ?? (() => new Date());
-  const currentNow = nowFn();
-  const staleCutoff = new Date(currentNow.getTime() - STALE_LOCK_MS);
+  const explicitNow = deps?.now ?? ctx.now;
+  const nowFn = explicitNow ?? (() => new Date());
+  const effectiveNow = explicitNow ? explicitNow() : null;
+  const staleCutoff = effectiveNow ? new Date(effectiveNow.getTime() - STALE_LOCK_MS) : null;
   const emailSender = resolveEmailSender(ctx, deps);
   const pushSender = resolvePushSender(ctx, deps);
   const emitter = resolveEmitter(ctx, deps);
@@ -1065,8 +1066,11 @@ export async function runDeliverOutbox(
       // Recover stale processing locks older than 5 minutes
       await tx.$executeRaw`
         UPDATE outbox
-        SET status = 'pending', locked_at = NULL, updated_at = ${currentNow}
-        WHERE status = 'processing' AND locked_at < ${staleCutoff}
+        SET status = 'pending',
+            locked_at = NULL,
+            updated_at = COALESCE(${effectiveNow}::timestamptz, now())
+        WHERE status = 'processing'
+          AND locked_at < COALESCE(${staleCutoff}::timestamptz, now() - interval '5 minutes')
       `;
 
       return tx.$queryRaw<ClaimedOutboxRow[]>`
@@ -1075,13 +1079,15 @@ export async function runDeliverOutbox(
           FROM outbox
           WHERE status = 'pending'
             AND type <> 'pdf.render'
-            AND next_attempt_at <= ${currentNow}
+            AND next_attempt_at <= COALESCE(${effectiveNow}::timestamptz, now())
           ORDER BY created_at ASC
           LIMIT ${BATCH_SIZE}
           FOR UPDATE SKIP LOCKED
         )
         UPDATE outbox o
-        SET status = 'processing', locked_at = ${currentNow}, updated_at = ${currentNow}
+        SET status = 'processing',
+            locked_at = COALESCE(${effectiveNow}::timestamptz, now()),
+            updated_at = COALESCE(${effectiveNow}::timestamptz, now())
         FROM claimed
         WHERE o.id = claimed.id
         RETURNING
