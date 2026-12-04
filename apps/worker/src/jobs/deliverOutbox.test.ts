@@ -753,4 +753,88 @@ describe('deliverOutbox', () => {
     expect(secFallbackNotif?.body).toContain('A security event occurred on your account');
     expect(secFallbackNotif?.body).not.toContain('Reuse of a rotated');
   });
+
+  it('treats socket emits as best effort: throwing emitter completes row done on first tick with 1x email/push/in-app', async () => {
+    const row = makeOutboxRow({ id: 'outbox-emit-throw' });
+    const { ctx, outboxUpdates, notificationsCreated } = makeMockContext([row]);
+
+    const sendMail = vi.fn().mockResolvedValue({ messageId: 'm1' });
+    const sendNotification = vi.fn().mockResolvedValue({ statusCode: 201 });
+    const throwingEmitter = {
+      to: () => ({
+        emit: () => {
+          throw new Error('sync emitter crash secret=hide_me');
+        },
+      }),
+    };
+
+    const stats = await runDeliverOutbox(ctx, {
+      emailSender: { sendMail },
+      pushSender: { sendNotification },
+      emitter: throwingEmitter,
+      now: () => new Date('2026-12-05T10:00:00Z'),
+    });
+
+    expect(stats).toEqual({ claimed: 1, delivered: 1, skipped: 0, retried: 0, failed: 0 });
+    expect(notificationsCreated).toHaveLength(1);
+    expect(sendMail).toHaveBeenCalledOnce();
+    expect(sendNotification).toHaveBeenCalledOnce();
+    expect(ctx.logger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ outboxId: 'outbox-emit-throw' }),
+      'Socket emit failed; continuing',
+    );
+    const doneUpdate = outboxUpdates.find((u) => (u.data as Record<string, unknown>).status === 'done');
+    expect(doneUpdate).toBeDefined();
+  });
+
+  it('guards default Redis emitter publish rejections and logs warning without payload', async () => {
+    const row = makeOutboxRow({ id: 'outbox-redis-reject' });
+    const { ctx, outboxUpdates } = makeMockContext([row]);
+    ctx.redis = {
+      publish: vi.fn().mockRejectedValue(new Error('Redis publish ECONNRESET')),
+    } as never;
+
+    const sendMail = vi.fn().mockResolvedValue({ messageId: 'm1' });
+    const stats = await runDeliverOutbox(ctx, {
+      emailSender: { sendMail },
+      pushSender: null,
+      now: () => new Date('2026-12-05T10:00:00Z'),
+    });
+
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(stats).toEqual({ claimed: 1, delivered: 1, skipped: 0, retried: 0, failed: 0 });
+    expect(ctx.logger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ errName: 'Error', errMessage: 'Redis publish ECONNRESET' }),
+      'Socket emit publish failed',
+    );
+    const warnJson = JSON.stringify((ctx.logger.warn as ReturnType<typeof vi.fn>).mock.calls);
+    expect(warnJson).not.toContain('tenant1@example.com');
+    expect(outboxUpdates.find((u) => (u.data as Record<string, unknown>).status === 'done')).toBeDefined();
+  });
+
+  it('refreshes lockedAt per row at row start and uses the refreshed token for subsequent CAS writes', async () => {
+    const claimLock = new Date('2026-12-05T10:00:00Z');
+    const rowLock = new Date('2026-12-05T10:04:00Z');
+    const row = makeOutboxRow({ id: 'outbox-refresh-lock', lockedAt: claimLock });
+    const { ctx, outboxUpdates } = makeMockContext([row]);
+
+    const stats = await runDeliverOutbox(ctx, {
+      emailSender: null,
+      pushSender: null,
+      emitter: null,
+      now: () => rowLock,
+    });
+
+    expect(stats.delivered).toBe(1);
+    expect(outboxUpdates[0]).toEqual({
+      where: { id: 'outbox-refresh-lock', status: 'processing', lockedAt: claimLock },
+      data: { lockedAt: rowLock },
+    });
+    const doneUpdate = outboxUpdates.find((u) => (u.data as Record<string, unknown>).status === 'done');
+    expect(doneUpdate).toMatchObject({
+      where: { id: 'outbox-refresh-lock', status: 'processing', lockedAt: rowLock },
+    });
+  });
 });

@@ -276,6 +276,27 @@ describe('attachRealtime', () => {
       });
     });
 
+    it('leaves org:<id> room if membership disappears between initial query and post-join re-check', async () => {
+      const membershipFindMany = vi
+        .fn()
+        .mockResolvedValueOnce([{ orgId: ORG_ID, role: 'caretaker' }])
+        .mockResolvedValueOnce([]);
+
+      await attachRealtime(
+        {} as http.Server,
+        makeDeps(async (_ctx, fn) => fn({ membership: { findMany: membershipFindMany } })),
+      );
+      const s = makeSock();
+      s.data.userId = USER_ID;
+      state.onConn!(s);
+
+      await vi.waitFor(() => {
+        expect(s.join).toHaveBeenCalledWith(`org:${ORG_ID}`);
+        expect(s.leave).toHaveBeenCalledWith(`org:${ORG_ID}`);
+      });
+      expect(membershipFindMany).toHaveBeenCalledTimes(2);
+    });
+
     it('authorizes request room for landlord, assigned caretaker, and lease tenant, and denies others', async () => {
       const leaseTenantFindFirst = vi
         .fn()

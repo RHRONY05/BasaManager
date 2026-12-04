@@ -1,5 +1,5 @@
--- Mark pre-cutover pending auth outbox rows as done so enabling the background worker does
--- not re-send emails that were already dispatched synchronously by deliverOutboxNow.
+-- Mark pending legacy auth outbox rows as done when this migration runs so enabling the
+-- background worker does not re-send emails already dispatched synchronously by deliverOutboxNow.
 UPDATE outbox
 SET
   status = 'done'::outbox_status,
@@ -7,5 +7,4 @@ SET
   updated_at = now()
 WHERE
   status = 'pending'::outbox_status
-  AND type IN ('user.verify_email', 'user.password_reset', 'user.security_alert', 'invite.sent')
-  AND created_at <= now();
+  AND type IN ('user.verify_email', 'user.password_reset', 'user.security_alert', 'invite.sent');

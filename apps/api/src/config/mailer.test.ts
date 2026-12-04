@@ -1,11 +1,34 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
-const sendMailMock = vi.fn().mockResolvedValue({ messageId: 'm1' });
-const createTransportMock = vi.fn(() => ({ sendMail: sendMailMock }));
+const { sendMailMock, createTransportMock, pgMocks } = vi.hoisted(() => ({
+  sendMailMock: vi.fn().mockResolvedValue({ messageId: 'm1' }),
+  createTransportMock: vi.fn(),
+  pgMocks: {
+    connect: vi.fn().mockResolvedValue(undefined),
+    query: vi.fn().mockResolvedValue({ rowCount: 1 }),
+    end: vi.fn().mockResolvedValue(undefined),
+    constructorCalls: [] as string[],
+  },
+}));
+
+createTransportMock.mockImplementation(() => ({ sendMail: sendMailMock }));
 
 vi.mock('nodemailer', () => ({
   default: {
     createTransport: createTransportMock,
+  },
+}));
+
+vi.mock('pg', () => ({
+  default: {
+    Client: class MockPgClient {
+      constructor(opts: { connectionString: string }) {
+        pgMocks.constructorCalls.push(opts.connectionString);
+      }
+      connect = pgMocks.connect;
+      query = pgMocks.query;
+      end = pgMocks.end;
+    },
   },
 }));
 
@@ -21,6 +44,9 @@ describe('mailer', () => {
     process.env.REDIS_URL = 'redis://localhost:6379';
     process.env.COOKIE_SECURE = 'false';
     delete process.env.SMTP_URL;
+    delete process.env.DATABASE_WORKER_URL;
+    pgMocks.constructorCalls.length = 0;
+    sendMailMock.mockResolvedValue({ messageId: 'm1' });
   });
 
   afterEach(() => {
@@ -76,4 +102,31 @@ describe('mailer', () => {
       expect(sendMailMock).not.toHaveBeenCalled();
     },
   );
+
+  it('marks successfully sent test outbox rows done via bm_worker and leaves failed sends pending', async () => {
+    process.env.APP_ENV = 'test';
+    process.env.SMTP_URL = 'smtp://localhost:1026';
+    process.env.DATABASE_WORKER_URL = 'postgresql://bm_worker:bm_worker_dev@localhost:5433/basamanager_test';
+    sendMailMock
+      .mockResolvedValueOnce({ messageId: 'ok-1' })
+      .mockRejectedValueOnce(new Error('temporary smtp glitch'));
+
+    const { deliverOutboxNow } = await import('./mailer');
+
+    await deliverOutboxNow([
+      { type: 'user.verify_email', payload: { userId: 'u-1', email: 'ok@example.com', token: 't-ok' } },
+      { type: 'user.password_reset', payload: { userId: 'u-2', email: 'fail@example.com', token: 't-fail' } },
+    ]);
+
+    expect(pgMocks.constructorCalls).toEqual([
+      'postgresql://bm_worker:bm_worker_dev@localhost:5433/basamanager_test',
+    ]);
+    expect(pgMocks.connect).toHaveBeenCalledTimes(1);
+    expect(pgMocks.query).toHaveBeenCalledTimes(1);
+    expect(pgMocks.query).toHaveBeenCalledWith(
+      expect.stringContaining("SET status = 'done'::outbox_status"),
+      ['user.verify_email', JSON.stringify({ userId: 'u-1', email: 'ok@example.com', token: 't-ok' })],
+    );
+    expect(pgMocks.end).toHaveBeenCalledTimes(1);
+  });
 });

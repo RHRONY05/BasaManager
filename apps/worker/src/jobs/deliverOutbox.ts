@@ -295,7 +295,17 @@ function resolveEmitter(ctx: JobContext, deps?: DeliverOutboxDeps): SocketEmitte
     return deps.emitter ?? null;
   }
   if (!ctx.redis) return null;
-  return new Emitter(ctx.redis) as unknown as SocketEmitter;
+  const guardedRedis = {
+    publish: (ch: string, msg: string | Buffer) =>
+      ctx.redis.publish(ch, msg).catch((err: unknown) => {
+        ctx.logger.warn(
+          { errName: err instanceof Error ? err.name : undefined, errMessage: sanitizeOutboxError(err) },
+          'Socket emit publish failed',
+        );
+        return 0;
+      }),
+  };
+  return new Emitter(guardedRedis) as unknown as SocketEmitter;
 }
 
 function dedupeRecipients(targets: RecipientTarget[]): RecipientTarget[] {
@@ -1370,13 +1380,33 @@ export async function runDeliverOutbox(
     failed: 0,
   };
 
-  for (const row of claimed) {
+  for (const claimedRow of claimed) {
+    let row = claimedRow;
     if (row.type === 'pdf.render') {
       stats.skipped++;
       continue;
     }
 
     try {
+      // Refresh this row's lock token right as processing begins so slow batches don't trip 5-min stale recovery
+      const refreshedLockAt = explicitNow ? explicitNow() : new Date();
+      const refreshCas = await ctx.prisma.$tx(
+        { orgId: null, userId: WORKER_SYSTEM_USER_ID, role: null },
+        async (tx) =>
+          tx.outboxMessage.updateMany({
+            where: lockWhere(row),
+            data: { lockedAt: refreshedLockAt },
+          }),
+      );
+      if (refreshCas.count === 0) {
+        ctx.logger.warn(
+          { outboxId: row.id, type: row.type, lockedAt: row.lockedAt?.toISOString() ?? null },
+          'Outbox lock lost before processing row; skipping',
+        );
+        continue;
+      }
+      row = { ...row, lockedAt: refreshedLockAt };
+
       const payloadObj = asRecord(row.payload);
       const effectiveOrgId = row.orgId ?? asString(payloadObj.orgId) ?? null;
 
@@ -1513,20 +1543,27 @@ export async function runDeliverOutbox(
       }
 
       if (emitter) {
-        for (const notif of createdNotifs) {
-          emitter.to(`user:${notif.userId}`).emit('notification:new', {
-            id: notif.id,
-            type: row.type,
-            title: notif.title,
-            link: notif.link,
-          });
-        }
-        if (!wasSocketEmitted) {
-          for (const broadcast of plan.socketEvents) {
-            for (const room of broadcast.rooms) {
-              emitter.to(room).emit(broadcast.event, broadcast.data);
+        try {
+          for (const notif of createdNotifs) {
+            emitter.to(`user:${notif.userId}`).emit('notification:new', {
+              id: notif.id,
+              type: row.type,
+              title: notif.title,
+              link: notif.link,
+            });
+          }
+          if (!wasSocketEmitted) {
+            for (const broadcast of plan.socketEvents) {
+              for (const room of broadcast.rooms) {
+                emitter.to(room).emit(broadcast.event, broadcast.data);
+              }
             }
           }
+        } catch (emitErr) {
+          ctx.logger.warn(
+            { outboxId: row.id, type: row.type, errMessage: sanitizeOutboxError(emitErr) },
+            'Socket emit failed; continuing',
+          );
         }
       }
 

@@ -33,31 +33,50 @@ const roomPayloadSchema = z.object({
 
 async function joinStaffOrgRooms(
   prisma: Db,
-  socket: { join: (room: string) => Promise<void> | void },
+  socket: {
+    join: (room: string) => Promise<void> | void;
+    leave: (room: string) => Promise<void> | void;
+  },
   userId: string,
   logger: Logger,
 ): Promise<void> {
   try {
-    const memberships = await prisma.$tx({ orgId: null, userId, role: null }, (tx) =>
-      tx.membership.findMany({
-        where: {
-          userId,
-          status: 'active',
-          role: { in: ['landlord', 'caretaker'] },
-        },
-        select: { orgId: true, role: true },
-      }),
-    );
-    if (!Array.isArray(memberships)) return;
+    const fetchActiveStaffOrgIds = async (): Promise<Set<string> | null> => {
+      const memberships = await prisma.$tx({ orgId: null, userId, role: null }, (tx) =>
+        tx.membership.findMany({
+          where: {
+            userId,
+            status: 'active',
+            role: { in: ['landlord', 'caretaker'] },
+          },
+          select: { orgId: true, role: true },
+        }),
+      );
+      if (!Array.isArray(memberships)) return null;
 
-    const orgIds = new Set<string>();
-    for (const m of memberships) {
-      if (m.role === 'landlord' || m.role === 'caretaker') {
-        orgIds.add(m.orgId);
+      const orgIds = new Set<string>();
+      for (const m of memberships) {
+        if (m.role === 'landlord' || m.role === 'caretaker') {
+          orgIds.add(m.orgId);
+        }
       }
-    }
+      return orgIds;
+    };
+
+    const orgIds = await fetchActiveStaffOrgIds();
+    if (!orgIds || orgIds.size === 0) return;
+
     for (const orgId of orgIds) {
       await socket.join(`org:${orgId}`);
+    }
+
+    // Re-check active memberships after joining to close any concurrent removal window
+    const stillActiveOrgIds = await fetchActiveStaffOrgIds();
+    if (!stillActiveOrgIds) return;
+    for (const orgId of orgIds) {
+      if (!stillActiveOrgIds.has(orgId)) {
+        await socket.leave(`org:${orgId}`);
+      }
     }
   } catch (err) {
     logger.warn({ err, userId }, 'Failed to join staff org rooms on socket connect');

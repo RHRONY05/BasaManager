@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import { createPrisma, type Db } from '../../src/config/db';
+import { deliverOutboxNow } from '../../src/config/mailer';
 import { createLogger } from '../../src/lib/logger';
 import { workerUrl } from '../helpers/env';
 import { q } from '../helpers/pg';
@@ -679,5 +680,22 @@ describe('V11: outbox delivery, reminders, and late-fee org suspension', () => {
         JSON.stringify({ dedupeKey }),
       ]),
     ).rejects.toThrow(/outbox_reminder_dedupe|duplicate key/i);
+  });
+
+  it('marks rows delivered synchronously by deliverOutboxNow as done so worker does not double-send in tests', async () => {
+    const payload = { userId: tenant.userId, email: tenant.email, token: 'sync-tok-123' };
+    const [row] = await q<{ id: string }>(
+      `insert into outbox (org_id, type, payload) values (null, 'user.verify_email', $1::jsonb) returning id`,
+      [JSON.stringify(payload)],
+    );
+
+    await deliverOutboxNow([{ type: 'user.verify_email', payload }]);
+
+    const [updated] = await q<{ status: string }>(`select status from outbox where id = $1`, [row!.id]);
+    expect(updated!.status).toBe('done');
+
+    const stats = await runDeliverOutbox(workerCtx(), { pushSender: null, emitter: null });
+    expect(stats.claimed).toBe(0);
+    expect(await mailCount(tenant.email)).toBe(1);
   });
 });
