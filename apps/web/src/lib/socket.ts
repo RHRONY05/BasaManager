@@ -17,14 +17,31 @@ export interface PaymentUpdatedPayload {
   status: string;
 }
 
+export interface MaintenanceUpdatedPayload {
+  requestId: string;
+  status: string;
+  eventId?: string;
+}
+
+export interface RoomSubscriptionPayload {
+  type: 'request' | 'building';
+  id: string;
+}
+
 export interface ServerToClientEvents {
   'notification:new': (payload: NotificationNewPayload) => void;
   'bill:updated': (payload: BillUpdatedPayload) => void;
   'payment:updated': (payload: PaymentUpdatedPayload) => void;
+  'maintenance:updated': (payload: MaintenanceUpdatedPayload) => void;
   'session:revoked': () => void;
 }
 
-export type AppSocket = Socket<ServerToClientEvents>;
+export interface ClientToServerEvents {
+  'room:join': (payload: RoomSubscriptionPayload) => void;
+  'room:leave': (payload: RoomSubscriptionPayload) => void;
+}
+
+export type AppSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 
 /**
  * Dynamically imports socket.io-client so public routes (/ and /login) pay 0 bytes

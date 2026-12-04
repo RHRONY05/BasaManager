@@ -1,13 +1,130 @@
+import { useMemo } from 'react';
+import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { PlaceholderDataRegion } from '../../components/domain/PlaceholderDataRegion';
+import { ArrowRight, Clock, Wrench } from 'lucide-react';
+import type { MaintenancePriority } from '@bm/shared';
+import { useRealtimeRooms } from '../../app/RealtimeProvider';
+import { useBuildings } from '../../lib/api/buildings';
+import { useMaintenanceRequests } from '../../lib/api/maintenance';
+import { usePayments } from '../../lib/api/payments';
+import { RequestCard } from '../../components/domain/RequestCard';
+import { PrefetchLink } from '../../lib/router/PrefetchLink';
+import { Skeleton } from '../../components/ui/Skeleton';
+import { ErrorState } from '../../components/ui/ErrorState';
+import { EmptyState } from '../../components/ui/EmptyState';
+
+const PRIORITY_RANK: Record<MaintenancePriority, number> = {
+  urgent: 0,
+  normal: 1,
+  low: 2,
+};
 
 export default function TodayPage() {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+
+  const { data: buildings = [] } = useBuildings();
+  const { data: pendingClaims = [] } = usePayments({ status: 'pending_claim' });
+  const { data, isPending, isError, error, refetch } = useMaintenanceRequests({
+    assignedToMe: true,
+    limit: 50,
+  });
+
+  const rooms = useMemo(() => buildings.map((b) => ({ type: 'building' as const, id: b.id })), [buildings]);
+  useRealtimeRooms(rooms);
+
+  const assignedRequests = useMemo(() => {
+    const all = data?.pages.flatMap((p) => p.data) ?? [];
+    return all
+      .filter((r) => r.status !== 'closed')
+      .sort((a, b) => {
+        const prioDiff = PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
+        if (prioDiff !== 0) return prioDiff;
+        return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+      });
+  }, [data]);
+
+  const pendingCount = Array.isArray(pendingClaims) ? pendingClaims.length : 0;
 
   return (
     <div className="space-y-6 max-w-4xl min-w-0">
-      <h1 className="text-2xl font-bold text-fg break-words">{t('headings.today')}</h1>
-      <PlaceholderDataRegion />
+      <div className="page-head">
+        <div className="page-head__text">
+          <h1 className="t-title text-fg">{t('headings.today')}</h1>
+        </div>
+        <PrefetchLink to="/c/maintenance" className="btn btn--secondary shrink-0">
+          <Wrench aria-hidden="true" />
+          <span>{t('maintenance.caretakerOpenBoard')}</span>
+        </PrefetchLink>
+      </div>
+
+      {/* Quick status strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <PrefetchLink
+          to="/c/payments"
+          className="card card--tight hover:bg-surface-hover transition-colors no-underline text-fg"
+        >
+          <div className="row-between">
+            <span className="row">
+              <Clock className="h-5 w-5 text-warning-primary" aria-hidden="true" />
+              <span className="font-semibold text-sm">{t('maintenance.caretakerPendingClaims')}</span>
+            </span>
+            <span className="badge badge--warning num">{pendingCount}</span>
+          </div>
+        </PrefetchLink>
+
+        <PrefetchLink
+          to="/c/billing"
+          className="card card--tight hover:bg-surface-hover transition-colors no-underline text-fg"
+        >
+          <div className="row-between">
+            <span className="font-semibold text-sm">{t('nav.billing')}</span>
+            <ArrowRight className="h-4 w-4 text-fg-muted" aria-hidden="true" />
+          </div>
+        </PrefetchLink>
+      </div>
+
+      {/* My assigned requests by priority */}
+      <section className="space-y-3" aria-labelledby="my-assigned-heading">
+        <div className="row-between">
+          <h2 id="my-assigned-heading" className="t-section text-fg">
+            {t('maintenance.caretakerAssignedTitle')}
+          </h2>
+          <PrefetchLink to="/c/maintenance" className="btn btn--link shrink-0">
+            {t('maintenance.viewAllRequests')}
+          </PrefetchLink>
+        </div>
+
+        {isPending && !data ? (
+          <div data-skeleton aria-busy="true" className="list">
+            <Skeleton className="h-20 w-full" />
+            <Skeleton className="h-20 w-full" />
+            <Skeleton className="h-20 w-full" />
+          </div>
+        ) : isError ? (
+          <ErrorState message={error?.message} onRetry={() => void refetch()} />
+        ) : assignedRequests.length === 0 ? (
+          <EmptyState
+            title={t('maintenance.caretakerAssignedEmpty')}
+            action={
+              <PrefetchLink to="/c/maintenance" className="btn btn--secondary">
+                {t('maintenance.caretakerOpenBoard')}
+              </PrefetchLink>
+            }
+          />
+        ) : (
+          <div className="list" aria-label={t('maintenance.caretakerAssignedTitle')}>
+            {assignedRequests.map((req) => (
+              <RequestCard
+                key={req.id}
+                request={req}
+                variant="row"
+                onSelect={(id) => navigate(`/c/maintenance?requestId=${encodeURIComponent(id)}`)}
+              />
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

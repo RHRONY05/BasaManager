@@ -206,6 +206,14 @@ export const router = createBrowserRouter([
         Component: page('/t/requests'),
       },
       {
+        path: 'requests/new',
+        Component: page('/t/requests/new'),
+      },
+      {
+        path: 'requests/:id',
+        Component: page('/t/requests/:id'),
+      },
+      {
         path: 'notices',
         Component: page('/t/notices'),
       },

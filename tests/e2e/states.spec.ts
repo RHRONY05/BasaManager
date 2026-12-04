@@ -132,7 +132,10 @@ test.describe('UI States Specs', () => {
     { href: '/t/notices', name: 'Notices' },
     { href: '/t/account', name: 'Account' },
   ];
-  const TENANT_EXTRA_LINKS = [{ href: '/t/lease', name: 'Lease' }];
+  const TENANT_EXTRA_LINKS = [
+    { href: '/t/lease', name: 'Lease' },
+    { href: '/t/requests/new', name: 'New request' },
+  ];
 
   test('every routed role page is reached by a nav link checked below', () => {
     const covered = new Set([
@@ -407,6 +410,30 @@ test.describe('UI States Specs', () => {
     await expect(page).toHaveURL(/\/notifications$/, { timeout: 300 });
     await expect(page.locator('main [data-skeleton]').first()).toBeVisible({ timeout: 300 });
     await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible({ timeout: 4000 });
+    const cls = await getClsScore(page);
+    expect(cls).toBeLessThan(0.05);
+  });
+
+  test('check 9: tenant maintenance new request & filter keepPreviousData under slow API', async ({
+    page,
+  }) => {
+    await signInAs(page, 'tenant');
+    await page.goto('/t/requests');
+    await page.locator('h1').waitFor({ state: 'visible' });
+
+    // Delay API responses
+    await page.route('**/api/**', async (route) => {
+      await new Promise((r) => setTimeout(r, 1500));
+      await route.continue();
+    });
+
+    // Navigate to /t/requests/new and check instant skeleton + low CLS
+    await startClsObserver(page);
+    await page.locator('a[href="/t/requests/new"]').filter({ visible: true }).first().click();
+    await expect(page).toHaveURL(/\/t\/requests\/new$/, { timeout: 300 });
+    await expect(page.locator('h1')).toHaveText(/New request/i, { timeout: 300 });
+    await expect(page.locator('main [data-skeleton]').first()).toBeVisible({ timeout: 300 });
+    await expect(page.getByText(/No active lease found/i)).toBeVisible({ timeout: 4000 });
     const cls = await getClsScore(page);
     expect(cls).toBeLessThan(0.05);
   });

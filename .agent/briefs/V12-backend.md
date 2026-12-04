@@ -41,3 +41,6 @@ The six maintenance routes, realtime updates and the `autoCloseRequests` job wor
 
 ## When done, reply with
 1. Files created/changed. 2. Ambiguities in the docs. 3. Anything not finished. Do not commit.
+
+## Notes from the test designer (tests are the spec where 04 was silent)
+Tests: `apps/api/test/maintenance/maintenance.int.test.ts` (88 tests, commit 073c880). Run only them with `npx vitest run -c vitest.int.config.ts apps/api/test/maintenance`. The tests pin: invalid transition = 409 `error.code INVALID_TRANSITION`; bad assign target = 400 `VALIDATION_FAILED` or 404; photo problems (other user's, wrong kind, other org, attached already, duplicate, >3) = 400 `VALIDATION_FAILED`; tenant assigning / staff creating = 403 `FORBIDDEN`; order urgent, normal, low then oldest, id tiebreak; assigning resolved/closed = 409; non-UUID id = 400; create + comment = 201, assign + status = 200 with the request envelope, comment returns the event envelope; `allowedActions` in domain order. You also write `apps/worker/src/jobs/autoCloseRequests.test.ts` (mocked unit test like the other job tests).
