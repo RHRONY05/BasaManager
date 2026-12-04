@@ -2,21 +2,22 @@
 
 How BasaManager is built: who does what, on which model, and what must be true before anything merges. This doc is also the **experiment**: the lead records metrics so the owner can judge what the agents could and couldn't do.
 
-**History.** Owner decision 2026-11-09: Antigravity leads, one session per goal. Two days with a Claude lead relayed through a script used 4-5 five-hour Claude windows without finishing V5, mostly on repeated session start-up and CI waiting. That script is gone. Owner update 2026-12-04: Antigravity models updated to **Gemini Neon** (lead & complex work) and **Gemini Hydrogen** (parallel subagents for scoped slices), keeping **Claude Opus 5.5 / Sonnet 5.5** strictly via the `claude` CLI (owner's Claude subscription).
+**History.** Owner decision 2026-11-09: Antigravity leads, one session per goal. Two days with a Claude lead relayed through a script used 4-5 five-hour Claude windows without finishing V5, mostly on repeated session start-up and CI waiting. That script is gone. Owner update 2026-12-04: Antigravity models updated to **Gemini Neon** (lead & complex work) and **Gemini Hydrogen** (parallel subagents for scoped slices), keeping **Claude Opus 5.5 / Sonnet 5.5** strictly via the `claude` CLI (owner's Claude subscription). Owner update 2026-12-04 (later the same day, from V11's merge on): **Claude Code is the lead** (Opus 5.5 / Sonnet 5.5, one session per goal). It orchestrates only: it plans, writes briefs, runs commands, calls the Claude reviewers/test designer/bug hunter as fresh subagents, merges and keeps the records. **Gemini Hydrogen**, dispatched through the `agy` CLI, writes the code, tests and learning docs for scoped slices.
 
 ## Principles
 1. **The plan is the contract.** Agents build what `.agent/` says. A gap in the docs is fixed in the docs first, then built. Nobody improvises product or design decisions.
 2. **Writer ≠ reviewer, from different model families.** Gemini writes the code and Claude checks it. For critical logic, Claude writes the tests *before* the code, so they are an independent check.
 3. **CI is the referee.** Nothing merges to `main` with a red check or without Claude's `VERDICT: APPROVE`.
 4. **Small, isolated units.** One task = one branch = one PR. Parallel agents each get their own worktree and never touch the same files.
-5. **Secrets stay with Claude DevOps.** Antigravity never reads `BasaManager.env` and never runs deploys.
+5. **Secrets stay with Claude DevOps.** `agy` sessions never read `BasaManager.env` and never run deploys.
 6. **Evidence, not claims.** "Done" means test output, screenshots and the PR link, attached to the PR.
 7. **Claude is the scarce resource.** Each call must have a clear job and name exactly what to read. Waiting, polling and routine fixing never use Claude.
 
 ## Roles
 | Role | Runs as | Does |
 |---|---|---|
-| **Lead and builder** | Antigravity session: Gemini Neon (lead, complex/security-sensitive work, integration, verification, merges) + Gemini Hydrogen subagents (well-scoped parallel slices: UI from `design/`, unit/e2e tests, learning docs), started with `/goal` (`.agent/GOAL.md`) | Everything not listed below: routine tests, backend, frontend, e2e, learning docs, fixes, PRs, CI waiting, merges, `PROGRESS.md`, `METRICS.md`, release tags |
+| **Lead (orchestrator)** | Claude Code session, Opus 5.5 or Sonnet 5.5, started with `/goal` (`.agent/GOAL.md`) | Plans each task, writes briefs (`.agent/briefs/`), dispatches builders, runs every command (install, typecheck, lint, tests), feeds failures back, opens PRs, waits on CI, calls the Claude roles below, merges, `PROGRESS.md`, `METRICS.md`, release tags. Writes no feature code itself; edits only process docs and records |
+| **Builder** | Gemini Hydrogen via `agy` (`gemini-4-hydrogen-high`; `-xhigh` for schema, security-sensitive or tangled slices) | Backend, frontend, e2e, learning docs, schema/migrations (reviewed by Opus), and the fixes for review findings, one scoped brief per call |
 | **Test designer** | Claude, Sonnet 5.5 | Failing tests first for critical logic |
 | **Reviewer** | Claude, Sonnet 5.5, or Opus 5.5 for critical areas | Two-pass review of every PR; on critical areas, also tries to break it |
 | **Bug hunter** | Claude, Sonnet 5.5, or Opus 5.5 for goals 1 and 3 | One hunt at the end of each goal |
@@ -25,18 +26,28 @@ How BasaManager is built: who does what, on which model, and what must be true b
 
 **Critical areas:** auth, sessions, permissions/RLS, migrations, billing, allocation, payments, file access, account deletion.
 
-Antigravity uses **Gemini Neon** (`inherit`/`pro`) for lead orchestration and complex/security-sensitive work, and **Gemini Hydrogen** (`flash`) for scoped parallel subagents. Schema and migration work is done by the lead and reviewed by Opus. Claude roles always run through the `claude` CLI (`claude-opus-5-5` / `claude-sonnet-5-5`, never Antigravity's Claude models). The design is done (V2): follow `design/` and make no design decisions.
+Schema and migration work is written by Hydrogen from an exact brief and reviewed by Opus. Claude roles run as fresh Claude subagents (the `.claude/agents/*` definitions) or through the `claude` CLI, never inside the lead's own context, so the reviewer never sees the lead's reasoning. The design is done (V2): follow `design/` and make no design decisions.
+
+## Dispatching Gemini Hydrogen
+The lead writes a brief (`.agent/briefs/<task>-<part>.md`, from `_TEMPLATE.md`): files to touch, docs to follow, AC, tests to write, what not to touch. Then, in the task's worktree:
+
+```bash
+agy -p "Read AGENTS.md, .agent/rules/basamanager.md and .agent/briefs/<task>-<part>.md, then do exactly what the brief says. Do not commit." \
+  --model gemini-4-hydrogen-high --mode accept-edits --output-format json > D:/Projects/bm-runs/<task>-<part>-agy.json
+```
+
+Follow-ups (failing test output, review findings) go back to the same conversation with `--conversation <id>` from the JSON. The lead reads the diff, runs the checks, and commits. If the same failure survives 3 rounds, call the Claude debugger.
 
 ## Parallel agents
-The lead may run up to **3 Gemini agents at once** when it saves time. It decides this per task, and one agent is fine when the work is small or tightly connected.
+The lead may run up to **3 Hydrogen calls at once** when it saves time. It decides this per task, and one call is fine when the work is small or tightly connected.
 
 - **When:** parts that don't touch the same files, such as backend, frontend and e2e, once the shared contracts (schema, `packages/shared`) are committed on the task branch. Tasks in a goal stay in order unless they don't depend on each other.
-- **Setup:** use native Antigravity subagents (`invoke_subagent` with `workspace: "share"`, using `flash` / Hydrogen for scoped slices and `inherit`/`pro` / Neon for complex slices) or dedicated `git worktree add ../bm-wt/<task>-<part> -b feat/<task>-<part>` paths from the task branch. `scripts/ports.mjs` gives each worktree its own test database and dev ports, so they never collide.
+- **Setup:** each part gets its own `git worktree add ../bm-wt/<task>-<part> -b feat/<task>-<part>` from the task branch. `scripts/ports.mjs` gives each worktree its own test database and dev ports, so they never collide.
 - **Finish:** the lead merges the parts into the task branch, removes their worktrees, and runs the full verify itself. Each task still ends in one PR with one Claude review.
-- **Claude stays one call at a time.** Three Opus runs at once used up a 5-hour window on 2026-11-08.
+- **Claude reviewers stay one call at a time.** Three Opus runs at once used up a 5-hour window on 2026-11-08.
 
 ## Calling Claude
-Run the `claude` command in the task's worktree, in the terminal, one call at a time. It starts fresh and knows nothing of this session, so name the task, PR and docs in the prompt. Save the output to a file and read that file; don't paste it into the conversation.
+Start the role as a fresh subagent with its `.claude/agents/<role>.md` definition (model override per the table), or run the `claude` CLI in the task's worktree. Either way it knows nothing of the lead's session, so name the task, PR and docs in the prompt, and have it save long output to `D:/Projects/bm-runs/<task>-<job>.md`.
 
 ```bash
 # Explicit Opus 5.5 (medium effort):
@@ -58,7 +69,7 @@ A call can take 30 minutes or more, so give the terminal command a timeout of at
 | Debug | Same failure after 3 rounds | claude-sonnet-5-5 | `Follow .claude/agents/debugger.md. <Exact failing output and what was tried.> Find the root cause and fix it on this branch, with a regression test. Report under 15 lines.` |
 | DevOps | Needs secrets, VM or a failed deploy | claude-sonnet-5-5 | `Follow .claude/agents/devops.md. <Exact request.> Open a PR for any repo change and do not merge it. Report under 15 lines.` |
 
-**If Claude is unavailable.** If the file ends with "You've hit your … limit · resets <time>", no Claude review can happen until then. Carry on with work that doesn't need Claude, and don't merge anything that needs its approval. When nothing else is left, wait until the reset time and call it again. If it says "Not logged in", add a Human step and tell the owner. Never replace a Claude check with your own opinion, or with an Antigravity Claude model.
+**If Claude is unavailable.** If the file ends with "You've hit your … limit · resets <time>", no Claude review can happen until then. Carry on with work that doesn't need Claude, and don't merge anything that needs its approval. When nothing else is left, wait until the reset time and call it again. If it says "Not logged in", add a Human step and tell the owner. Never replace a Claude reviewer's check with the lead's own opinion.
 
 ### Bug-hunt triage & resolution protocol
 After the bug hunt finishes, the lead triages every reported issue:

@@ -1,6 +1,6 @@
 # Goals
 
-The project is built goal by goal, one Antigravity session per goal. Open `D:\Projects\BasaManager` in Antigravity (Gemini Neon lead + Gemini Hydrogen subagents, plus Claude Opus 5.5 / Sonnet 5.5 via the `claude` CLI) and paste one line. Start a new session for each goal.
+The project is built goal by goal, one Claude Code lead session per goal (Opus 5.5 / Sonnet 5.5, orchestrating only; Gemini Hydrogen builds through `agy`; Claude subagents review). Open `D:\Projects\BasaManager` in Claude Code and paste one line. Start a new session for each goal.
 
 | Goal | Tasks | What you get | Paste this |
 |---|---|---|---|
@@ -14,7 +14,7 @@ If a session gets interrupted, paste the same line again. It continues from `.ag
 
 ## Instructions for the lead
 
-You are the lead for this goal. Read `AGENTS.md`, `.agent/rules/basamanager.md`, the "Now" section of `.agent/PROGRESS.md` and `.agent/11-AGENT-TEAM.md`, then run `.agent/workflows/next-task.md` for each unticked task in this goal, in order.
+You are the lead (orchestrator) for this goal: you dispatch the building to Gemini Hydrogen and the checks to Claude subagents, and write no feature code yourself. Read `AGENTS.md`, `.agent/rules/basamanager.md`, the "Now" section of `.agent/PROGRESS.md` and `.agent/11-AGENT-TEAM.md`, then run `.agent/workflows/next-task.md` for each unticked task in this goal, in order.
 
 Don't ask the owner anything: decide by the docs, choose the simpler option, and log the decision in `PROGRESS.md`. Stop early only for a Human step that blocks all remaining work.
 

@@ -130,6 +130,7 @@ Agents append one line per choice the docs didn't cover (newest last). If it cha
 - 2026-11-11 — Lead (V8 review fixes): Waiving a late fee (`POST /bills/:id/late-fee/waive`) checks `newTotal >= paid_poisha` and rejects with 409 `CONFLICT` if the late fee has already been paid, preserving accounting invariants.
 - 2026-11-11 — Lead (V8 review fixes): Bill list cursor pagination populates `nextCursor` with the ID of the last element returned in the page (`bills[bills.length - 1].id`), preventing bill omission across page boundaries.
 - 2026-12-04 — Owner: Antigravity leads and builds V11–V17 using Gemini Neon (lead & complex/security-sensitive work) and Gemini Hydrogen (parallel subagents for scoped slices), while Claude Opus 5.5 and Claude Sonnet 5.5 are called strictly through the `claude` CLI (owner's Claude subscription, never Antigravity's Claude quota). Updated AGENTS.md, 11-AGENT-TEAM.md, GOAL.md.
+- 2026-12-04 — Owner: **Claude Code is the lead/orchestrator** from V11's merge on (Opus 5.5 / Sonnet 5.5). Gemini Hydrogen (`agy`, `gemini-4-hydrogen-high`) builds scoped slices from briefs; Claude subagents test-design, review and bug-hunt. Updated AGENTS.md, 11-AGENT-TEAM.md, GOAL.md, next-task workflow.
 
 ## Session log
 Newest at the bottom. One entry per task. Keep entries short.
