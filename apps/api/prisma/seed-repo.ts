@@ -2,7 +2,9 @@ import type { Tx } from '../src/config/db';
 import type { Db } from '../src/config/db';
 import type { ElectricityMode, LateFeeType, MembershipRole, UnitType } from '../src/generated/prisma/client';
 import { hashPassword } from '../src/lib/passwords';
+import { BillingService } from '../src/modules/billing/billing.service';
 import { MaintenanceService } from '../src/modules/maintenance/maintenance.service';
+import { PaymentsService } from '../src/modules/payments/payments.service';
 
 /**
  * Thin repository functions the dev seed uses while the real services don't exist yet (V4).
@@ -103,10 +105,21 @@ export async function createUnit(tx: Tx, orgId: string, buildingId: string, u: U
       type: u.type,
       defaultRentPoisha: u.rentPoisha,
       electricityMode: u.electricityMode,
-      charges: { create: u.charges.map((c) => ({ orgId, name: c.name, amountPoisha: c.amountPoisha })) },
     },
     select: { id: true },
   });
+
+  if (u.charges.length > 0) {
+    await tx.unitCharge.createMany({
+      data: u.charges.map((c) => ({
+        orgId,
+        unitId: row.id,
+        name: c.name,
+        amountPoisha: c.amountPoisha,
+      })),
+    });
+  }
+
   return row.id;
 }
 
@@ -127,6 +140,7 @@ export type LeaseSeedInput = {
   depositPoisha: bigint;
   householdSize: number;
   status: 'active';
+  moveInReading?: number;
   createdBy: string;
   charges: { name: string; amountPoisha: bigint }[];
 };
@@ -141,16 +155,22 @@ export async function createLease(tx: Tx, orgId: string, l: LeaseSeedInput): Pro
       depositPoisha: l.depositPoisha,
       householdSize: l.householdSize,
       status: l.status,
+      moveInReading: l.moveInReading ?? null,
       createdBy: l.createdBy,
-      charges: {
-        create: l.charges.map((c) => ({
-          name: c.name,
-          amountPoisha: c.amountPoisha,
-        })),
-      },
     },
     select: { id: true },
   });
+
+  if (l.charges.length > 0) {
+    await tx.leaseCharge.createMany({
+      data: l.charges.map((c) => ({
+        orgId,
+        leaseId: lease.id,
+        name: c.name,
+        amountPoisha: c.amountPoisha,
+      })),
+    });
+  }
 
   await tx.leaseTenant.create({
     data: {
@@ -279,4 +299,216 @@ export async function seedMaintenanceRequests(db: Db, input: MaintenanceSeedInpu
     to: 'closed',
     note: 'Drain is clear now, thank you.',
   });
+}
+
+export interface BillingPaymentSeedInput {
+  orgId: string;
+  landlordUserId: string;
+  landlordMembershipId: string;
+  villaId: string;
+  towerId: string;
+  months: [string, string, string];
+  villaLeases: Array<{ leaseId: string; unitId: string; userId: string; membershipId: string }>;
+  towerLeases: Array<{ leaseId: string; unitId: string; userId: string; membershipId: string }>;
+}
+
+// Monthly kWh consumption per Rahman Villa submeter unit (rate = 900 poisha / kWh = ৳9.00/kWh).
+const VILLA_KWH_PER_MONTH = [120, 100, 150, 110, 160] as const;
+export const VILLA_MOVE_IN_READINGS = [1000, 2000, 3000, 4000, 5000] as const;
+
+/**
+ * Seeds 3 consecutive months of meter readings, generated/issued bills (via BillingService / @bm/domain),
+ * confirmed manual payments across all methods (`cash`, `bkash`, `nagad`, `bank`), and one `pending_claim`
+ * payment through PaymentsService.
+ */
+export async function seedBillingAndPayments(db: Db, input: BillingPaymentSeedInput): Promise<void> {
+  const billing = new BillingService(db);
+  const payments = new PaymentsService(db);
+
+  const landlordBillingCtx = {
+    orgId: input.orgId,
+    userId: input.landlordUserId,
+    role: 'landlord' as const,
+    membershipId: input.landlordMembershipId,
+  };
+  const landlordPaymentCtx = {
+    orgId: input.orgId,
+    userId: input.landlordUserId,
+    role: 'landlord',
+    membershipId: input.landlordMembershipId,
+  };
+
+  const [m0, m1, m2] = input.months;
+  const v = input.villaLeases;
+  const t = input.towerLeases;
+
+  // Monthly bill totals with full-month proration (see seed.ts header comment for derivation):
+  //   Villa 1A..3A: 1_576_000, 1_558_000, 1_803_000, 1_767_000, 1_912_000
+  //   Tower G-Shop..3A: 2_150_000, 2_010_000, 1_210_000
+  const runningReadings: number[] = [...VILLA_MOVE_IN_READINGS];
+
+  const generateAndIssueMonth = async (month: string): Promise<void> => {
+    for (const [idx, lease] of v.entries()) {
+      const nextReading = runningReadings[idx]! + VILLA_KWH_PER_MONTH[idx]!;
+      runningReadings[idx] = nextReading;
+      await billing.enterReading(landlordBillingCtx, {
+        unitId: lease.unitId,
+        month,
+        reading: nextReading,
+      });
+    }
+    await billing.runGeneration(landlordBillingCtx, { buildingId: input.villaId, month });
+    await billing.runGeneration(landlordBillingCtx, { buildingId: input.towerId, month });
+    await billing.issueReadyBills(landlordBillingCtx, { buildingId: input.villaId, month });
+    await billing.issueReadyBills(landlordBillingCtx, { buildingId: input.towerId, month });
+  };
+
+  // Month m0 (2 months ago): all 8 leases billed and paid in full across cash, bkash, nagad, bank
+  await generateAndIssueMonth(m0);
+  const m0PaidOn = `${m0}-08`;
+  await payments.recordPayment(landlordPaymentCtx, {
+    leaseId: v[0]!.leaseId,
+    amountPoisha: 1_576_000,
+    method: 'bkash',
+    reference: 'SEED-M0-V1A',
+    paidOn: m0PaidOn,
+  });
+  await payments.recordPayment(landlordPaymentCtx, {
+    leaseId: v[1]!.leaseId,
+    amountPoisha: 1_558_000,
+    method: 'cash',
+    paidOn: m0PaidOn,
+  });
+  await payments.recordPayment(landlordPaymentCtx, {
+    leaseId: v[2]!.leaseId,
+    amountPoisha: 1_803_000,
+    method: 'nagad',
+    reference: 'SEED-M0-V2A',
+    paidOn: m0PaidOn,
+  });
+  await payments.recordPayment(landlordPaymentCtx, {
+    leaseId: v[3]!.leaseId,
+    amountPoisha: 1_767_000,
+    method: 'bank',
+    reference: 'SEED-M0-V2B',
+    paidOn: m0PaidOn,
+  });
+  await payments.recordPayment(landlordPaymentCtx, {
+    leaseId: v[4]!.leaseId,
+    amountPoisha: 1_912_000,
+    method: 'bkash',
+    reference: 'SEED-M0-V3A',
+    paidOn: m0PaidOn,
+  });
+  await payments.recordPayment(landlordPaymentCtx, {
+    leaseId: t[0]!.leaseId,
+    amountPoisha: 2_150_000,
+    method: 'bank',
+    reference: 'SEED-M0-TGS',
+    paidOn: m0PaidOn,
+  });
+  await payments.recordPayment(landlordPaymentCtx, {
+    leaseId: t[1]!.leaseId,
+    amountPoisha: 2_010_000,
+    method: 'cash',
+    paidOn: m0PaidOn,
+  });
+  await payments.recordPayment(landlordPaymentCtx, {
+    leaseId: t[2]!.leaseId,
+    amountPoisha: 1_210_000,
+    method: 'nagad',
+    reference: 'SEED-M0-T3A',
+    paidOn: m0PaidOn,
+  });
+
+  // Month m1 (previous month): 6 leases paid in full; Villa 1B & Tower 2A partly paid (guaranteed overdue)
+  await generateAndIssueMonth(m1);
+  const m1PaidOn = `${m1}-08`;
+  await payments.recordPayment(landlordPaymentCtx, {
+    leaseId: v[0]!.leaseId,
+    amountPoisha: 1_576_000,
+    method: 'bkash',
+    reference: 'SEED-M1-V1A',
+    paidOn: m1PaidOn,
+  });
+  await payments.recordPayment(landlordPaymentCtx, {
+    leaseId: v[1]!.leaseId,
+    amountPoisha: 800_000, // partial: leaves 758_000 overdue from m1
+    method: 'cash',
+    paidOn: m1PaidOn,
+  });
+  await payments.recordPayment(landlordPaymentCtx, {
+    leaseId: v[2]!.leaseId,
+    amountPoisha: 1_803_000,
+    method: 'cash',
+    paidOn: m1PaidOn,
+  });
+  await payments.recordPayment(landlordPaymentCtx, {
+    leaseId: v[3]!.leaseId,
+    amountPoisha: 1_767_000,
+    method: 'bank',
+    reference: 'SEED-M1-V2B',
+    paidOn: m1PaidOn,
+  });
+  await payments.recordPayment(landlordPaymentCtx, {
+    leaseId: v[4]!.leaseId,
+    amountPoisha: 1_912_000,
+    method: 'nagad',
+    reference: 'SEED-M1-V3A',
+    paidOn: m1PaidOn,
+  });
+  await payments.recordPayment(landlordPaymentCtx, {
+    leaseId: t[0]!.leaseId,
+    amountPoisha: 2_150_000,
+    method: 'bank',
+    reference: 'SEED-M1-TGS',
+    paidOn: m1PaidOn,
+  });
+  await payments.recordPayment(landlordPaymentCtx, {
+    leaseId: t[1]!.leaseId,
+    amountPoisha: 1_000_000, // partial: leaves 1_010_000 overdue from m1
+    method: 'bkash',
+    reference: 'SEED-M1-T2A',
+    paidOn: m1PaidOn,
+  });
+  await payments.recordPayment(landlordPaymentCtx, {
+    leaseId: t[2]!.leaseId,
+    amountPoisha: 1_210_000,
+    method: 'cash',
+    paidOn: m1PaidOn,
+  });
+
+  // Month m2 (current seed month): all 8 issued; Villa 1A paid in full, Tower G-Shop partly paid, others unpaid
+  await generateAndIssueMonth(m2);
+  const m2PaidOn = `${m2}-01`;
+  await payments.recordPayment(landlordPaymentCtx, {
+    leaseId: v[0]!.leaseId,
+    amountPoisha: 1_576_000,
+    method: 'bank',
+    reference: 'SEED-M2-V1A',
+    paidOn: m2PaidOn,
+  });
+  await payments.recordPayment(landlordPaymentCtx, {
+    leaseId: t[0]!.leaseId,
+    amountPoisha: 1_000_000, // partial on current month: leaves 1_150_000 due
+    method: 'cash',
+    paidOn: m2PaidOn,
+  });
+
+  // One pending_claim submitted by Villa 2A tenant for staff confirmation
+  await payments.submitClaim(
+    {
+      orgId: input.orgId,
+      userId: v[2]!.userId,
+      role: 'tenant',
+      membershipId: v[2]!.membershipId,
+    },
+    {
+      leaseId: v[2]!.leaseId,
+      amountPoisha: 1_803_000,
+      method: 'bkash',
+      reference: 'SEED-CLAIM-M2-V2A',
+      paidOn: m2PaidOn,
+    },
+  );
 }
