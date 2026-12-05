@@ -121,8 +121,10 @@ test.describe('Maintenance end-to-end flow & realtime updates (V12)', () => {
       await tenantPage.waitForTimeout(200);
 
       await tenantPage.goto('/t/requests');
-      await expect(tenantPage.getByRole('heading', { name: 'Maintenance Requests' })).toBeVisible();
-      await tenantPage.getByRole('link', { name: 'New request' }).click();
+      await expect(
+        tenantPage.getByRole('heading', { name: 'Maintenance Requests', exact: true }),
+      ).toBeVisible();
+      await tenantPage.locator('.page-head').getByRole('link', { name: 'New request' }).click();
       await expect(tenantPage).toHaveURL(/\/t\/requests\/new$/);
 
       await tenantPage.getByRole('radio', { name: 'Plumbing' }).click();

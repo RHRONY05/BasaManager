@@ -169,7 +169,7 @@ function MaintenanceDrawer({
               {d.unitLabel ? `${d.buildingName} ${d.unitLabel}` : d.buildingName} ·{' '}
               {t(`maintenance.category.${d.category}`)}
             </p>
-            <h2 className="t-section text-fg break-words" id="drawer-request-title">
+            <h2 className="t-section text-fg" id="drawer-request-title">
               {d.title}
             </h2>
             <div className="row flex-wrap">
@@ -340,11 +340,9 @@ function MaintenanceDrawer({
 
         {canComment && (
           <form className="drawer__foot" onSubmit={(e) => void handleCommentSubmit(e)}>
-            <label htmlFor="drawer-comment" className="sr-only">
-              {t('maintenance.commentLabel')}
-            </label>
             <textarea
               id="drawer-comment"
+              aria-label={t('maintenance.commentLabel')}
               value={commentBody}
               onChange={(e) => setCommentBody(e.target.value)}
               placeholder={t('maintenance.commentPlaceholder')}

@@ -104,10 +104,10 @@ export default function RequestDetailPage() {
             ? `${t('maintenance.unitMeta', { unit: detail.unitLabel })} · ${detail.buildingName}`
             : detail.buildingName}
         </p>
-        <h1 className="t-title text-fg break-words" id="req-detail-title">
+        <h1 className="t-title text-fg" id="req-detail-title">
           {detail.title}
         </h1>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3 min-w-0">
           <RequestStatusBadge status={detail.status} />
           <span className="t-sm secondary">{t(`maintenance.category.${detail.category}`)}</span>
           <PriorityTag priority={detail.priority} />

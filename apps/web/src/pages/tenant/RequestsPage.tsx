@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Plus } from 'lucide-react';
@@ -8,6 +8,7 @@ import { useActiveLease } from '../../lib/api/leases';
 import { useMaintenanceRequests } from '../../lib/api/maintenance';
 import { RequestCard } from '../../components/domain/RequestCard';
 import { PrefetchLink } from '../../lib/router/PrefetchLink';
+import { preloadRoute } from '../../lib/router/preload';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -18,6 +19,10 @@ export default function RequestsPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [filter, setFilter] = useState<TenantFilter>('all');
+
+  useEffect(() => {
+    void preloadRoute('/t/requests/new');
+  }, []);
 
   const { data: lease } = useActiveLease();
   useRealtimeRoom('building', lease?.unit?.buildingId);
@@ -87,16 +92,18 @@ export default function RequestsPage() {
       ) : isError ? (
         <ErrorState message={error?.message} onRetry={() => void refetch()} />
       ) : items.length === 0 ? (
-        <EmptyState
-          title={t('maintenance.emptyTitle')}
-          description={t('maintenance.emptyTenantDesc')}
-          action={
-            <PrefetchLink to="/t/requests/new" className="btn btn--primary">
-              <Plus aria-hidden="true" />
-              <span>{t('maintenance.newRequest')}</span>
-            </PrefetchLink>
-          }
-        />
+        <div className={isFetching ? 'is-refreshing' : undefined} aria-busy={isFetching}>
+          <EmptyState
+            title={t('maintenance.emptyTitle')}
+            description={t('maintenance.emptyTenantDesc')}
+            action={
+              <PrefetchLink to="/t/requests/new" className="btn btn--primary">
+                <Plus aria-hidden="true" />
+                <span>{t('maintenance.newRequest')}</span>
+              </PrefetchLink>
+            }
+          />
+        </div>
       ) : (
         <div className={`space-y-4${isFetching ? ' is-refreshing' : ''}`} aria-busy={isFetching}>
           <div className="list" aria-label={t('maintenance.listAriaLabel')}>

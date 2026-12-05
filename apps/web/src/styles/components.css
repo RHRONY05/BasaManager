@@ -305,6 +305,7 @@
   }
   .card__head {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-3);
@@ -318,6 +319,7 @@
     font-size: var(--text-lg);
     line-height: var(--leading-lg);
     font-weight: var(--weight-bold);
+    overflow-wrap: anywhere;
     min-width: 0;
   }
   .card__foot {
@@ -725,6 +727,7 @@
     position: relative;
     width: var(--width-drawer);
     max-width: 100%;
+    min-width: 0;
     height: 100%;
     display: flex;
     flex-direction: column;
@@ -736,22 +739,37 @@
     display: flex;
     align-items: flex-start;
     gap: var(--space-3);
-    padding: var(--space-5) var(--space-6);
+    padding: var(--space-4);
     border-bottom: 1px solid var(--border-muted);
+    min-width: 0;
   }
   .drawer__body {
     flex: 1;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-6);
     align-content: start;
-    padding: var(--space-6);
+    padding: var(--space-4);
     overflow-y: auto;
+    min-width: 0;
   }
   .drawer__foot {
     display: flex;
     gap: var(--space-2);
-    padding: var(--space-4) var(--space-6);
+    padding: var(--space-4);
     border-top: 1px solid var(--border-muted);
+    min-width: 0;
+  }
+  @media (min-width: 480px) {
+    .drawer__head {
+      padding: var(--space-5) var(--space-6);
+    }
+    .drawer__body {
+      padding: var(--space-6);
+    }
+    .drawer__foot {
+      padding: var(--space-4) var(--space-6);
+    }
   }
 
   /* Charges row */
@@ -1214,6 +1232,8 @@
     letter-spacing: var(--tracking-wide);
     text-transform: uppercase;
     color: var(--fg-muted);
+    overflow-wrap: anywhere;
+    min-width: 0;
   }
   .t-title {
     font-size: var(--text-title);
@@ -1221,11 +1241,15 @@
     font-weight: var(--weight-bold);
     letter-spacing: var(--tracking-tight);
     text-wrap: balance;
+    overflow-wrap: anywhere;
+    min-width: 0;
   }
   .t-section {
     font-size: var(--text-xl);
     line-height: var(--leading-xl);
     font-weight: var(--weight-bold);
+    overflow-wrap: anywhere;
+    min-width: 0;
   }
   .t-strong {
     font-weight: var(--weight-semibold);
@@ -1254,17 +1278,19 @@
     overflow-wrap: anywhere;
   }
   .wrap {
-    overflow-wrap: break-word;
+    overflow-wrap: anywhere;
     min-width: 0;
   }
   .stack {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);
     align-content: start;
     min-width: 0;
   }
   .stack-sm {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-2);
     align-content: start;
     min-width: 0;
@@ -1325,6 +1351,9 @@
     background: var(--bg-muted);
   }
   .segmented button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     min-height: var(--size-control-sm);
     padding: 0 var(--space-3);
     border: 0;
@@ -1333,6 +1362,7 @@
     color: var(--fg-secondary);
     font-weight: var(--weight-semibold);
     font-size: var(--text-sm);
+    text-align: center;
     white-space: nowrap;
     cursor: pointer;
   }
@@ -1344,11 +1374,13 @@
   .segmented--block {
     display: flex;
     width: 100%;
+    min-width: 0;
   }
   .segmented--block button {
     flex: 1 1 0;
     min-width: 0;
     min-height: var(--size-tap);
+    padding: 0 var(--space-1);
   }
 
   /* Priority & age tags */
@@ -1379,7 +1411,9 @@
     font-size: var(--text-xs);
     line-height: var(--leading-xs);
     color: var(--fg-muted);
-    white-space: nowrap;
+    white-space: normal;
+    overflow-wrap: break-word;
+    max-width: 100%;
     font-variant-numeric: tabular-nums;
   }
   .age--old {
@@ -1606,13 +1640,15 @@
     }
   }
   .tile {
-    display: grid;
-    justify-items: center;
-    align-content: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
     gap: var(--space-1-5);
+    width: 100%;
     min-height: calc(var(--size-tap) * 2);
     min-width: 0;
-    padding: var(--space-3) var(--space-2);
+    padding: var(--space-3) var(--space-1-5);
     border: 1px solid var(--border-default);
     border-radius: var(--radius-md);
     background: var(--bg-surface);
@@ -1622,7 +1658,17 @@
     line-height: var(--leading-sm);
     cursor: pointer;
     text-align: center;
-    overflow-wrap: break-word;
+    overflow-wrap: anywhere;
+  }
+  .tile > svg.lucide {
+    flex-shrink: 0;
+  }
+  .tile > span {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    text-align: center;
+    overflow-wrap: anywhere;
   }
   .tile:hover {
     background: var(--bg-surface-hover);

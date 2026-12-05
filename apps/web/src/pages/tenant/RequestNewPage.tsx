@@ -121,6 +121,7 @@ function RequestNewForm({ lease }: { lease: LeaseDto }) {
       onSubmit={(e) => void handleSubmit(onSubmit)(e)}
       className="card space-y-5"
       aria-label={t('maintenance.newRequest')}
+      data-testid="request-new-form"
       noValidate
     >
       {submitError && (
@@ -298,15 +299,17 @@ export default function RequestNewPage() {
       ) : isError ? (
         <ErrorState message={error?.message} onRetry={() => void refetch()} />
       ) : !lease ? (
-        <EmptyState
-          title={t('tenantPortal.noActiveLease')}
-          description={t('tenantPortal.noActiveLeaseDesc')}
-          action={
-            <PrefetchLink to="/t/requests" className="btn btn--secondary">
-              {t('actions.back')}
-            </PrefetchLink>
-          }
-        />
+        <div data-testid="request-new-empty-lease">
+          <EmptyState
+            title={t('tenantPortal.noActiveLease')}
+            description={t('tenantPortal.noActiveLeaseDesc')}
+            action={
+              <PrefetchLink to="/t/requests" className="btn btn--secondary">
+                {t('actions.back')}
+              </PrefetchLink>
+            }
+          />
+        </div>
       ) : (
         <RequestNewForm lease={lease} />
       )}

@@ -27,7 +27,7 @@ export function TenantLayout() {
   );
 
   useEffect(() => {
-    idlePreloadRoutes(navItems.map((item) => item.to));
+    idlePreloadRoutes([...navItems.map((item) => item.to), '/t/requests/new']);
   }, [navItems]);
 
   return (
@@ -86,7 +86,10 @@ export function TenantLayout() {
           isFocusedFlow ? 'pb-28' : 'pb-24'
         }`}
       >
-        <Suspense key={location.pathname} fallback={<RouteSkeleton />}>
+        <Suspense
+          key={location.pathname}
+          fallback={<RouteSkeleton title={isFocusedFlow ? t('maintenance.newRequest') : undefined} />}
+        >
           <Outlet />
         </Suspense>
       </main>

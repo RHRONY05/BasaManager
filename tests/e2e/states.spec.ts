@@ -420,6 +420,7 @@ test.describe('UI States Specs', () => {
     await signInAs(page, 'tenant');
     await page.goto('/t/requests');
     await page.locator('h1').waitFor({ state: 'visible' });
+    await expect(page.getByText(/No maintenance requests/i)).toBeVisible();
 
     // Delay API responses
     await page.route('**/api/**', async (route) => {
@@ -427,12 +428,23 @@ test.describe('UI States Specs', () => {
       await route.continue();
     });
 
-    // Navigate to /t/requests/new and check instant skeleton + low CLS
+    // Filtering keeps previous content visible with aria-busy="true" under slow API
+    await page.getByRole('button', { name: 'Resolved' }).click();
+    await expect(page.locator('[aria-busy="true"]').first()).toBeVisible({ timeout: 300 });
+    await expect(page.getByText(/No maintenance requests/i)).toBeVisible();
+
+    // Navigate to /t/requests/new and check instant render (skeleton or cached empty lease card) + low CLS
     await startClsObserver(page);
     await page.locator('a[href="/t/requests/new"]').filter({ visible: true }).first().click();
     await expect(page).toHaveURL(/\/t\/requests\/new$/, { timeout: 300 });
     await expect(page.locator('h1')).toHaveText(/New request/i, { timeout: 300 });
-    await expect(page.locator('main [data-skeleton]').first()).toBeVisible({ timeout: 300 });
+    await expect(
+      page
+        .locator(
+          'main [data-skeleton], [data-testid="request-new-form"], [data-testid="request-new-empty-lease"]',
+        )
+        .first(),
+    ).toBeVisible({ timeout: 300 });
     await expect(page.getByText(/No active lease found/i)).toBeVisible({ timeout: 4000 });
     const cls = await getClsScore(page);
     expect(cls).toBeLessThan(0.05);
