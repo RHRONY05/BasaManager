@@ -30,4 +30,12 @@ export const keys = {
   maintenanceRequests: (filters?: Record<string, unknown>) =>
     filters ? (['maintenance', 'list', filters] as const) : (['maintenance', 'list'] as const),
   maintenanceRequest: (id: string) => ['maintenance', 'detail', id] as const,
+  landlordDashboard: (month?: string) => ['dashboard', 'landlord', month ?? 'current'] as const,
+  caretakerDashboard: () => ['dashboard', 'caretaker'] as const,
+  tenantDashboard: () => ['dashboard', 'tenant'] as const,
+  fileUrl: (fileId: string, variant?: string) =>
+    variant ? (['fileUrl', fileId, variant] as const) : (['fileUrl', fileId] as const),
+  adminOrgs: (filters?: Record<string, unknown>) =>
+    filters ? (['admin', 'orgs', filters] as const) : (['admin', 'orgs'] as const),
+  adminHealth: () => ['admin', 'health'] as const,
 };

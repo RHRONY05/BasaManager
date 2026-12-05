@@ -44,7 +44,7 @@ export function createRequireMembership(prisma: Db) {
 
       const orgId = orgIdHeader.toLowerCase();
 
-      // Look up user's active membership in the organization under user-scoped transaction
+      // Look up user's active membership and org status under user-scoped transaction
       const membership = await prisma.$tx({ orgId: null, userId: req.user.id, role: null }, async (tx) => {
         return tx.membership.findFirst({
           where: {
@@ -55,6 +55,11 @@ export function createRequireMembership(prisma: Db) {
             id: true,
             role: true,
             status: true,
+            org: {
+              select: {
+                status: true,
+              },
+            },
           },
         });
       });
@@ -62,6 +67,10 @@ export function createRequireMembership(prisma: Db) {
       if (!membership || membership.status === 'removed') {
         // Must return 404 NOT_FOUND for "exists but not yours" to never leak existence
         throw ApiError.notFound('Organization not found');
+      }
+
+      if (membership.org?.status === 'suspended') {
+        throw new ApiError(ErrorCode.ORG_SUSPENDED, 'Organization is suspended');
       }
 
       req.org = {

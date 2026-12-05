@@ -20,6 +20,7 @@ export const pageLoaders = {
   '/l/payments': () => import('../../pages/landlord/PaymentsPage'),
   '/l/maintenance': () => import('../../pages/landlord/MaintenancePage'),
   '/l/notices': () => import('../../pages/landlord/NoticesPage'),
+  '/l/reports': () => import('../../pages/landlord/ReportsPage'),
   '/c': () => import('../../pages/caretaker/TodayPage'),
   '/c/billing': () => import('../../pages/landlord/BillingPage'),
   '/c/payments': () => import('../../pages/landlord/PaymentsPage'),
@@ -36,6 +37,7 @@ export const pageLoaders = {
   '/t/account': () => import('../../pages/tenant/TenantAccountPage'),
   '/pay/result': () => import('../../pages/tenant/PaymentResultPage'),
   '/a': () => import('../../pages/admin/AdminPage'),
+  '/a/health': () => import('../../pages/admin/AdminHealthPage'),
   '/account': () => import('../../pages/shared/AccountPage'),
   '/notifications': () => import('../../pages/shared/NotificationsPage'),
 } as const;

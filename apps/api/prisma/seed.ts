@@ -4,17 +4,49 @@
  * V4 creates the skeleton: users, the demo org "Rahman Properties", memberships, 2 buildings in Chattogram
  * (Rahman Villa = submeter, Rahman Tower = prepaid), 10 units with their fixed charges, and the caretaker's
  * building assignment. Leases (V7), 3 months of bills (V8), payments of every method incl. one pending claim
- * (V9/V10), 5 maintenance requests (V12) and 2 notices (V13) are added by the tasks that build those
- * services, through the services. See `seed-repo.ts` for the growth plan.
+ * (V9/V10), 5 maintenance requests (V12) and 2 notices (V13) are added through the domain/app services.
  *
  * Runs as bm_app (`DATABASE_URL`) so RLS applies. Idempotent: users are upserted by email; if the demo org
  * already exists nothing else is written. Refuses to run when APP_ENV=prod. Password: `SEED_PASSWORD`.
+ *
+ * ── Hand-computed Landlord Dashboard figures for Rahman Properties (current seed month m2) ─────────
+ * Anchor clock: m2 = current Asia/Dhaka month from `clock.now()`; m1 = m2 - 1; m0 = m2 - 2.
+ * Lease startDate = `${m0}-01` so prorationFactor = 1 for all 3 seeded months.
+ *
+ * Monthly billed per lease (identical in m0, m1, m2):
+ *   Rahman Villa (electricityRate = 900 poisha/kWh, fixed charges = 268,000 poisha):
+ *     - 1A: 1,200,000 + 268,000 + (120 * 900) = 1,576,000 poisha
+ *     - 1B: 1,200,000 + 268,000 + (100 * 900) = 1,558,000 poisha
+ *     - 2A: 1,400,000 + 268,000 + (150 * 900) = 1,803,000 poisha
+ *     - 2B: 1,400,000 + 268,000 + (110 * 900) = 1,767,000 poisha
+ *     - 3A: 1,500,000 + 268,000 + (160 * 900) = 1,912,000 poisha
+ *   Rahman Tower (prepaid meters = 0 electricity line):
+ *     - G-Shop: 2,000,000 + 150,000 = 2,150,000 poisha
+ *     - 2A:     1,800,000 + 210,000 = 2,010,000 poisha
+ *     - 3A:     1,000,000 + 210,000 = 1,210,000 poisha
+ *
+ * Summary for current seed month (m2):
+ *   - billedPoisha:      13,986,000 (৳139,860.00)  [m0: 13,986,000 · m1: 13,986,000 · m2: 13,986,000]
+ *   - collectedPoisha:    2,576,000 (৳25,760.00)   [Villa 1A 1,576,000 + Tower G-Shop 1,000,000;
+ *                                                   m0 collected: 13,986,000 · m1 collected: 12,218,000]
+ *   - outstandingPoisha: 13,178,000 (৳131,780.00)  [m1 arrears 1,768,000 (1B 758,000 + T2A 1,010,000)
+ *                                                   + m2 unpaid 11,410,000; pending_claim excluded]
+ *   - overdueCount:       2 on Dhaka days 1..7 (m1 Villa 1B due m1-10 & Tower 2A due m1-07);
+ *                         5 on days 8..10 (+ 3 unpaid m2 Tower bills due m2-07);
+ *                         9 on days 11+   (+ 4 unpaid m2 Villa bills due m2-10)
+ *   - occupancy:          { occupiedUnits: 8, totalUnits: 10 } (Villa 3B & Tower 4-R1 vacant)
+ *   - openRequests:       { urgent: 2, normal: 1, low: 0, total: 3 }
+ *                         (open: Tower 2A normal · assigned: Villa 1A urgent · in_progress: Villa 1B urgent;
+ *                          resolved/closed excluded)
+ *   - pendingClaims:      1 (Villa 2A bKash claim for 1,803,000 poisha, unconfirmed)
  */
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import argon2 from 'argon2';
 import { z } from 'zod';
 import { newId } from '@bm/shared/ids';
-import { createPrisma, type TenantCtx } from '../src/config/db';
-import { clock } from '../src/lib/clock';
+import { createPrisma, type Db, type TenantCtx } from '../src/config/db';
+import { clock, getDhakaDateString } from '../src/lib/clock';
 import { NoticesService } from '../src/modules/notices/notices.service';
 import {
   addMember,
@@ -23,32 +55,34 @@ import {
   createOrg,
   createUnit,
   createLease,
+  seedBillingAndPayments,
   seedMaintenanceRequests,
   upsertUser,
+  VILLA_MOVE_IN_READINGS,
   type BuildingInput,
   type UnitInput,
 } from './seed-repo';
 
-// Tooling, not the app: it needs only these three variables (the app reads env through src/config/env.ts).
-const seedEnv = z
-  .object({
-    DATABASE_URL: z.string().min(1),
-    SEED_PASSWORD: z.string().min(10, 'SEED_PASSWORD must be at least 10 characters (02 password rule)'),
-    APP_ENV: z.enum(['dev', 'test', 'staging', 'prod']).default('dev'),
-  })
-  .parse(process.env);
-
-if (seedEnv.APP_ENV === 'prod') {
-  throw new Error('db:seed refuses to run with APP_ENV=prod (demo data is dev/staging only)');
-}
+const seedEnvSchema = z.object({
+  DATABASE_URL: z.string().min(1),
+  SEED_PASSWORD: z.string().min(10, 'SEED_PASSWORD must be at least 10 characters (02 password rule)'),
+  APP_ENV: z.enum(['dev', 'test', 'staging', 'prod']).default('dev'),
+});
 
 const say = (line: string): void => {
-  process.stdout.write(`db:seed: ${line}
-`);
+  process.stdout.write(`db:seed: ${line}\n`);
 };
 
 export const DEMO_ORG_SLUG = 'rahman-properties';
 const taka = (n: number): bigint => BigInt(Math.round(n * 100));
+
+function shiftMonth(monthStr: string, deltaMonths: number): string {
+  const [y, m] = monthStr.split('-').map(Number);
+  const total = y! * 12 + (m! - 1) + deltaMonths;
+  const year = Math.floor(total / 12);
+  const month = ((total % 12) + 12) % 12;
+  return `${String(year).padStart(4, '0')}-${String(month + 1).padStart(2, '0')}`;
+}
 
 const TENANTS = [
   'Farhana Akter',
@@ -119,12 +153,30 @@ const TOWER_UNITS: UnitInput[] = [
   { label: '4-R1', floor: 4, type: 'room', rentPoisha: taka(5000), electricityMode: 'prepaid', charges: towerCharges },
 ]; // prettier-ignore
 
-async function main(): Promise<void> {
-  const db = createPrisma(seedEnv.DATABASE_URL);
+export interface SeedOptions {
+  databaseUrl?: string;
+  password?: string;
+  appEnv?: 'dev' | 'test' | 'staging' | 'prod';
+  db?: Db;
+}
+
+export async function runSeed(options: SeedOptions = {}): Promise<void> {
+  const appEnv = options.appEnv ?? (process.env.APP_ENV as SeedOptions['appEnv'] | undefined) ?? 'dev';
+  if (appEnv === 'prod') {
+    throw new Error('db:seed refuses to run with APP_ENV=prod (demo data is dev/staging only)');
+  }
+
+  const password = options.password ?? process.env.SEED_PASSWORD;
+  if (!password || password.length < 10) {
+    throw new Error('SEED_PASSWORD must be at least 10 characters (02 password rule)');
+  }
+
+  const ownsDb = !options.db;
+  const db = options.db ?? createPrisma(options.databaseUrl ?? process.env.DATABASE_URL ?? '');
   try {
     const now = clock.now();
     // 02 "Auth": argon2id m=19456, t=2, p=1. One hash for every demo user (same password).
-    const passwordHash = await argon2.hash(seedEnv.SEED_PASSWORD, {
+    const passwordHash = await argon2.hash(password, {
       type: argon2.argon2id,
       memoryCost: 19456,
       timeCost: 2,
@@ -152,7 +204,13 @@ async function main(): Promise<void> {
     // The new org's id must be the transaction's app.org_id, or the org_self_insert policy refuses the insert.
     const orgId = newId();
     const seedContext = await db.$tx({ orgId, userId: landlordId, role: 'landlord' }, async (tx) => {
-      await createOrg(tx, { id: orgId, name: 'Rahman Properties', slug: DEMO_ORG_SLUG, isDemo: true, createdBy: landlordId });
+      await createOrg(tx, {
+        id: orgId,
+        name: 'Rahman Properties',
+        slug: DEMO_ORG_SLUG,
+        isDemo: true,
+        createdBy: landlordId,
+      });
       const landlordMembership = await addMember(tx, orgId, landlordId, 'landlord');
       const caretakerMembership = await addMember(tx, orgId, caretakerId, 'caretaker');
       const tenantMemberships: string[] = [];
@@ -169,7 +227,13 @@ async function main(): Promise<void> {
       await assignCaretaker(tx, orgId, caretakerMembership, villaId);
 
       // V7: 8 active leases across the 10 units (5 in Villa, 3 in Tower; Villa 3B & Tower 4-R1 vacant)
-      const startDate = new Date('2026-01-01');
+      const currentMonth = getDhakaDateString(now).slice(0, 7);
+      const seedMonths: [string, string, string] = [
+        shiftMonth(currentMonth, -2),
+        shiftMonth(currentMonth, -1),
+        currentMonth,
+      ];
+      const startDate = new Date(`${seedMonths[0]}-01T00:00:00.000Z`);
       // 5 Villa leases
       const villaLease1 = await createLease(tx, orgId, {
         unitId: villaUnitIds[0]!,
@@ -179,6 +243,7 @@ async function main(): Promise<void> {
         depositPoisha: VILLA_UNITS[0]!.rentPoisha * 2n,
         householdSize: 3,
         status: 'active',
+        moveInReading: VILLA_MOVE_IN_READINGS[0],
         createdBy: landlordId,
         charges: villaCharges,
       });
@@ -190,6 +255,7 @@ async function main(): Promise<void> {
         depositPoisha: VILLA_UNITS[1]!.rentPoisha * 2n,
         householdSize: 4,
         status: 'active',
+        moveInReading: VILLA_MOVE_IN_READINGS[1],
         createdBy: landlordId,
         charges: villaCharges,
       });
@@ -201,6 +267,7 @@ async function main(): Promise<void> {
         depositPoisha: VILLA_UNITS[2]!.rentPoisha * 2n,
         householdSize: 2,
         status: 'active',
+        moveInReading: VILLA_MOVE_IN_READINGS[2],
         createdBy: landlordId,
         charges: villaCharges,
       });
@@ -212,6 +279,7 @@ async function main(): Promise<void> {
         depositPoisha: VILLA_UNITS[3]!.rentPoisha * 2n,
         householdSize: 5,
         status: 'active',
+        moveInReading: VILLA_MOVE_IN_READINGS[3],
         createdBy: landlordId,
         charges: villaCharges,
       });
@@ -223,6 +291,7 @@ async function main(): Promise<void> {
         depositPoisha: VILLA_UNITS[4]!.rentPoisha * 2n,
         householdSize: 3,
         status: 'active',
+        moveInReading: VILLA_MOVE_IN_READINGS[4],
         createdBy: landlordId,
         charges: villaCharges,
       });
@@ -266,17 +335,58 @@ async function main(): Promise<void> {
         caretakerMembership,
         villaId,
         towerId,
+        seedMonths,
         villaLeases: [
-          { leaseId: villaLease1, userId: tenantIds[0]!, membershipId: tenantMemberships[0]! },
-          { leaseId: villaLease2, userId: tenantIds[1]!, membershipId: tenantMemberships[1]! },
-          { leaseId: villaLease3, userId: tenantIds[2]!, membershipId: tenantMemberships[2]! },
-          { leaseId: villaLease4, userId: tenantIds[3]!, membershipId: tenantMemberships[3]! },
-          { leaseId: villaLease5, userId: tenantIds[4]!, membershipId: tenantMemberships[4]! },
+          {
+            leaseId: villaLease1,
+            unitId: villaUnitIds[0]!,
+            userId: tenantIds[0]!,
+            membershipId: tenantMemberships[0]!,
+          },
+          {
+            leaseId: villaLease2,
+            unitId: villaUnitIds[1]!,
+            userId: tenantIds[1]!,
+            membershipId: tenantMemberships[1]!,
+          },
+          {
+            leaseId: villaLease3,
+            unitId: villaUnitIds[2]!,
+            userId: tenantIds[2]!,
+            membershipId: tenantMemberships[2]!,
+          },
+          {
+            leaseId: villaLease4,
+            unitId: villaUnitIds[3]!,
+            userId: tenantIds[3]!,
+            membershipId: tenantMemberships[3]!,
+          },
+          {
+            leaseId: villaLease5,
+            unitId: villaUnitIds[4]!,
+            userId: tenantIds[4]!,
+            membershipId: tenantMemberships[4]!,
+          },
         ],
         towerLeases: [
-          { leaseId: towerLease1, userId: tenantIds[5]!, membershipId: tenantMemberships[5]! },
-          { leaseId: towerLease2, userId: tenantIds[6]!, membershipId: tenantMemberships[6]! },
-          { leaseId: towerLease3, userId: tenantIds[7]!, membershipId: tenantMemberships[7]! },
+          {
+            leaseId: towerLease1,
+            unitId: towerUnitIds[0]!,
+            userId: tenantIds[5]!,
+            membershipId: tenantMemberships[5]!,
+          },
+          {
+            leaseId: towerLease2,
+            unitId: towerUnitIds[1]!,
+            userId: tenantIds[6]!,
+            membershipId: tenantMemberships[6]!,
+          },
+          {
+            leaseId: towerLease3,
+            unitId: towerUnitIds[2]!,
+            userId: tenantIds[7]!,
+            membershipId: tenantMemberships[7]!,
+          },
         ],
       };
     }, { timeout: 30_000 }); // prettier-ignore
@@ -298,6 +408,17 @@ async function main(): Promise<void> {
       expiresAt: new Date(now.getTime() + 14 * 86_400_000).toISOString(),
     });
 
+    await seedBillingAndPayments(db, {
+      orgId,
+      landlordUserId: landlordId,
+      landlordMembershipId: seedContext.landlordMembership,
+      villaId: seedContext.villaId,
+      towerId: seedContext.towerId,
+      months: seedContext.seedMonths,
+      villaLeases: seedContext.villaLeases,
+      towerLeases: seedContext.towerLeases,
+    });
+
     await seedMaintenanceRequests(db, {
       orgId,
       landlordUserId: landlordId,
@@ -310,11 +431,29 @@ async function main(): Promise<void> {
 
     const unitCount = VILLA_UNITS.length + TOWER_UNITS.length;
     say(
-      `created "Rahman Properties" (${orgId}): ${userCount} users, 2 buildings, ${unitCount} units, 8 active leases, 2 notices, 5 maintenance requests.`,
+      `created "Rahman Properties" (${orgId}): ${userCount} users, 2 buildings, ${unitCount} units, ` +
+        '8 leases, 24 bills, 19 payments (18 confirmed, 1 pending_claim), 2 notices, 5 requests.',
     );
   } finally {
-    await db.$disconnect();
+    if (ownsDb) {
+      await db.$disconnect();
+    }
   }
 }
 
-await main();
+function isSameScript(a: string, b: string): boolean {
+  return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
+}
+
+const entryFile = process.argv[1] ? path.resolve(process.argv[1]) : null;
+const selfFile = path.resolve(fileURLToPath(import.meta.url));
+const isEntrypoint = entryFile !== null && isSameScript(entryFile, selfFile);
+
+if (isEntrypoint) {
+  const seedEnv = seedEnvSchema.parse(process.env);
+  await runSeed({
+    databaseUrl: seedEnv.DATABASE_URL,
+    password: seedEnv.SEED_PASSWORD,
+    appEnv: seedEnv.APP_ENV,
+  });
+}

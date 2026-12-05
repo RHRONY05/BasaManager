@@ -132,8 +132,10 @@ Agents append one line per choice the docs didn't cover (newest last). If it cha
 - 2026-12-04 — Owner: Antigravity leads and builds V11–V17 using Gemini Neon (lead & complex/security-sensitive work) and Gemini Hydrogen (parallel subagents for scoped slices), while Claude Opus 5.5 and Claude Sonnet 5.5 are called strictly through the `claude` CLI (owner's Claude subscription, never Antigravity's Claude quota). Updated AGENTS.md, 11-AGENT-TEAM.md, GOAL.md.
 - 2026-12-04 — Owner: **Claude Code is the lead/orchestrator** from V11's merge on (Opus 5.5 / Sonnet 5.5). Gemini Hydrogen (`agy`, `gemini-4-hydrogen-high`) builds scoped slices from briefs; Claude subagents test-design, review and bug-hunt. Updated AGENTS.md, 11-AGENT-TEAM.md, GOAL.md, next-task workflow.
 
-## Session log
-Newest at the bottom. One entry per task. Keep entries short.
+- 2026-12-06 — Lead (V14): one extra migration `admin_outbox_counts` (admin-gated security_barrier view, same pattern as `admin_health`) so `/admin/health` can count pending outbox rows without granting `bm_app` SELECT on `outbox`. Statement PDFs are rendered in V14 (`renderStatements` worker job consumes `pdf.render` rows with `kind = statement_pdf`); `GET /files/:id/url` returns `202 {status:'rendering'}` until ready. `isPlatformAdmin` added to `/me` and the login response. Reactivate sends no email. Suspended orgs: cron jobs skip them except `recheckPaymentIntents` and `renderReceipts` (they finish money/receipts already in flight).
+- 2026-12-06 — Lead (Goal 5): owner away and asked the lead to do everything it can, so Goal 5 runs in the Goal 4 session (not a new one). When Gemini Hydrogen hits its quota (it did during V14 docs, reset ~3 h 40 min), Claude subagents take over building so work doesn't stop.
+
+## Session logNewest at the bottom. One entry per task. Keep entries short.
 
 ```
 ### YYYY-MM-DD HH:MM — <agent> — <task ID>
@@ -1144,4 +1146,10 @@ Problems / surprises: Hydrogen rounds took 2–7 h and stop when any shell comma
 Open: V11 acceptance on staging (bill delivered in-app + email + push within 30 s in desktop Chrome) not checked by hand; the `weekly` workflow failed on 2026-11-23 and 2026-11-30 (DevOps); layout audit treats `[data-single-line]` as a 44 px tap target (owner decision whether to separate the two).
 Next: Goal 5.
 
-
+### 2026-12-06 — Claude Code (lead) — weekly fix, Goal 5 start, V14
+Did: stopped the leftover debug server (PID 41472) and deleted `D:/Projects/bm-wt/goal4-bughunt` (owner said to do everything possible). `weekly` was red on `pnpm audit` (no `--prod`): dompurify < 3.5.0 via docs mermaid (GHSA-hrxw-jjj6-2g2j); Claude debugger added an override (PR #47, Sonnet APPROVE, merged `35cf64f`; weekly re-run green). PR CI runs `pnpm audit --prod`, so dev-only advisories only show weekly (left as is).
+V14: Claude test designer 79 tests first (cf982eb). Hydrogen xhigh built the API (dashboards, statements, admin, 423 suspended block) in one round, then 4 fix rounds (admin outbox counts migration; isPlatformAdmin + statement readiness + seed billing; render-claim clock; seed). The seed had never worked on a fresh database (nested charge creates passed `orgId` to a composite relation — also broken on main): fixed, plus `seed.int.test.ts` that runs the seed twice and checks all three dashboards against hand-computed figures (the V14 AC). Hydrogen high built the web (first run stopped: lead created the worktree at a wrong relative path; second stopped correctly on 3 backend gaps; third built it; fourth fixed typecheck/lint/unit). Hydrogen hit its quota on the docs: Claude docs subagent finished them (removed invented facts). Claude debugger fixed 9 e2e failures (fixture collisions, a strict locator, worker and API using different relative `STORAGE_LOCAL_DIR`, admin top bar overflow at 320 px).
+Tests: unit 1053 ✅ int 740+ ✅ e2e V14 specs + V14 layout ✅ (full e2e 2327/2336 before the fixes) lint ✅ docs ✅
+Commits / PR: #47; V14 PR below
+Problems / surprises: lint's `prettier --check` step was missed in early checks (lead grep only showed ESLint's summary). Hydrogen quota ran out mid-goal.
+Next: V14 PR, Opus review, merge, staging; then V15.

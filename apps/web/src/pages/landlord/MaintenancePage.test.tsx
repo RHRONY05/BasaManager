@@ -63,6 +63,7 @@ describe('MaintenancePage', () => {
         email: 'landlord@test.local',
         fullName: 'Farhana Chowdhury',
         emailVerified: true,
+        isPlatformAdmin: false,
       },
       memberships: [
         {
@@ -71,6 +72,7 @@ describe('MaintenancePage', () => {
           orgName: 'Chowdhury Properties',
           role: 'landlord',
           status: 'active',
+          orgStatus: 'active',
         },
       ],
       activeOrg: {
@@ -79,6 +81,7 @@ describe('MaintenancePage', () => {
         orgName: 'Chowdhury Properties',
         role: 'landlord',
         status: 'active',
+        orgStatus: 'active',
       },
       role: 'landlord',
       switchOrg: vi.fn(),
@@ -327,6 +330,7 @@ describe('MaintenancePage', () => {
         email: 'caretaker@test.local',
         fullName: 'Jamal Uddin',
         emailVerified: true,
+        isPlatformAdmin: false,
       },
       memberships: [
         {
@@ -335,6 +339,7 @@ describe('MaintenancePage', () => {
           orgName: 'Chowdhury Properties',
           role: 'caretaker',
           status: 'active',
+          orgStatus: 'active',
         },
       ],
       activeOrg: {
@@ -343,6 +348,7 @@ describe('MaintenancePage', () => {
         orgName: 'Chowdhury Properties',
         role: 'caretaker',
         status: 'active',
+        orgStatus: 'active',
       },
       role: 'caretaker',
       switchOrg: vi.fn(),

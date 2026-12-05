@@ -133,17 +133,66 @@ describe('auth: CSRF, /me, memberships, X-Org-Id (02 Auth model, 04 Auth & accou
       const res = await agent.get('/api/me');
       expect(res.status).toBe(200);
       expect(res.body.data.user).toEqual(
-        expect.objectContaining({ id: u.id, email: u.email, fullName: 'Dual Role', emailVerified: true }),
+        expect.objectContaining({
+          id: u.id,
+          email: u.email,
+          fullName: 'Dual Role',
+          emailVerified: true,
+          isPlatformAdmin: false,
+        }),
       );
       expect(res.body.data.user).not.toHaveProperty('passwordHash');
       expect(JSON.stringify(res.body)).not.toMatch(/argon2|password_hash/);
       expect(res.body.data.memberships).toHaveLength(2);
       expect(res.body.data.memberships).toEqual(
         expect.arrayContaining([
-          { membershipId: mA, orgId: orgA.id, orgName: 'Org A', role: 'tenant', status: 'active' },
-          { membershipId: mB, orgId: orgB.id, orgName: 'Org B', role: 'landlord', status: 'active' },
+          {
+            membershipId: mA,
+            orgId: orgA.id,
+            orgName: 'Org A',
+            orgStatus: 'active',
+            role: 'tenant',
+            status: 'active',
+          },
+          {
+            membershipId: mB,
+            orgId: orgB.id,
+            orgName: 'Org B',
+            orgStatus: 'active',
+            role: 'landlord',
+            status: 'active',
+          },
         ]),
       );
+    });
+
+    it('exposes isPlatformAdmin on /auth/login and /me for admin and landlord', async () => {
+      const landlord = await insertUser({ fullName: 'Landlord User' });
+      const org = await makeOrg({ name: 'Landlord Org' });
+      await makeMembership(org.id, landlord.id, 'landlord');
+
+      const admin = await insertUser({ fullName: 'Platform Admin User' });
+      await q(`update users set is_platform_admin = true where id = $1`, [admin.id]);
+
+      const landlordAgent = newAgent(ctx);
+      const landlordLogin = await landlordAgent
+        .post('/api/auth/login')
+        .send({ email: landlord.email, password: landlord.password });
+      expect(landlordLogin.status).toBe(200);
+      expect(landlordLogin.body.data.user.isPlatformAdmin).toBe(false);
+      const landlordMe = await landlordAgent.get('/api/me');
+      expect(landlordMe.status).toBe(200);
+      expect(landlordMe.body.data.user.isPlatformAdmin).toBe(false);
+
+      const adminAgent = newAgent(ctx);
+      const adminLogin = await adminAgent
+        .post('/api/auth/login')
+        .send({ email: admin.email, password: admin.password });
+      expect(adminLogin.status).toBe(200);
+      expect(adminLogin.body.data.user.isPlatformAdmin).toBe(true);
+      const adminMe = await adminAgent.get('/api/me');
+      expect(adminMe.status).toBe(200);
+      expect(adminMe.body.data.user.isPlatformAdmin).toBe(true);
     });
 
     it('PATCH /me updates fullName and phone and validates', async () => {

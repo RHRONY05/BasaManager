@@ -3,6 +3,7 @@ import { ROUTE_PATHS } from '../../apps/web/src/lib/router/preload';
 import {
   GOOD_PASSWORD,
   clearRateLimits,
+  createPlatformAdmin,
   createVerifiedLandlord,
   insertInvite,
   uiLogin,
@@ -115,6 +116,7 @@ test.describe('UI States Specs', () => {
   ];
   const LANDLORD_EXTRA_LINKS = [
     { href: '/l/notices', name: 'Notices' },
+    { href: '/l/reports', name: 'Reports' },
     { href: '/l/team', name: 'Team' },
     { href: '/l/settings', name: 'Organisation Settings' },
   ];
@@ -178,6 +180,14 @@ test.describe('UI States Specs', () => {
   }) => {
     await signInAs(page, 'caretaker');
     await expectInstantNavigation(page, '/c', CARETAKER_LINKS);
+  });
+
+  test('check 1d: slow API - admin navigation updates URL and renders within 300ms, CLS < 0.05', async ({
+    page,
+  }) => {
+    const admin = await createPlatformAdmin();
+    await uiLogin(page, admin.email, admin.password, /\/a$/);
+    await expectInstantNavigation(page, '/a', [{ href: '/a/health', name: 'System Health' }]);
   });
 
   test('check 2: slow chunks - shell stays, skeleton and progress bar visible', async ({ page }) => {

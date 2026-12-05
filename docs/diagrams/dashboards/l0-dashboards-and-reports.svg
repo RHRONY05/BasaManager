@@ -1,0 +1,136 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1700 880" width="1700" height="880" font-family="'Segoe UI', Inter, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1f1f1f"/>
+    </marker>
+  </defs>
+
+  <rect width="1700" height="880" fill="#ffffff"/>
+
+  <!-- Title & Subtitle -->
+  <text x="40" y="52" font-size="28" font-weight="700" fill="#1f1f1f">Dashboards &amp; Reports, level 0</text>
+  <text x="40" y="82" font-size="16" fill="#3a3a3a">Role-scoped dashboard KPIs and asynchronous Puppeteer PDF statements (on-demand and 1st-of-month cron).</text>
+
+  <!-- Legend -->
+  <g font-size="15" fill="#3a3a3a">
+    <line x1="1120" y1="36" x2="1180" y2="36" stroke="#1f1f1f" stroke-width="2.4" marker-end="url(#arrow)"/>
+    <text x="1192" y="41">call / read</text>
+    <line x1="1120" y1="64" x2="1180" y2="64" stroke="#1f1f1f" stroke-width="2.4" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <text x="1192" y="69">write / async deliver</text>
+    <rect x="1365" y="24" width="26" height="18" rx="3" fill="#FEC8C3"/><text x="1400" y="39">people / external</text>
+    <rect x="1540" y="24" width="26" height="18" rx="7" fill="#BFE3FD"/><text x="1575" y="39">our code</text>
+    <circle cx="1378" cy="64" r="9" fill="#E3CCFD"/><text x="1400" y="69">data store</text>
+    <rect x="1540" y="55" width="26" height="18" rx="3" fill="#C9F2D6"/><text x="1575" y="69">output</text>
+  </g>
+
+  <!-- Arrows (drawn first) -->
+  <g fill="none" stroke="#1f1f1f" stroke-width="2.4">
+    <!-- Left Actors <-> Center System -->
+    <path d="M300,225 H456" marker-end="url(#arrow)"/>
+    <path d="M460,265 H304" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+
+    <path d="M300,375 H456" marker-end="url(#arrow)"/>
+    <path d="M460,415 H304" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+
+    <path d="M300,520 H456" marker-end="url(#arrow)"/>
+    <path d="M460,560 H304" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+
+    <!-- System (bottom y=595) <-> Postgres (cx=560, cy=745, r=80; at dx=25 -> y_edge=669) -->
+    <path d="M535,595 V665" marker-end="url(#arrow)"/>
+    <path d="M585,595 V665" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+
+    <!-- System <-> Storage (cx=800, cy=745, r=80; at dx=25 -> y_edge=669) -->
+    <path d="M775,595 V665" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <path d="M825,669 V599" marker-end="url(#arrow)"/>
+
+    <!-- System <-> Redis (cx=1040, cy=745, r=80; at x=1015 dx=-25 -> y_edge=669) -->
+    <path d="M1015,595 V665" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+
+    <!-- Fan-out from System right edge (x=1050) -->
+    <path d="M1050,388 H1178 Q1190,388 1190,376 V259 Q1190,247 1202,247 H1346" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <path d="M1050,402 H1346" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <path d="M1190,402 V545 Q1190,557 1202,557 H1346" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+  </g>
+
+  <!-- Arrow Labels -->
+  <g font-size="14" fill="#1f1f1f" text-anchor="middle">
+    <text x="380" y="214" font-weight="700">GET /l · POST /reports</text>
+    <text x="380" y="286">KPIs + fileId (202)</text>
+    <text x="380" y="364" font-weight="700">/dashboard/caretaker</text>
+    <text x="380" y="436">readings · claims · tasks</text>
+    <text x="380" y="509" font-weight="700">/dashboard/tenant</text>
+    <text x="380" y="581">dues · notice · requests</text>
+
+    <text x="522" y="634" text-anchor="end">read KPIs</text>
+    <text x="598" y="634" text-anchor="start">files / outbox</text>
+    <text x="762" y="634" text-anchor="end">save PDF</text>
+    <text x="838" y="634" text-anchor="start">signed URL</text>
+    <text x="1028" y="634" text-anchor="start">locks · file:ready</text>
+
+    <text x="1270" y="236" font-weight="700">JSON DTOs</text>
+    <text x="1270" y="391" font-weight="700">202 -&gt; 200 URL</text>
+    <text x="1270" y="546" font-weight="700">statement.monthly</text>
+  </g>
+
+  <!-- Left Actors -->
+  <rect x="50" y="180" width="250" height="125" rx="6" fill="#FEC8C3"/>
+  <text x="175" y="216" font-size="19" font-weight="700" fill="#1f1f1f" text-anchor="middle">Landlord (PWA)</text>
+  <text x="175" y="244" font-size="13" fill="#3a3a3a" text-anchor="middle">/l Dashboard + month picker</text>
+  <text x="175" y="266" font-size="13" fill="#3a3a3a" text-anchor="middle">/l/reports building &amp; lease PDF</text>
+  <text x="175" y="288" font-size="13" fill="#3a3a3a" text-anchor="middle">Full org scope</text>
+
+  <rect x="50" y="335" width="250" height="115" rx="6" fill="#FEC8C3"/>
+  <text x="175" y="371" font-size="19" font-weight="700" fill="#1f1f1f" text-anchor="middle">Caretaker (PWA)</text>
+  <text x="175" y="399" font-size="13" fill="#3a3a3a" text-anchor="middle">/c Today screen</text>
+  <text x="175" y="421" font-size="13" fill="#3a3a3a" text-anchor="middle">Assigned buildings only</text>
+
+  <rect x="50" y="480" width="250" height="115" rx="6" fill="#FEC8C3"/>
+  <text x="175" y="516" font-size="19" font-weight="700" fill="#1f1f1f" text-anchor="middle">Tenant (PWA)</text>
+  <text x="175" y="544" font-size="13" fill="#3a3a3a" text-anchor="middle">/t Home screen</text>
+  <text x="175" y="566" font-size="13" fill="#3a3a3a" text-anchor="middle">Own active / notice leases only</text>
+
+  <!-- Center System Box -->
+  <rect x="460" y="180" width="590" height="415" rx="52" fill="#BFE3FD"/>
+  <text x="755" y="232" font-size="24" font-weight="700" fill="#1f1f1f" text-anchor="middle">BasaManager Dashboards &amp; Reports</text>
+  <text x="755" y="260" font-size="14" fill="#3a3a3a" text-anchor="middle">apps/api (dashboards, reports, files) · apps/worker (statements, outbox)</text>
+
+  <g font-size="16" fill="#1f1f1f">
+    <text x="500" y="318"><tspan font-weight="700">①</tspan> Aggregate role-scoped KPIs &amp; 6-mo history in db.$tx</text>
+    <text x="500" y="368"><tspan font-weight="700">②</tspan> Queue statement_pdf placeholder + pdf.render outbox</text>
+    <text x="500" y="418"><tspan font-weight="700">③</tspan> Render A4 HTML via Puppeteer &amp; save private PDF</text>
+    <text x="500" y="468"><tspan font-weight="700">④</tspan> 1st-of-month cron queues building statements &amp; mail</text>
+  </g>
+  <text x="755" y="534" font-size="14" fill="#3a3a3a" text-anchor="middle">All money stored and returned as integer poisha; dates anchored to Asia/Dhaka</text>
+
+  <!-- Data Stores -->
+  <circle cx="560" cy="745" r="80" fill="#E3CCFD"/>
+  <text x="560" y="728" font-size="19" font-weight="700" fill="#1f1f1f" text-anchor="middle">Postgres</text>
+  <text x="560" y="752" font-size="12" fill="#3a3a3a" text-anchor="middle">bills · units · leases</text>
+  <text x="560" y="772" font-size="12" fill="#3a3a3a" text-anchor="middle">files · outbox · job_runs</text>
+
+  <circle cx="800" cy="745" r="80" fill="#E3CCFD"/>
+  <text x="800" y="728" font-size="19" font-weight="700" fill="#1f1f1f" text-anchor="middle">Storage</text>
+  <text x="800" y="752" font-size="12" fill="#3a3a3a" text-anchor="middle">Local / Cloudinary</text>
+  <text x="800" y="772" font-size="12" fill="#3a3a3a" text-anchor="middle">type: authenticated</text>
+
+  <circle cx="1040" cy="745" r="80" fill="#E3CCFD"/>
+  <text x="1040" y="728" font-size="19" font-weight="700" fill="#1f1f1f" text-anchor="middle">Redis</text>
+  <text x="1040" y="752" font-size="12" fill="#3a3a3a" text-anchor="middle">worker job locks</text>
+  <text x="1040" y="772" font-size="12" fill="#3a3a3a" text-anchor="middle">Socket.io file:ready</text>
+
+  <!-- Right Outputs & External -->
+  <rect x="1350" y="190" width="300" height="115" rx="6" fill="#C9F2D6"/>
+  <text x="1500" y="226" font-size="19" font-weight="700" fill="#1f1f1f" text-anchor="middle">Dashboard Views</text>
+  <text x="1500" y="253" font-size="13" fill="#3a3a3a" text-anchor="middle">KPIs + accessible 6-mo chart</text>
+  <text x="1500" y="275" font-size="13" fill="#3a3a3a" text-anchor="middle">Caretaker work &amp; Tenant dues</text>
+
+  <rect x="1350" y="345" width="300" height="115" rx="6" fill="#C9F2D6"/>
+  <text x="1500" y="381" font-size="19" font-weight="700" fill="#1f1f1f" text-anchor="middle">Statement PDF</text>
+  <text x="1500" y="408" font-size="13" fill="#3a3a3a" text-anchor="middle">202 rendering -&gt; 200 signed URL</text>
+  <text x="1500" y="430" font-size="13" fill="#3a3a3a" text-anchor="middle">Expires in 5 minutes (300s)</text>
+
+  <rect x="1350" y="500" width="300" height="115" rx="6" fill="#FEC8C3"/>
+  <text x="1500" y="536" font-size="19" font-weight="700" fill="#1f1f1f" text-anchor="middle">Email (SMTP)</text>
+  <text x="1500" y="563" font-size="13" fill="#3a3a3a" text-anchor="middle">Resend SMTP / Mailpit</text>
+  <text x="1500" y="585" font-size="13" fill="#3a3a3a" text-anchor="middle">Monthly statement alert (/l/reports)</text>
+</svg>

@@ -198,10 +198,14 @@ export default function InvitePage() {
         let role: AppRole | null = null;
         try {
           const meData = await apiFetch<{
+            user?: { isPlatformAdmin?: boolean };
             memberships?: Array<{ role: AppRole; status: string }>;
           }>('/api/me');
           const active = meData?.memberships?.find((m) => m.status === 'active');
-          role = active?.role ?? meData?.memberships?.[0]?.role ?? null;
+          role =
+            active?.role ??
+            meData?.memberships?.[0]?.role ??
+            (meData?.user?.isPlatformAdmin ? 'admin' : null);
         } catch {
           // Fallback
         }
@@ -290,10 +294,12 @@ export default function InvitePage() {
       let role: AppRole | null = null;
       try {
         const meData = await apiFetch<{
+          user?: { isPlatformAdmin?: boolean };
           memberships?: Array<{ role: AppRole; status: string }>;
         }>('/api/me');
         const active = meData?.memberships?.find((m) => m.status === 'active');
-        role = active?.role ?? meData?.memberships?.[0]?.role ?? null;
+        role =
+          active?.role ?? meData?.memberships?.[0]?.role ?? (meData?.user?.isPlatformAdmin ? 'admin' : null);
       } catch {
         // Fallback
       }

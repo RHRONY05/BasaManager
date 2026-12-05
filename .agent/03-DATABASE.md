@@ -258,6 +258,8 @@ Admin endpoints set `app.is_admin = 'true'` and read only through the views (mig
 - `admin_health`: one row per item, `kind ('job_run' | 'outbox_failed' | 'intent_flagged' | 'intent_stuck'), id,
   org_id, name (job name, outbox type or 'payment_intent'), status, attempts, at, finished_at`. Stuck = intent
   still `initiated` 30 min after creation. The API orders and limits (job runs: last 50).
+- `admin_outbox_counts` (migration `20261206000000_admin_outbox_counts`, V14): one row `(pending, failed)`, the outbox
+  counts for `GET /admin/health` `counts`. Same gate and owner as the views above; read-only for `bm_app`/`bm_worker`.
 
 Those views are `security_barrier`, read-only (`select` grant only) and expose **no** personal or financial
 row data (no amounts, payloads, errors or emails).

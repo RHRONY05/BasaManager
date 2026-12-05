@@ -118,7 +118,7 @@ is per organisation.
 | ID | As an… I want to… | Notes |
 |---|---|---|
 | X1 | admin, list organisations with plan-free usage numbers (buildings, units, active leases) | |
-| X2 | admin, suspend or reactivate an organisation | Suspended org members can sign in but only see a "suspended" screen. Cron jobs skip that org. |
+| X2 | admin, suspend or reactivate an organisation | Suspended org members can sign in but only see a "suspended" screen. Cron jobs skip that org, except jobs that finish money or receipts already in flight (`recheckPaymentIntents`, `renderReceipts`). |
 | X3 | admin, see system health: job runs, failed emails/pushes, payment webhook errors | |
 
 ## Out of scope (do NOT build)

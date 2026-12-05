@@ -1,0 +1,182 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import pino from 'pino';
+import type { Db } from '@bm/api/config/db';
+import { storage } from '@bm/api/config/storage/index';
+import type { JobContext } from './index.js';
+import { renderStatementsJob, runRenderStatements } from './renderStatements.js';
+
+const ORG_ID = 'a0000000-0000-4000-8000-000000000001';
+const BUILDING_ID = 'b0000000-0000-4000-8000-000000000001';
+const FILE_ID = 'c0000000-0000-4000-8000-000000000001';
+const USER_ID = 'd0000000-0000-4000-8000-000000000001';
+const OUTBOX_ID = 'e0000000-0000-4000-8000-000000000001';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('renderStatements job', () => {
+  it('registers schedule and lock TTL cleanly', () => {
+    expect(renderStatementsJob.name).toBe('renderStatements');
+    expect(renderStatementsJob.schedule).toBe('* * * * *');
+    expect(renderStatementsJob.ttlMs).toBe(120_000);
+  });
+
+  it('renders a building statement PDF, stores it, updates files metadata, marks outbox done, and emits file:ready', async () => {
+    const lockedAt = new Date('2026-03-01T06:00:00.000Z');
+    const fileUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
+    const outboxUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
+    const saveSpy = vi.spyOn(storage, 'save').mockResolvedValue(undefined);
+    const emit = vi.fn();
+    const to = vi.fn().mockReturnValue({ emit });
+
+    const db = {
+      $tx: vi.fn().mockImplementation(async (ctx: { orgId: string | null }, fn) => {
+        if (ctx.orgId === null) {
+          return fn({
+            $executeRaw: vi.fn().mockResolvedValue(0),
+            $queryRaw: vi.fn().mockResolvedValue([
+              {
+                id: OUTBOX_ID,
+                orgId: ORG_ID,
+                type: 'pdf.render',
+                payload: {
+                  fileId: FILE_ID,
+                  kind: 'statement_pdf',
+                  buildingId: BUILDING_ID,
+                  month: '2026-02',
+                },
+                status: 'processing',
+                attempts: 0,
+                lockedAt,
+                createdAt: lockedAt,
+              },
+            ]),
+            outboxMessage: { updateMany: outboxUpdateMany },
+          });
+        }
+        return fn({
+          organization: { findFirst: vi.fn().mockResolvedValue({ name: 'Alpha Estates', status: 'active' }) },
+          file: {
+            findFirst: vi.fn().mockResolvedValue({
+              id: FILE_ID,
+              publicId: `basamanager/test/org/${ORG_ID}/statement_pdf/${FILE_ID}`,
+              kind: 'statement_pdf',
+              uploadedBy: USER_ID,
+            }),
+            updateMany: fileUpdateMany,
+          },
+          building: {
+            findFirst: vi.fn().mockResolvedValue({
+              id: BUILDING_ID,
+              name: 'Villa A',
+              address: 'Dhaka',
+              units: [
+                {
+                  id: 'u1',
+                  label: '1A',
+                  leases: [{ tenants: [{ membership: { user: { fullName: 'Sadia' } } }] }],
+                },
+              ],
+            }),
+          },
+          bill: {
+            findMany: vi.fn().mockResolvedValue([
+              {
+                status: 'paid',
+                totalPoisha: 1_500_000n,
+                paidPoisha: 1_500_000n,
+                lease: {
+                  unitId: 'u1',
+                  unit: { label: '1A' },
+                  tenants: [{ membership: { user: { fullName: 'Sadia' } } }],
+                },
+              },
+            ]),
+          },
+        });
+      }),
+    } as unknown as Db;
+
+    const jobCtx: JobContext = {
+      prisma: db,
+      redis: {} as never,
+      logger: pino({ level: 'silent' }),
+      now: () => lockedAt,
+    };
+
+    const stats = await runRenderStatements(jobCtx, {
+      emitter: { to },
+      renderPdf: vi.fn().mockResolvedValue(Buffer.from('%PDF-1.4\nstatement')),
+    });
+
+    expect(stats).toEqual({ claimed: 1, rendered: 1, skipped: 0, failed: 0 });
+    expect(saveSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        fileId: FILE_ID,
+        mime: 'application/pdf',
+        resourceType: 'raw',
+      }),
+    );
+    expect(fileUpdateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          sizeBytes: Buffer.from('%PDF-1.4\nstatement').length,
+          mime: 'application/pdf',
+        }),
+      }),
+    );
+    expect(to).toHaveBeenCalledWith(`user:${USER_ID}`);
+    expect(emit).toHaveBeenCalledWith('file:ready', { fileId: FILE_ID, kind: 'statement_pdf' });
+  });
+
+  it('skips suspended orgs without rendering PDF', async () => {
+    const lockedAt = new Date('2026-03-01T06:00:00.000Z');
+    const renderPdf = vi.fn();
+    const outboxUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
+
+    const db = {
+      $tx: vi.fn().mockImplementation(async (ctx: { orgId: string | null }, fn) => {
+        if (ctx.orgId === null) {
+          return fn({
+            $executeRaw: vi.fn().mockResolvedValue(0),
+            $queryRaw: vi.fn().mockResolvedValue([
+              {
+                id: OUTBOX_ID,
+                orgId: ORG_ID,
+                type: 'pdf.render',
+                payload: {
+                  fileId: FILE_ID,
+                  kind: 'statement_pdf',
+                  buildingId: BUILDING_ID,
+                  month: '2026-02',
+                },
+                status: 'processing',
+                attempts: 0,
+                lockedAt,
+                createdAt: lockedAt,
+              },
+            ]),
+            outboxMessage: { updateMany: outboxUpdateMany },
+          });
+        }
+        return fn({
+          organization: {
+            findFirst: vi.fn().mockResolvedValue({ name: 'Suspended Org', status: 'suspended' }),
+          },
+        });
+      }),
+    } as unknown as Db;
+
+    const jobCtx: JobContext = {
+      prisma: db,
+      redis: {} as never,
+      logger: pino({ level: 'silent' }),
+      now: () => lockedAt,
+    };
+
+    const stats = await runRenderStatements(jobCtx, { emitter: null, renderPdf });
+    expect(stats).toEqual({ claimed: 1, rendered: 0, skipped: 1, failed: 0 });
+    expect(renderPdf).not.toHaveBeenCalled();
+  });
+});

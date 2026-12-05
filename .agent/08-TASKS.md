@@ -112,7 +112,7 @@ V0 Preflight ─▶ V1 Monorepo + CI ─▶ V2 Design ─▶ V3 Infra walking sk
   - **Tests:** caretaker document invisibility (API + SQL); upload sniffing; `notices.spec.ts`, `documents.spec.ts`.
   - **AC:** caretaker gets 404 for a document URL copied from the landlord; deleted document's object is gone from storage.
 
-- [ ] **V14 Dashboards, reports, admin** — R1–R4, X1–X3
+- [x] **V14 Dashboards, reports, admin** — R1–R4, X1–X3
   - Landlord/caretaker/tenant dashboards, monthly statements job + on-demand, admin pages + views.
   - Docs: `features/dashboards-and-reports.md`, `features/admin.md`.
   - **Tests:** dashboard numbers equal sums from fixtures; admin can't read financial rows (SQL + API); `admin.spec.ts`.
@@ -122,6 +122,7 @@ V0 Preflight ─▶ V1 Monorepo + CI ─▶ V2 Design ─▶ V3 Infra walking sk
   - Notice, settlement preview + end lease (Rule 7) + settlement PDF; account deletion flow; retention job.
   - From the Goal 4 bug hunt: issue #37 (part 2) — the `retention` job deletes `files` rows (and storage objects) that were never attached to anything 24 h after upload. AC: an unattached upload older than 24 h is gone from DB and storage; attached files are untouched.
   - From the Goal 4 bug hunt: issue #40 — when a lease ends (move-out), call `leaveBuildingRooms` so the former tenant's sockets leave `building:*` and `request:*` rooms of that lease. AC: after end of lease the former tenant receives no `notice:posted` for that building.
+  - From V14 docs review: the `retention` job's outbox part (delete `done` outbox rows older than 30 days, per 04 § Scheduled jobs) is not built yet (`retention.ts` says "not in V13"). AC: done outbox rows > 30 days are deleted; pending/failed rows are kept.
   - Docs: lifecycle sections across feature pages updated; `concepts/data-lifecycle-and-deletion.md`.
   - **Tests:** settlement unit tests; deletion integration; `move-out.spec.ts`, `account.spec.ts`.
   - **AC:** after a tenant deletes their account, the landlord still sees their payments under "Former user #…", and their NID files are gone.
