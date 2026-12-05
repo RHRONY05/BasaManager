@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { uuidSchema, dataEnvelope } from './common';
-import { membershipRoleSchema, membershipStatusSchema } from '../enums';
+import { membershipRoleSchema, membershipStatusSchema, orgStatusSchema } from '../enums';
 
 // ── Auth Schemas ─────────────────────────────────────────────────────────────
 
@@ -86,6 +86,7 @@ export const userProfileSchema = z
     fullName: z.string(),
     phone: z.string().nullable().optional(),
     emailVerified: z.boolean(),
+    isPlatformAdmin: z.boolean(),
   })
   .meta({ id: 'UserProfile' });
 
@@ -96,6 +97,7 @@ export const userMembershipSchema = z
     membershipId: uuidSchema,
     orgId: uuidSchema,
     orgName: z.string(),
+    orgStatus: orgStatusSchema,
     role: membershipRoleSchema,
     status: membershipStatusSchema,
   })

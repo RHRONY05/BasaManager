@@ -296,6 +296,7 @@ export class AuthService {
         id: user.id,
         email: user.email,
         fullName: user.fullName,
+        isPlatformAdmin: user.isPlatformAdmin,
       },
     };
   }
@@ -633,6 +634,7 @@ export class AuthService {
         id: user.id,
         email: user.email,
         fullName: user.fullName,
+        isPlatformAdmin: user.isPlatformAdmin,
       },
     };
   }

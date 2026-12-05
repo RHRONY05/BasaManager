@@ -3,6 +3,8 @@ import { generateBillsJob } from './generateBills.js';
 import { applyLateFeesJob } from './applyLateFees.js';
 import { issueRemindersJob } from './issueReminders.js';
 import { renderReceiptsJob } from './renderReceipts.js';
+import { renderStatementsJob } from './renderStatements.js';
+import { monthlyStatementsJob } from './monthlyStatements.js';
 import { recheckPaymentIntentsJob } from './recheckPaymentIntents.js';
 import { autoCloseRequestsJob } from './autoCloseRequests.js';
 import { deliverOutboxJob } from './deliverOutbox.js';
@@ -46,6 +48,8 @@ export { generateBillsJob } from './generateBills.js';
 export { applyLateFeesJob } from './applyLateFees.js';
 export { issueRemindersJob } from './issueReminders.js';
 export { renderReceiptsJob } from './renderReceipts.js';
+export { renderStatementsJob } from './renderStatements.js';
+export { monthlyStatementsJob } from './monthlyStatements.js';
 export { recheckPaymentIntentsJob } from './recheckPaymentIntents.js';
 export { autoCloseRequestsJob } from './autoCloseRequests.js';
 export { deliverOutboxJob } from './deliverOutbox.js';
@@ -60,6 +64,8 @@ export const jobs: Job[] = [
   applyLateFeesJob,
   issueRemindersJob,
   renderReceiptsJob,
+  renderStatementsJob,
+  monthlyStatementsJob,
   recheckPaymentIntentsJob,
   autoCloseRequestsJob,
   deliverOutboxJob,

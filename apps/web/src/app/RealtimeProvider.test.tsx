@@ -45,11 +45,13 @@ describe('RealtimeProvider socket auth reconnect', () => {
         fullName: 'User',
         phone: null,
         emailVerified: true,
+        isPlatformAdmin: false,
       },
       memberships: [],
       activeOrg: null,
       role: 'tenant',
       switchOrg: vi.fn(),
+      switchToAdmin: vi.fn(),
       signOut: vi.fn().mockResolvedValue(undefined),
     });
   });
@@ -171,6 +173,7 @@ describe('RealtimeProvider socket auth reconnect', () => {
         fullName: 'Tenant',
         phone: null,
         emailVerified: true,
+        isPlatformAdmin: false,
       },
       memberships: [],
       activeOrg: {
@@ -179,9 +182,11 @@ describe('RealtimeProvider socket auth reconnect', () => {
         orgName: 'Org 1',
         role: 'tenant',
         status: 'active',
+        orgStatus: 'active',
       },
       role: 'tenant',
       switchOrg: vi.fn(),
+      switchToAdmin: vi.fn(),
       signOut: vi.fn().mockResolvedValue(undefined),
     });
     const apiSpy = vi.spyOn(ClientModule, 'apiFetch').mockImplementation(async (url) => {
@@ -253,11 +258,26 @@ describe('RealtimeProvider socket auth reconnect', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.spyOn(AuthModule, 'useAuth').mockReturnValue({
       status: 'signedIn',
-      user: { id: 'u-1', email: 't@example.com', fullName: 'T', phone: null, emailVerified: true },
+      user: {
+        id: 'u-1',
+        email: 't@example.com',
+        fullName: 'T',
+        phone: null,
+        emailVerified: true,
+        isPlatformAdmin: false,
+      },
       memberships: [],
-      activeOrg: { membershipId: 'm-1', orgId: 'org-1', orgName: 'Org 1', role: 'tenant', status: 'active' },
+      activeOrg: {
+        membershipId: 'm-1',
+        orgId: 'org-1',
+        orgName: 'Org 1',
+        role: 'tenant',
+        status: 'active',
+        orgStatus: 'active',
+      },
       role: 'tenant',
       switchOrg: vi.fn(),
+      switchToAdmin: vi.fn(),
       signOut: vi.fn().mockResolvedValue(undefined),
     });
     vi.spyOn(ClientModule, 'apiFetch').mockImplementation(async (url) =>

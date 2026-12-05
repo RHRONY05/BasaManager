@@ -37,6 +37,7 @@ describe('InvitePage', () => {
       activeOrg: null,
       role: null,
       switchOrg: vi.fn(),
+      switchToAdmin: vi.fn(),
       signOut: vi.fn(),
     });
 
@@ -77,11 +78,13 @@ describe('InvitePage', () => {
         email: 'tanvir@gmail.com',
         fullName: 'Tanvir',
         emailVerified: true,
+        isPlatformAdmin: false,
       },
       memberships: [],
       activeOrg: null,
       role: null,
       switchOrg: vi.fn(),
+      switchToAdmin: vi.fn(),
       signOut: mockSignOut,
     });
 
@@ -114,11 +117,13 @@ describe('InvitePage', () => {
         email: 'sadia.islam@gmail.com',
         fullName: 'Sadia Islam',
         emailVerified: true,
+        isPlatformAdmin: false,
       },
       memberships: [],
       activeOrg: null,
       role: null,
       switchOrg: vi.fn(),
+      switchToAdmin: vi.fn(),
       signOut: vi.fn(),
     });
 
@@ -136,9 +141,21 @@ describe('InvitePage', () => {
       }
       if (path === '/api/me') {
         return {
-          user: { id: 'u-sadia', email: 'sadia.islam@gmail.com', fullName: 'Sadia', emailVerified: true },
+          user: {
+            id: 'u-sadia',
+            email: 'sadia.islam@gmail.com',
+            fullName: 'Sadia',
+            emailVerified: true,
+            isPlatformAdmin: false,
+          },
           memberships: [
-            { orgId: 'org-1', orgName: 'Chowdhury Properties', role: 'tenant', status: 'active' },
+            {
+              orgId: 'org-1',
+              orgName: 'Chowdhury Properties',
+              role: 'tenant',
+              status: 'active',
+              orgStatus: 'active',
+            },
           ],
         };
       }
@@ -170,6 +187,7 @@ describe('InvitePage', () => {
       activeOrg: null,
       role: null,
       switchOrg: vi.fn(),
+      switchToAdmin: vi.fn(),
       signOut: vi.fn(),
     });
 

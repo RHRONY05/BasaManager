@@ -40,6 +40,11 @@ export const signedUrlResponseSchema = z.object({
 });
 export type SignedUrlResponse = z.infer<typeof signedUrlResponseSchema>;
 
+export const signedUrlRenderingSchema = z.object({
+  status: z.literal('rendering'),
+});
+export type SignedUrlRendering = z.infer<typeof signedUrlRenderingSchema>;
+
 /** The multipart form of `POST /files` (the `file` part is read by multer, `kind` by uploadFileBodySchema). */
 export const uploadFileMultipartSchema = uploadFileBodySchema
   .extend({
@@ -53,4 +58,7 @@ export const uploadFileEnvelopeSchema = dataEnvelope(uploadFileResponseSchema).m
 });
 export const signedUrlEnvelopeSchema = dataEnvelope(signedUrlResponseSchema).meta({
   id: 'SignedUrlResponse',
+});
+export const signedUrlRenderingEnvelopeSchema = dataEnvelope(signedUrlRenderingSchema).meta({
+  id: 'SignedUrlRenderingResponse',
 });

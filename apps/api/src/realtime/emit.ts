@@ -115,3 +115,25 @@ export function emitMaintenanceUpdated(payload: MaintenanceUpdatedPayload): void
     eventId: payload.eventId,
   });
 }
+
+/** Remembers on the socket which organisation a joined room belongs to, so a suspension can evict it later. */
+export function trackOrgRoom(data: Record<string, unknown>, orgId: string, room: string): void {
+  const map = (data.orgRooms ??= {}) as Record<string, string[]>;
+  const list = (map[orgId] ??= []);
+  if (!list.includes(room)) list.push(room);
+}
+
+/**
+ * Called after an organisation is suspended: every open socket (any node, via the adapter) leaves the rooms it
+ * joined for that org (org, landlord, building-staff, building and request rooms). Rejoining is refused by the
+ * `status = 'active'` filters in `io.ts`. Sockets stay connected so the user's other organisations keep working.
+ */
+export async function leaveOrgRooms(orgId: string): Promise<void> {
+  if (!ioInstance) return;
+  const sockets = await ioInstance.fetchSockets();
+  for (const socket of sockets) {
+    const tracked = (socket.data as { orgRooms?: Record<string, string[]> } | undefined)?.orgRooms?.[orgId];
+    if (!tracked) continue;
+    for (const room of tracked) socket.leave(room);
+  }
+}

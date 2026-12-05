@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1700 880" width="1700" height="880" font-family="'Segoe UI', Inter, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1f1f1f"/>
+    </marker>
+  </defs>
+
+  <rect width="1700" height="880" fill="#ffffff"/>
+
+  <!-- Title & Subtitle -->
+  <text x="40" y="52" font-size="28" font-weight="700" fill="#1f1f1f">Admin &amp; Suspension, level 0</text>
+  <text x="40" y="82" font-size="16" fill="#3a3a3a">Platform oversight through security-barrier SQL views and org suspension across API, UI, and worker.</text>
+
+  <!-- Legend -->
+  <g font-size="15" fill="#3a3a3a">
+    <line x1="1120" y1="36" x2="1180" y2="36" stroke="#1f1f1f" stroke-width="2.4" marker-end="url(#arrow)"/>
+    <text x="1192" y="41">call / read</text>
+    <line x1="1120" y1="64" x2="1180" y2="64" stroke="#1f1f1f" stroke-width="2.4" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <text x="1192" y="69">write / block / notify</text>
+    <rect x="1365" y="24" width="26" height="18" rx="3" fill="#FEC8C3"/><text x="1400" y="39">people / external</text>
+    <rect x="1540" y="24" width="26" height="18" rx="7" fill="#BFE3FD"/><text x="1575" y="39">our code</text>
+    <circle cx="1378" cy="64" r="9" fill="#E3CCFD"/><text x="1400" y="69">data store</text>
+    <rect x="1540" y="55" width="26" height="18" rx="3" fill="#C9F2D6"/><text x="1575" y="69">output</text>
+  </g>
+
+  <!-- Arrows (drawn first) -->
+  <g fill="none" stroke="#1f1f1f" stroke-width="2.4">
+    <!-- Left Actors <-> Center System -->
+    <path d="M300,235 H451" marker-end="url(#arrow)"/>
+    <path d="M455,275 H304" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+
+    <path d="M300,475 H451" marker-end="url(#arrow)"/>
+    <path d="M455,515 H304" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+
+    <!-- Center System (bottom y=580) <-> Admin Views (cx=605, cy=735, r=82; at dx=25 -> y_edge=657) -->
+    <path d="M580,580 V653" marker-end="url(#arrow)"/>
+    <path d="M630,657 V584" marker-end="url(#arrow)"/>
+
+    <!-- Center System <-> Postgres & Orgs (cx=915, cy=735, r=82; at dx=25 -> y_edge=657) -->
+    <path d="M890,580 V653" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <path d="M940,580 V653" marker-end="url(#arrow)"/>
+
+    <!-- Fan-out from Center System right edge (x=1060) to 3 Outputs (x=1350) -->
+    <path d="M1060,390 H1188 Q1200,390 1200,378 V252 Q1200,240 1212,240 H1346" marker-end="url(#arrow)"/>
+    <path d="M1060,397 H1346" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <path d="M1200,397 V543 Q1200,555 1212,555 H1346" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+  </g>
+
+  <!-- Arrow Labels -->
+  <g font-size="14" fill="#1f1f1f" text-anchor="middle">
+    <text x="378" y="224" font-weight="700">/a · /api/admin/*</text>
+    <text x="378" y="296">org counts &amp; health</text>
+    <text x="378" y="464" font-weight="700">org API / PWA nav</text>
+    <text x="378" y="536">423 + SuspendedPage</text>
+
+    <text x="566" y="622" text-anchor="end">app.is_admin='true'</text>
+    <text x="644" y="622" text-anchor="start">safe SQL views</text>
+    <text x="876" y="622" text-anchor="end">status + outbox</text>
+    <text x="954" y="622" text-anchor="start">org_isolation=NULL</text>
+
+    <text x="1275" y="229" font-weight="700">200 JSON (safe)</text>
+    <text x="1275" y="386" font-weight="700">423 blocked</text>
+    <text x="1275" y="544" font-weight="700">org.suspended</text>
+  </g>
+
+  <!-- Left Actors -->
+  <rect x="50" y="185" width="250" height="145" rx="6" fill="#FEC8C3"/>
+  <text x="175" y="223" font-size="19" font-weight="700" fill="#1f1f1f" text-anchor="middle">Platform Admin (PWA)</text>
+  <text x="175" y="253" font-size="13" fill="#3a3a3a" text-anchor="middle">/a Orgs &amp; /a/health</text>
+  <text x="175" y="276" font-size="13" fill="#3a3a3a" text-anchor="middle">Suspend / reactivate orgs</text>
+  <text x="175" y="299" font-size="13" fill="#3a3a3a" text-anchor="middle">No X-Org-Id membership</text>
+
+  <rect x="50" y="425" width="250" height="145" rx="6" fill="#FEC8C3"/>
+  <text x="175" y="463" font-size="19" font-weight="700" fill="#1f1f1f" text-anchor="middle">Org Members (L / C / T)</text>
+  <text x="175" y="493" font-size="13" fill="#3a3a3a" text-anchor="middle">Use active org normally</text>
+  <text x="175" y="516" font-size="13" fill="#3a3a3a" text-anchor="middle">Blocked if org suspended</text>
+  <text x="175" y="539" font-size="13" fill="#3a3a3a" text-anchor="middle">Can still switch org or sign out</text>
+
+  <!-- Center System Box -->
+  <rect x="455" y="180" width="605" height="400" rx="52" fill="#BFE3FD"/>
+  <text x="758" y="232" font-size="24" font-weight="700" fill="#1f1f1f" text-anchor="middle">BasaManager Admin &amp; Suspension</text>
+  <text x="758" y="260" font-size="14" fill="#3a3a3a" text-anchor="middle">apps/api (admin, org middleware) · apps/worker · apps/web</text>
+
+  <g font-size="16" fill="#1f1f1f">
+    <text x="495" y="316"><tspan font-weight="700">①</tspan> Gate /api/admin with requirePlatformAdmin (401 / 403)</text>
+    <text x="495" y="366"><tspan font-weight="700">②</tspan> Query bm_owner views with app.is_admin = 'true'</text>
+    <text x="495" y="416"><tspan font-weight="700">③</tspan> Keep app.org_id = '' so 20 money/PII tables yield 0 rows</text>
+    <text x="495" y="466"><tspan font-weight="700">④</tspan> Suspend org + write org.suspended outbox in 1 $tx</text>
+    <text x="495" y="516"><tspan font-weight="700">⑤</tspan> Enforce 423 API guard, SuspendedPage UI, &amp; job skips</text>
+  </g>
+
+  <!-- Data Stores -->
+  <circle cx="605" cy="735" r="82" fill="#E3CCFD"/>
+  <text x="605" y="721" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">Admin Views</text>
+  <text x="605" y="746" font-size="13" fill="#3a3a3a" text-anchor="middle">overview · health</text>
+  <text x="605" y="766" font-size="13" fill="#3a3a3a" text-anchor="middle">outbox_counts</text>
+
+  <circle cx="915" cy="735" r="82" fill="#E3CCFD"/>
+  <text x="915" y="721" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">Postgres &amp; Orgs</text>
+  <text x="915" y="746" font-size="13" fill="#3a3a3a" text-anchor="middle">organizations · outbox</text>
+  <text x="915" y="766" font-size="13" fill="#3a3a3a" text-anchor="middle">20 RLS-locked tables</text>
+
+  <!-- Outputs -->
+  <rect x="1350" y="182" width="295" height="118" rx="6" fill="#C9F2D6"/>
+  <text x="1498" y="218" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">Metadata &amp; Health JSON</text>
+  <text x="1498" y="246" font-size="13" fill="#3a3a3a" text-anchor="middle">Aggregate counts &amp; statuses only</text>
+  <text x="1498" y="268" font-size="13" fill="#3a3a3a" text-anchor="middle">Zero amounts, payloads, or emails</text>
+
+  <rect x="1350" y="338" width="295" height="118" rx="6" fill="#C9F2D6"/>
+  <text x="1498" y="374" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">Suspended Screen (423)</text>
+  <text x="1498" y="402" font-size="13" fill="#3a3a3a" text-anchor="middle">Org routes fail with 423 ORG_SUSPENDED</text>
+  <text x="1498" y="424" font-size="13" fill="#3a3a3a" text-anchor="middle">UI shows switch-org / sign-out wall</text>
+
+  <rect x="1350" y="494" width="295" height="118" rx="6" fill="#C9F2D6"/>
+  <text x="1498" y="530" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">Email (SMTP / Mailpit)</text>
+  <text x="1498" y="558" font-size="13" fill="#3a3a3a" text-anchor="middle">org.suspended mailed to landlord</text>
+  <text x="1498" y="580" font-size="13" fill="#3a3a3a" text-anchor="middle">Reactivate sends 0 emails</text>
+</svg>

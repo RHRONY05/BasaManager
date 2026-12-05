@@ -73,6 +73,7 @@ describe('RequestDetailPage', () => {
         email: 'tenant@test.local',
         fullName: 'Nusrat Jahan',
         emailVerified: true,
+        isPlatformAdmin: false,
       },
       memberships: [
         {
@@ -81,6 +82,7 @@ describe('RequestDetailPage', () => {
           orgName: 'Chowdhury Properties',
           role: 'tenant',
           status: 'active',
+          orgStatus: 'active',
         },
       ],
       activeOrg: {
@@ -89,9 +91,11 @@ describe('RequestDetailPage', () => {
         orgName: 'Chowdhury Properties',
         role: 'tenant',
         status: 'active',
+        orgStatus: 'active',
       },
       role: 'tenant',
       switchOrg: vi.fn(),
+      switchToAdmin: vi.fn(),
       signOut: vi.fn(),
     });
   });

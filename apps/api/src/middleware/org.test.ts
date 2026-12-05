@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { Request, Response } from 'express';
+import { ErrorCode } from '@bm/shared/errors';
 import { createRequireMembership, requireRole } from './org';
 import type { Db } from '../config/db';
 import { ApiError } from '../lib/ApiError';
@@ -67,7 +68,12 @@ describe('org middleware', () => {
       $tx: vi.fn().mockImplementation(async (_ctx, fn) => {
         return fn({
           membership: {
-            findFirst: vi.fn().mockResolvedValue({ id: 'm1', role: 'landlord' }),
+            findFirst: vi.fn().mockResolvedValue({
+              id: 'm1',
+              role: 'landlord',
+              status: 'active',
+              org: { status: 'active' },
+            }),
           },
         });
       }),
@@ -90,5 +96,70 @@ describe('org middleware', () => {
       role: 'landlord',
       isAdmin: false,
     });
+  });
+
+  it('rejects suspended organization with 423 ORG_SUSPENDED for active members', async () => {
+    const validOrgId = 'a0000000-0000-0000-0000-000000000001';
+    const mockDb = {
+      $tx: vi.fn().mockImplementation(async (_ctx, fn) => {
+        return fn({
+          membership: {
+            findFirst: vi.fn().mockResolvedValue({
+              id: 'm1',
+              role: 'tenant',
+              status: 'active',
+              org: { status: 'suspended' },
+            }),
+          },
+        });
+      }),
+    } as unknown as Db;
+
+    const requireMembership = createRequireMembership(mockDb);
+
+    const req = {
+      headers: { 'x-org-id': validOrgId },
+      user: { id: 'u1' },
+    } as unknown as Request;
+    const res = {} as Response;
+    const next = vi.fn();
+
+    await requireMembership(req, res, next);
+    expect(next).toHaveBeenCalledWith(expect.any(ApiError));
+    const err = next.mock.calls[0]?.[0] as ApiError;
+    expect(err.code).toBe(ErrorCode.ORG_SUSPENDED);
+    expect(err.status).toBe(423);
+  });
+
+  it('returns 404 NOT_FOUND for removed memberships even if org is suspended', async () => {
+    const validOrgId = 'a0000000-0000-0000-0000-000000000001';
+    const mockDb = {
+      $tx: vi.fn().mockImplementation(async (_ctx, fn) => {
+        return fn({
+          membership: {
+            findFirst: vi.fn().mockResolvedValue({
+              id: 'm1',
+              role: 'tenant',
+              status: 'removed',
+              org: { status: 'suspended' },
+            }),
+          },
+        });
+      }),
+    } as unknown as Db;
+
+    const requireMembership = createRequireMembership(mockDb);
+
+    const req = {
+      headers: { 'x-org-id': validOrgId },
+      user: { id: 'u1' },
+    } as unknown as Request;
+    const res = {} as Response;
+    const next = vi.fn();
+
+    await requireMembership(req, res, next);
+    const err = next.mock.calls[0]?.[0] as ApiError;
+    expect(err.code).toBe(ErrorCode.NOT_FOUND);
+    expect(err.status).toBe(404);
   });
 });

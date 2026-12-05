@@ -1,6 +1,6 @@
 # PDF generation
 
-> **Written in task V9.** Covers generating pixel-perfect rent receipts and financial statements using Puppeteer in the background worker, A4 print layout, conditional VOID watermarking, and secure signed downloads.
+> **Written in task V9; updated in task V14 for statements.** Covers generating pixel-perfect rent receipts and financial statements using Puppeteer in the background worker, A4 print layout, conditional VOID watermarking, and secure signed downloads.
 
 ## What problem it solves
 
@@ -72,6 +72,14 @@ Key flags explained:
 2. A row is added to the `files` table, and the `receipt.file_id` foreign key is updated.
 3. When a tenant or landlord clicks "Download Receipt" in the web UI, `GET /receipts/:id/download` checks permissions and returns a 5-minute signed URL redirecting to the storage driver.
 
+### 5. Monthly & On-Demand Statements (V14)
+
+Statement PDFs reuse `PdfService.renderHtmlToPdf(html, browser)` with two key differences from per-payment receipts:
+
+1. **Up-front placeholder + `outbox` `pdf.render`:** Calling `POST /api/reports/statements` (`{ buildingId, month }` or `{ leaseId, from, to }`), or the 1st-of-month cron `monthlyStatementsJob` (`0 6 1 * *` Asia/Dhaka, queuing `statement.monthly` first with `dedupeKey` deduplication), inserts a `files` row (`kind: 'statement_pdf'`, `resourceType: 'raw'`, `sizeBytes: 0`, `sha256: ''`) together with a `pdf.render` outbox row in one transaction and immediately returns `202 { fileId }`.
+2. **Batch Chromium reuse:** `renderStatementsJob` (`* * * * *`) launches **one** Puppeteer browser instance (`--no-sandbox`, `--disable-setuid-sandbox`, `--disable-dev-shm-usage`), renders up to `BATCH_SIZE = 10` claimed `statement_pdf` items through `renderBuildingStatementHtml` or `renderLeaseStatementHtml` (`apps/worker/src/pdf/statement.template.ts`, with `escapeHtml` sanitizing all org/building/tenant strings), uploads each PDF to private raw storage, updates `files.sizeBytes` and `sha256`, and closes the browser in `finally`.
+3. **`202 { status: 'rendering' }` -> `200` URL + `file:ready`:** Until the worker sets `sizeBytes` and `sha256`, `GET /api/files/:id/url` returns HTTP `202 { data: { status: 'rendering' } }` (and rejects non-landlords with `404`). Meanwhile `renderStatementsJob` emits `file:ready` to `rooms.user(notifyUserId)` so `RealtimeProvider` invalidates `['fileUrl', fileId]` immediately alongside `useStatementFileUrl`'s 1000 ms poll.
+
 ---
 
 ## Diagram
@@ -122,14 +130,21 @@ flowchart TD
 - PDF Service & Templates:
   - `apps/worker/src/pdf/pdf.service.ts` — Puppeteer lifecycle, rendering, and storage upload
   - `apps/worker/src/pdf/receipt.template.ts` — HTML/CSS receipt layout and VOID watermark logic
+  - `apps/worker/src/pdf/statement.template.ts` — HTML/CSS building monthly and lease ledger statement templates (`renderBuildingStatementHtml`, `renderLeaseStatementHtml`, `escapeHtml`)
+- Worker statement jobs:
+  - `apps/worker/src/jobs/renderStatements.ts` — Claims `pdf.render` (`statement_pdf`), renders with shared Chromium, updates `files`, emits `file:ready`
+  - `apps/worker/src/jobs/monthlyStatements.ts` — Queues previous-month `statement.monthly` + `pdf.render` on the 1st (`0 6 1 * *` Asia/Dhaka)
 - Storage configuration: `apps/api/src/config/storage/`
-- Receipt download route & controller:
+- Receipt & statement routes / controllers:
   - `apps/api/src/modules/payments/payments.routes.ts` (`GET /receipts/:id/download`)
   - `apps/api/src/modules/payments/payments.controller.ts` (`downloadReceipt`)
   - `apps/api/src/modules/payments/payments.service.ts` (`getReceiptDownloadUrl`)
-- Frontend receipt integration:
+  - `apps/api/src/modules/reports/` (`POST /api/reports/statements`, `ReportsService.queueStatement`)
+  - `apps/api/src/modules/files/` (`GET /api/files/:id/url`, `202 { status: 'rendering' }` -> `200` signed URL)
+- Frontend receipt & statement integration:
   - `apps/web/src/pages/tenant/TenantBillDetailPage.tsx` (receipt download action)
   - `apps/web/src/pages/landlord/PaymentsPage.tsx` (receipt download button in history table)
+  - `apps/web/src/pages/landlord/ReportsPage.tsx` & `apps/web/src/lib/api/reports.ts` (`useCreateStatement`, `useStatementFileUrl`)
 
 ---
 
@@ -149,3 +164,6 @@ flowchart TD
 
 5. How does a tenant download their generated receipt from the browser?
    <details><summary>Answer</summary>The tenant hits <code>GET /receipts/:id/download</code>. The API checks the tenant's authentication and tenancy ownership, then retrieves an expiring signed URL from the storage driver (Local or Cloudinary) and redirects or returns the URL to the browser.</details>
+
+6. Why does `GET /api/files/:id/url` return HTTP `202 { status: 'rendering' }` for a newly requested statement PDF instead of `404`?
+   <details><summary>Answer</summary><code>ReportsService.queueStatement</code> and <code>monthlyStatementsJob</code> create the <code>files</code> row with <code>sizeBytes = 0</code> and <code>sha256 = ''</code> up front in the same transaction as the <code>pdf.render</code> outbox row. While those fields remain empty, <code>FilesService.getFileSignedUrl</code> tells the client it is still rendering; once <code>renderStatementsJob</code> finishes and updates <code>files</code>, the same route returns HTTP <code>200</code> with a signed download URL.</details>

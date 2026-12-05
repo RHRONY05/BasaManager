@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1700 900" width="1700" height="900" font-family="'Segoe UI', Inter, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1f1f1f"/>
+    </marker>
+  </defs>
+
+  <rect width="1700" height="900" fill="#ffffff"/>
+
+  <!-- Title & Subtitle -->
+  <text x="40" y="52" font-size="28" font-weight="700" fill="#1f1f1f">Statement Pipeline, level 2: Queue -&gt; Puppeteer Render -&gt; 202/200 Poll</text>
+  <text x="40" y="82" font-size="16" fill="#3a3a3a">Placeholder file metadata, monthly dedupeKey idempotency, Puppeteer A4 PDF rendering, file:ready socket, and signed URL download.</text>
+
+  <!-- Legend -->
+  <g font-size="15" fill="#3a3a3a">
+    <line x1="1100" y1="36" x2="1160" y2="36" stroke="#1f1f1f" stroke-width="2.4" marker-end="url(#arrow)"/>
+    <text x="1172" y="41">call / next step</text>
+    <line x1="1100" y1="64" x2="1160" y2="64" stroke="#1f1f1f" stroke-width="2.4" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <text x="1172" y="69">write / async emit</text>
+    <rect x="1335" y="24" width="24" height="18" rx="3" fill="#FEC8C3"/><text x="1367" y="39">external</text>
+    <rect x="1450" y="24" width="24" height="18" rx="7" fill="#BFE3FD"/><text x="1482" y="39">our code</text>
+    <rect x="1570" y="24" width="24" height="18" rx="3" fill="#FFF1B8"/><text x="1602" y="39">rule / poll</text>
+    <circle cx="1347" cy="64" r="9" fill="#E3CCFD"/><text x="1367" y="69">data store</text>
+    <rect x="1450" y="55" width="24" height="18" rx="3" fill="#C9F2D6"/><text x="1482" y="69">output</text>
+  </g>
+
+  <!-- Arrows (drawn first) -->
+  <g fill="none" stroke="#1f1f1f" stroke-width="2.4">
+    <!-- 1a (right=340, y=258) -> outbox circle (cx=500, cy=360, r=82 -> at y=325 dy=-35 dx=74 -> left=426) -->
+    <path d="M340,258 H400 Q412,258 412,270 V313 Q412,325 424,325 H422" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <!-- 1b (right=340, y=472) -> outbox circle (at y=395 dy=+35 dx=74 -> left=426) -->
+    <path d="M340,472 H400 Q412,472 412,460 V407 Q412,395 424,395 H422" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+
+    <!-- outbox (right=582, y=360) -> 3. renderStatements (left=660, y=360) -->
+    <path d="M582,360 H656" marker-end="url(#arrow)"/>
+
+    <!-- 3. renderStatements (bottom=460) -> Storage (cx=740, cy=650, r=76 -> top=574) -->
+    <path d="M740,460 V570" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <!-- 3. renderStatements (bottom=460, x=920) -> Redis (cx=960, cy=650, r=76 -> at dx=-40 y_edge=585) -->
+    <path d="M920,460 V581" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+
+    <!-- 3. renderStatements (right=1000, y=360) -> 4. GET /files/:id/url (left=1100, y=360) -->
+    <path d="M1000,360 H1096" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <!-- 4. GET /files/:id/url (right=1370, y=360) -> 5. Download (left=1440, y=360) -->
+    <path d="M1370,360 H1436" marker-end="url(#arrow)"/>
+
+    <!-- 1b monthly statement mail path (bottom=560 -> bottom route -> 5. Download & Email bottom=445) -->
+    <path d="M190,560 V770 Q190,782 202,782 H1538 Q1550,782 1550,770 V449" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+  </g>
+
+  <!-- Left Queueing Boxes -->
+  <rect x="40" y="175" width="300" height="165" rx="14" fill="#BFE3FD"/>
+  <text x="190" y="208" font-size="17" font-weight="700" fill="#1f1f1f" text-anchor="middle">1a. On-Demand (ReportsService)</text>
+  <text x="190" y="236" font-size="13" fill="#3a3a3a" text-anchor="middle">POST /api/reports/statements</text>
+  <text x="190" y="258" font-size="13" fill="#3a3a3a" text-anchor="middle">buildingId+month OR leaseId+from+to</text>
+  <text x="190" y="280" font-size="13" fill="#3a3a3a" text-anchor="middle">files (sizeBytes=0, sha256='')</text>
+  <text x="190" y="302" font-size="13" font-weight="600" fill="#1f1f1f" text-anchor="middle">outbox 'pdf.render' -&gt; 202 { fileId }</text>
+
+  <rect x="40" y="385" width="300" height="175" rx="6" fill="#FFF1B8"/>
+  <text x="190" y="418" font-size="17" font-weight="700" fill="#1f1f1f" text-anchor="middle">1b. Monthly Cron (1st 06:00)</text>
+  <text x="190" y="446" font-size="13" fill="#3a3a3a" text-anchor="middle">runMonthlyStatements (Dhaka)</text>
+  <text x="190" y="468" font-size="13" fill="#3a3a3a" text-anchor="middle">Active orgs &amp; non-archived buildings</text>
+  <text x="190" y="490" font-size="13" fill="#3a3a3a" text-anchor="middle">ON CONFLICT dedupeKey DO NOTHING</text>
+  <text x="190" y="512" font-size="13" font-weight="600" fill="#1f1f1f" text-anchor="middle">Queue statement.monthly + pdf.render</text>
+  <text x="190" y="534" font-size="12" fill="#3a3a3a" text-anchor="middle">Placeholder file (uploadedBy = null)</text>
+
+  <!-- Center Queue Circle -->
+  <circle cx="500" cy="360" r="82" fill="#E3CCFD"/>
+  <text x="500" y="344" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">outbox &amp; files</text>
+  <text x="500" y="366" font-size="12" fill="#3a3a3a" text-anchor="middle">type = pdf.render</text>
+  <text x="500" y="384" font-size="12" fill="#3a3a3a" text-anchor="middle">FOR UPDATE SKIP LOCKED</text>
+
+  <!-- Worker Render Box -->
+  <rect x="660" y="260" width="340" height="200" rx="14" fill="#BFE3FD"/>
+  <text x="830" y="294" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">3. renderStatements (* * * * *)</text>
+  <text x="830" y="322" font-size="13" fill="#3a3a3a" text-anchor="middle">Claim &lt;=10 rows; skip suspended orgs</text>
+  <text x="830" y="344" font-size="13" fill="#3a3a3a" text-anchor="middle">Build HTML via statement.template.ts</text>
+  <text x="830" y="366" font-size="13" fill="#3a3a3a" text-anchor="middle">Puppeteer page.pdf({ format: 'A4' })</text>
+  <text x="830" y="388" font-size="13" fill="#3a3a3a" text-anchor="middle">storage.save() + update sizeBytes/sha256</text>
+  <text x="830" y="410" font-size="13" font-weight="600" fill="#1f1f1f" text-anchor="middle">Mark outbox done + emit file:ready</text>
+  <text x="830" y="434" font-size="12" fill="#3a3a3a" text-anchor="middle">Retry backoff up to 5 attempts on error</text>
+
+  <!-- Bottom Circles -->
+  <circle cx="740" cy="650" r="76" fill="#E3CCFD"/>
+  <text x="740" y="638" font-size="17" font-weight="700" fill="#1f1f1f" text-anchor="middle">Storage</text>
+  <text x="740" y="660" font-size="12" fill="#3a3a3a" text-anchor="middle">statement_pdf/&lt;id&gt;</text>
+  <text x="740" y="678" font-size="12" fill="#3a3a3a" text-anchor="middle">resourceType: raw</text>
+
+  <circle cx="960" cy="650" r="76" fill="#E3CCFD"/>
+  <text x="960" y="638" font-size="17" font-weight="700" fill="#1f1f1f" text-anchor="middle">Redis</text>
+  <text x="960" y="660" font-size="12" fill="#3a3a3a" text-anchor="middle">lock:job:renderStatements</text>
+  <text x="960" y="678" font-size="12" fill="#3a3a3a" text-anchor="middle">file:ready -&gt; user:&lt;id&gt;</text>
+
+  <!-- Right Polling & Output -->
+  <rect x="1100" y="265" width="270" height="190" rx="6" fill="#FFF1B8"/>
+  <text x="1235" y="298" font-size="17" font-weight="700" fill="#1f1f1f" text-anchor="middle">4. GET /api/files/:id/url</text>
+  <text x="1235" y="326" font-size="13" fill="#3a3a3a" text-anchor="middle">UI polls every 1s (statementFileUrl)</text>
+  <text x="1235" y="348" font-size="13" fill="#3a3a3a" text-anchor="middle">Caretaker / Tenant -&gt; 404 NOT_FOUND</text>
+  <text x="1235" y="370" font-size="13" fill="#3a3a3a" text-anchor="middle">sizeBytes === 0 -&gt; 202 rendering</text>
+  <text x="1235" y="394" font-size="13" font-weight="600" fill="#1f1f1f" text-anchor="middle">Ready -&gt; 200 signed URL (300s)</text>
+  <text x="1235" y="422" font-size="12" fill="#3a3a3a" text-anchor="middle">Socket file:ready invalidates cache</text>
+
+  <rect x="1440" y="275" width="220" height="170" rx="6" fill="#C9F2D6"/>
+  <text x="1550" y="312" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">5. PDF &amp; Email</text>
+  <text x="1550" y="342" font-size="13" fill="#3a3a3a" text-anchor="middle">Browser downloads A4 PDF</text>
+  <text x="1550" y="364" font-size="13" fill="#3a3a3a" text-anchor="middle">Local HMAC or Cloudinary</text>
+  <text x="1550" y="392" font-size="13" fill="#3a3a3a" text-anchor="middle">Monthly email CTA links</text>
+  <text x="1550" y="412" font-size="13" fill="#3a3a3a" text-anchor="middle">landlord to /l/reports</text>
+
+  <!-- Arrow Labels -->
+  <g font-size="13" fill="#1f1f1f" text-anchor="middle">
+    <text x="620" y="348" font-weight="700">batch</text>
+    <text x="726" y="520" text-anchor="end" font-weight="700">save PDF</text>
+    <text x="934" y="520" text-anchor="start" font-weight="700">emit event</text>
+    <text x="1048" y="348" font-weight="700">files ready</text>
+    <text x="1405" y="348" font-weight="700">200</text>
+    <text x="870" y="768" font-weight="700">statement.monthly -&gt; deliverOutbox -&gt; SMTP email (to landlord)</text>
+  </g>
+
+  <!-- Footer Note -->
+  <text x="40" y="865" font-size="15" fill="#555">Note: On-demand requests are not deduplicated; each POST /api/reports/statements creates a fresh fileId and pdf.render job.</text>
+</svg>

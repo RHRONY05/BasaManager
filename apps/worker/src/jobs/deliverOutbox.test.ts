@@ -319,6 +319,48 @@ describe('deliverOutbox', () => {
     expect(terminalUpdates).toHaveLength(2);
   });
 
+  it('delivers an org-less org.suspended row (admin context) by resolving the org and recipients from the payload', async () => {
+    const row = makeOutboxRow({
+      id: 'outbox-admin-susp',
+      orgId: null,
+      type: 'org.suspended',
+      payload: {
+        orgId: 'org-1',
+        reason: 'Unpaid subscription',
+        orgName: 'Gamma Estates',
+        recipientUserIds: ['user-landlord-1'],
+      },
+    });
+    const userFindMany = vi
+      .fn()
+      .mockResolvedValue([{ id: 'user-landlord-1', email: 'landlord@example.com', fullName: 'Land Lord' }]);
+    const suspOrg = { status: 'suspended', name: 'Gamma Estates' };
+    const { ctx } = makeMockContext([row], {
+      organization: {
+        findFirst: vi.fn().mockResolvedValue(suspOrg),
+        findUnique: vi.fn().mockResolvedValue(suspOrg),
+      },
+      user: { findMany: userFindMany },
+    });
+    const sendMail = vi.fn().mockResolvedValue({});
+
+    const stats = await runDeliverOutbox(ctx, {
+      emailSender: { sendMail },
+      pushSender: null,
+      emitter: null,
+      now: () => new Date('2026-12-05T10:00:00Z'),
+    });
+
+    expect(stats.delivered).toBe(1);
+    expect(userFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ memberships: { some: { orgId: 'org-1', status: 'active' } } }),
+      }),
+    );
+    expect(sendMail.mock.calls[0]![0].to).toBe('landlord@example.com');
+    expect(sendMail.mock.calls[0]![0].subject).toContain('Gamma Estates');
+  });
+
   it('applies exponential backoff on failures and marks failed on 5th attempt', async () => {
     const now = new Date('2026-12-05T10:00:00Z');
     for (let attempt = 0; attempt < 5; attempt++) {

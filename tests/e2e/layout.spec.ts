@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
 import { auditLayout } from '../helpers/layout-audit';
 import { ROUTE_PATHS } from '../../apps/web/src/lib/router/preload';
@@ -6,6 +7,7 @@ import {
   GOOD_PASSWORD,
   apiContext,
   clearRateLimits,
+  createPlatformAdmin,
   createVerifiedLandlord,
   csrfOf,
   insertInvite,
@@ -1067,6 +1069,217 @@ test.describe('V13 Notices & Documents layout (stress states)', () => {
           await scenario.setup(page, lng === 'en-XA' ? '?lng=en-XA' : '');
 
           for (const width of AUTH_WIDTHS) {
+            await page.setViewportSize({ width, height: 844 });
+            const violations = await auditLayout(page);
+            if (violations.length > 0) {
+              console.error(
+                `Layout violations in "${scenario.name}" (${width}px, ${colorScheme}, ${lng}):`,
+                JSON.stringify(violations, null, 2),
+              );
+            }
+            expect(violations, `${scenario.name} at ${width}px`).toEqual([]);
+          }
+        });
+      }
+    }
+  }
+});
+
+test.describe('V14 Dashboards, Reports & Admin Layout Audit', () => {
+  let llUser: { email: string; password: string };
+  let ctUser: { email: string; password: string };
+  let tUser: { email: string; password: string };
+  let suspUser: { email: string; password: string };
+  let adminUser: { email: string; password: string };
+
+  test.beforeAll(async () => {
+    llUser = await createVerifiedLandlord({ orgName: `${STRESS_BUILDING} Org` });
+    const suspLandlord = await createVerifiedLandlord({ orgName: `${STRESS_BUILDING} Suspended` });
+    suspUser = { email: suspLandlord.email, password: suspLandlord.password };
+    adminUser = await createPlatformAdmin();
+
+    const ctEmail = uniqueEmail('ct-v14-layout');
+    const tEmail = uniqueEmail('t-v14-layout');
+    const HASHED_PW =
+      '$argon2id$v=19$m=65536,t=3,p=4$5NMHEWU/m9aFURYAdOKkag$dBbNwB8LsAt7SUHN8js2R92kmJlYU9/Zr+ffCXnXypY';
+    const currentMonth = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Dhaka',
+      year: 'numeric',
+      month: '2-digit',
+    })
+      .format(new Date())
+      .slice(0, 7);
+
+    await withOwnerDb(async (db) => {
+      const {
+        rows: [suspRow],
+      } = await db.query(
+        `select m.org_id from users u join memberships m on m.user_id = u.id where u.email = $1`,
+        [suspLandlord.email],
+      );
+      if (suspRow) {
+        await db.query(`update organizations set status = 'suspended' where id = $1`, [suspRow['org_id']]);
+      }
+
+      const {
+        rows: [orgRow],
+      } = await db.query(
+        `select m.org_id, m.user_id from users u join memberships m on m.user_id = u.id where u.email = $1`,
+        [llUser.email],
+      );
+      if (!orgRow) throw new Error('v14 layout org missing');
+      const orgId = String(orgRow['org_id']);
+      const llId = String(orgRow['user_id']);
+
+      const {
+        rows: [ct],
+      } = await db.query(
+        `insert into users (email, password_hash, full_name, email_verified_at) values ($1, $2, $3, now()) returning id`,
+        [ctEmail, HASHED_PW, STRESS_NAMES[0]],
+      );
+      const {
+        rows: [ctMem],
+      } = await db.query(
+        `insert into memberships (org_id, user_id, role, status) values ($1, $2, 'caretaker', 'active') returning id`,
+        [orgId, ct['id']],
+      );
+      const {
+        rows: [t],
+      } = await db.query(
+        `insert into users (email, password_hash, full_name, email_verified_at) values ($1, $2, $3, now()) returning id`,
+        [tEmail, HASHED_PW, STRESS_NAMES[1]],
+      );
+      const {
+        rows: [tMem],
+      } = await db.query(
+        `insert into memberships (org_id, user_id, role, status) values ($1, $2, 'tenant', 'active') returning id`,
+        [orgId, t['id']],
+      );
+      const {
+        rows: [bld],
+      } = await db.query(
+        `insert into buildings (org_id, name, address, area, city, electricity_rate_poisha, bill_day, due_day, grace_days)
+         values ($1, $2, 'Road 14', 'Dhanmondi', 'Dhaka', 900, 1, 10, 5) returning id`,
+        [orgId, STRESS_BUILDING],
+      );
+      await db.query(
+        `insert into caretaker_buildings (org_id, membership_id, building_id) values ($1, $2, $3)`,
+        [orgId, ctMem['id'], bld['id']],
+      );
+      const {
+        rows: [unit],
+      } = await db.query(
+        `insert into units (org_id, building_id, label, floor, type, default_rent_poisha, electricity_mode)
+         values ($1, $2, '4A', 4, 'family_flat', 2500000, 'submeter') returning id`,
+        [orgId, bld['id']],
+      );
+      const {
+        rows: [lease],
+      } = await db.query(
+        `insert into leases (org_id, unit_id, start_date, monthly_rent_poisha, deposit_poisha, status, created_by)
+         values ($1, $2, '2026-01-01', 2500000, 5000000, 'active', $3) returning id`,
+        [orgId, unit['id'], llId],
+      );
+      await db.query(
+        `insert into lease_tenants (org_id, lease_id, membership_id, is_primary) values ($1, $2, $3, true)`,
+        [orgId, lease['id'], tMem['id']],
+      );
+      await db.query(
+        `insert into bills (org_id, lease_id, period_month, due_date, status, total_poisha, paid_poisha, issued_at, issued_by)
+         values ($1, $2, $3, '2025-01-10', 'partially_paid', 2500000, 1000000, now(), $4)`,
+        [orgId, lease['id'], `${currentMonth}-01`, llId],
+      );
+      await db.query(
+        `insert into payments (org_id, lease_id, amount_poisha, method, status, reference, paid_on, submitted_by)
+         values ($1, $2, 500000, 'bkash', 'pending_claim', $3, current_date, $4)`,
+        // Unique per beforeAll run (payments_one_claim_per_reference); still one long unbroken token.
+        [
+          orgId,
+          lease['id'],
+          `${STRESS_IDS.unbroken40Char}${randomUUID().replace(/-/g, '').slice(0, 8)}`,
+          t['id'],
+        ],
+      );
+      await db.query(
+        `insert into maintenance_requests (org_id, building_id, unit_id, lease_id, created_by, category, priority, title, description, status, assigned_to)
+         values ($1, $2, $3, $4, $5, 'plumbing', 'urgent', $6, 'Urgent issue', 'assigned', $7)`,
+        [orgId, bld['id'], unit['id'], lease['id'], t['id'], `${STRESS_BUILDING} leak`, ctMem['id']],
+      );
+    });
+
+    ctUser = { email: ctEmail, password: GOOD_PASSWORD };
+    tUser = { email: tEmail, password: GOOD_PASSWORD };
+  });
+
+  const V14_SCENARIOS = [
+    {
+      name: 'landlord populated dashboard with stress content',
+      setup: async (page: Page, q: string) => {
+        await uiLogin(page, llUser.email, llUser.password);
+        await page.goto(`/l${q}`);
+        await page.getByTestId('kpi-billed').waitFor();
+      },
+    },
+    {
+      name: 'landlord reports page with stress content',
+      setup: async (page: Page, q: string) => {
+        await uiLogin(page, llUser.email, llUser.password);
+        await page.goto(`/l/reports${q}`);
+        await page.getByTestId('generate-building-statement').waitFor();
+      },
+    },
+    {
+      name: 'caretaker today dashboard with stress content',
+      setup: async (page: Page, q: string) => {
+        await uiLogin(page, ctUser.email, ctUser.password, /\/c$/);
+        await page.goto(`/c${q}`);
+        await page.getByTestId('claims-count').waitFor();
+      },
+    },
+    {
+      name: 'tenant home due card with stress content',
+      setup: async (page: Page, q: string) => {
+        await uiLogin(page, tUser.email, tUser.password, /\/t$/);
+        await page.goto(`/t${q}`);
+        await page.getByTestId('tenant-due-card').waitFor();
+      },
+    },
+    {
+      name: 'admin organisations page with stress content',
+      setup: async (page: Page, q: string) => {
+        await uiLogin(page, adminUser.email, adminUser.password, /\/a$/);
+        await page.goto(`/a${q}`);
+        await page.getByTestId('admin-org-search').waitFor();
+      },
+    },
+    {
+      name: 'admin health page with stress content',
+      setup: async (page: Page, q: string) => {
+        await uiLogin(page, adminUser.email, adminUser.password, /\/a$/);
+        await page.goto(`/a/health${q}`);
+        await page.getByTestId('health-counts').waitFor();
+      },
+    },
+    {
+      name: 'suspended organisation page',
+      setup: async (page: Page, q: string) => {
+        await uiLogin(page, suspUser.email, suspUser.password);
+        await page.goto(`/l${q}`);
+        await page.locator('h1').waitFor();
+      },
+    },
+  ];
+
+  const V14_WIDTHS = [320, 360, 390, 414, 768, 1440];
+  for (const scenario of V14_SCENARIOS) {
+    for (const colorScheme of COLOR_SCHEMES) {
+      for (const lng of LOCALES) {
+        test(`${scenario.name} ${colorScheme} lng=${lng}`, async ({ page }) => {
+          await page.emulateMedia({ colorScheme });
+          await page.setViewportSize({ width: V14_WIDTHS[0]!, height: 844 });
+          await scenario.setup(page, lng === 'en-XA' ? '?lng=en-XA' : '');
+
+          for (const width of V14_WIDTHS) {
             await page.setViewportSize({ width, height: 844 });
             const violations = await auditLayout(page);
             if (violations.length > 0) {

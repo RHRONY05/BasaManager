@@ -936,6 +936,76 @@
     border-radius: var(--radius-full);
     background: var(--accent-primary);
   }
+  .meter--success > span {
+    background: var(--success-primary);
+  }
+  @media (max-width: 1023px) {
+    .kpis {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (max-width: 479px) {
+    .kpis {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .kpi__value {
+      font-size: var(--text-2xl);
+      line-height: var(--leading-2xl);
+    }
+  }
+
+  /* Big amount & hero due card additions */
+  .amount {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    font-weight: var(--weight-bold);
+    letter-spacing: var(--tracking-tight);
+  }
+  .amount--hero {
+    font-size: var(--text-amount);
+    line-height: var(--leading-tight);
+  }
+  .amount--xl {
+    font-size: var(--text-3xl);
+    line-height: var(--leading-3xl);
+  }
+  .amount__cur {
+    font-weight: var(--weight-semibold);
+    margin-right: var(--space-0-5);
+  }
+  .due-card__strip {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0 calc(var(--space-5) * -1);
+    padding: var(--space-3) var(--space-5);
+    background: var(--danger-soft);
+    color: var(--danger-text);
+    font-weight: var(--weight-semibold);
+    font-size: var(--text-sm);
+    line-height: var(--leading-sm);
+    border-top: 1px solid var(--danger-border);
+    border-bottom: 1px solid var(--danger-border);
+  }
+  .due-card__strip--ok {
+    background: var(--success-soft);
+    color: var(--success-text);
+    border-color: var(--success-border);
+  }
+  .due-card__when--late {
+    color: var(--danger-text);
+  }
+  .hero-total {
+    display: grid;
+    gap: var(--space-1);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--fg-default);
+  }
+  .hero-total .amount {
+    justify-self: start;
+    padding-bottom: var(--space-1);
+    border-bottom: 4px double var(--fg-default);
+  }
 
   /* Due card & Ledger */
   .due-card {
@@ -1931,5 +2001,157 @@
   .is-refreshing {
     opacity: 0.6;
     transition: opacity var(--dur-fast) var(--ease-default);
+  }
+
+  /* Month picker */
+  .month-picker {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    background: var(--bg-surface);
+  }
+  .month-picker .icon-btn {
+    border-radius: 0;
+  }
+  .month-picker__label {
+    min-width: calc(var(--space-24) + var(--space-12));
+    padding: 0 var(--space-2);
+    text-align: center;
+    font-weight: var(--weight-semibold);
+    white-space: nowrap;
+  }
+
+  /* Billed vs collected chart */
+  .chart {
+    display: grid;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+  .chart__legend {
+    display: flex;
+    gap: var(--space-4);
+    flex-wrap: wrap;
+    font-size: var(--text-sm);
+    line-height: var(--leading-sm);
+    color: var(--fg-secondary);
+  }
+  .chart__key {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .chart__swatch {
+    width: var(--space-3);
+    height: var(--space-3);
+    border-radius: var(--radius-xs);
+    background: var(--bg-muted);
+    box-shadow: inset 0 0 0 1px var(--border-strong);
+    flex-shrink: 0;
+  }
+  .chart__swatch--collected {
+    background: var(--chart-collected);
+    box-shadow: none;
+  }
+  .chart__body {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-2);
+    min-width: 0;
+  }
+  .chart__y {
+    display: grid;
+    grid-template-rows: repeat(5, 1fr);
+    height: calc(var(--space-24) * 2 + var(--space-2));
+    font-size: var(--text-xs);
+    line-height: var(--leading-xs);
+    color: var(--fg-muted);
+    text-align: right;
+    white-space: nowrap;
+  }
+  .chart__plot {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: var(--space-2);
+    align-items: end;
+    height: calc(var(--space-24) * 2 + var(--space-2));
+    padding-top: var(--space-5);
+    border-bottom: 1px solid var(--border-strong);
+    background-image: linear-gradient(var(--border-muted) 1px, transparent 1px);
+    background-size: 100% 20%;
+    min-width: 0;
+  }
+  .chart__group {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-1);
+    height: 100%;
+    min-width: 0;
+    cursor: pointer;
+    outline: none;
+  }
+  .chart__group:focus-visible .chart__col {
+    outline: var(--focus-ring-width) solid var(--focus-ring);
+    outline-offset: var(--focus-ring-offset);
+  }
+  .chart__rate {
+    position: absolute;
+    bottom: calc(100% + var(--space-1));
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: var(--text-xs);
+    line-height: var(--leading-xs);
+    font-weight: var(--weight-bold);
+    color: var(--fg-secondary);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .chart__col {
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    width: min(100%, var(--space-10));
+    border-radius: var(--radius-xs) var(--radius-xs) 0 0;
+    background: var(--bg-muted);
+    box-shadow: inset 0 0 0 1px var(--border-strong);
+  }
+  .chart__fill {
+    width: 100%;
+    border-radius: var(--radius-xs) var(--radius-xs) 0 0;
+    border-top: 2px solid var(--bg-surface);
+    background: var(--chart-collected);
+  }
+  .chart__group--current .chart__fill {
+    background: repeating-linear-gradient(135deg, var(--chart-collected) 0 6px, var(--accent-hover) 6px 9px);
+  }
+  .chart__axis {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: var(--space-2);
+    font-size: var(--text-xs);
+    line-height: var(--leading-xs);
+    color: var(--fg-muted);
+    text-align: center;
+    min-width: 0;
+  }
+  .chart__axis > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .chart__tooltip {
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-md);
+    background: var(--bg-inverse);
+    color: var(--fg-inverse);
+    font-size: var(--text-sm);
+    line-height: var(--leading-sm);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: break-word;
   }
 }
