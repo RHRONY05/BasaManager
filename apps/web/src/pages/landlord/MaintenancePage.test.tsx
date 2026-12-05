@@ -348,6 +348,7 @@ describe('MaintenancePage', () => {
         orgName: 'Chowdhury Properties',
         role: 'caretaker',
         status: 'active',
+        orgStatus: 'active',
       },
       role: 'caretaker',
       switchOrg: vi.fn(),

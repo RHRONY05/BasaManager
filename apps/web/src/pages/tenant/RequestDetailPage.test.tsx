@@ -91,6 +91,7 @@ describe('RequestDetailPage', () => {
         orgName: 'Chowdhury Properties',
         role: 'tenant',
         status: 'active',
+        orgStatus: 'active',
       },
       role: 'tenant',
       switchOrg: vi.fn(),

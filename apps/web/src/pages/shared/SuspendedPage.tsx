@@ -38,7 +38,7 @@ export default function SuspendedPage() {
             className="btn btn--primary btn--block min-h-tap"
           >
             <LogOut className="h-4 w-4" aria-hidden="true" />
-            <span>{t('auth.signOut')}</span>
+            <span>{t('account.signOut')}</span>
           </button>
         </div>
       </main>

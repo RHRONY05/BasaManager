@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertCircle, Building2, CheckCircle2, ChevronDown, Download, FileText } from 'lucide-react';
 import { useBuildings } from '../../lib/api/buildings';
@@ -46,28 +46,19 @@ export default function ReportsPage() {
     refetch: refetchLeases,
   } = useLeases();
 
-  const [selectedBuildingId, setSelectedBuildingId] = useState<string>('');
+  const [buildingIdChoice, setBuildingIdChoice] = useState<string>('');
   const [month, setMonth] = useState<string>(defaults.month);
   const [buildingFileId, setBuildingFileId] = useState<string | null>(null);
   const [buildingSubmitError, setBuildingSubmitError] = useState<string | null>(null);
 
-  const [selectedLeaseId, setSelectedLeaseId] = useState<string>('');
+  const [leaseIdChoice, setLeaseIdChoice] = useState<string>('');
   const [fromDate, setFromDate] = useState<string>(defaults.firstOfMonth);
   const [toDate, setToDate] = useState<string>(defaults.today);
   const [leaseFileId, setLeaseFileId] = useState<string | null>(null);
   const [leaseSubmitError, setLeaseSubmitError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!selectedBuildingId && buildings[0]?.id) {
-      setSelectedBuildingId(buildings[0].id);
-    }
-  }, [buildings, selectedBuildingId]);
-
-  useEffect(() => {
-    if (!selectedLeaseId && leases[0]?.id) {
-      setSelectedLeaseId(leases[0].id);
-    }
-  }, [leases, selectedLeaseId]);
+  const selectedBuildingId = buildingIdChoice || buildings[0]?.id || '';
+  const selectedLeaseId = leaseIdChoice || leases[0]?.id || '';
 
   const createBuildingStatement = useCreateStatement();
   const createLeaseStatement = useCreateStatement();
@@ -161,7 +152,7 @@ export default function ReportsPage() {
                     id="report-building-select"
                     className="select"
                     value={selectedBuildingId}
-                    onChange={(e) => setSelectedBuildingId(e.target.value)}
+                    onChange={(e) => setBuildingIdChoice(e.target.value)}
                   >
                     {buildings.map((b) => (
                       <option key={b.id} value={b.id}>
@@ -288,7 +279,7 @@ export default function ReportsPage() {
                     id="report-lease-select"
                     className="select"
                     value={selectedLeaseId}
-                    onChange={(e) => setSelectedLeaseId(e.target.value)}
+                    onChange={(e) => setLeaseIdChoice(e.target.value)}
                   >
                     {leases.map((lease) => {
                       const primaryTenant = lease.tenants?.find((m) => m.isPrimary) ?? lease.tenants?.[0];

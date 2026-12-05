@@ -22,6 +22,7 @@ describe('SuspendedPage', () => {
       },
       memberships: [
         {
+          membershipId: 'm1',
           orgId: 'o1',
           orgName: 'Suspended Tower',
           role: 'landlord',
@@ -30,6 +31,7 @@ describe('SuspendedPage', () => {
         },
       ],
       activeOrg: {
+        membershipId: 'm1',
         orgId: 'o1',
         orgName: 'Suspended Tower',
         role: 'landlord',
@@ -66,6 +68,7 @@ describe('SuspendedPage', () => {
       },
       memberships: [
         {
+          membershipId: 'm1',
           orgId: 'o1',
           orgName: 'Suspended Tower',
           role: 'landlord',
@@ -73,6 +76,7 @@ describe('SuspendedPage', () => {
           orgStatus: 'suspended',
         },
         {
+          membershipId: 'm2',
           orgId: 'o2',
           orgName: 'Active Heights',
           role: 'landlord',
@@ -81,6 +85,7 @@ describe('SuspendedPage', () => {
         },
       ],
       activeOrg: {
+        membershipId: 'm1',
         orgId: 'o1',
         orgName: 'Suspended Tower',
         role: 'landlord',

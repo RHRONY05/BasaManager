@@ -7,6 +7,7 @@ import {
   useQueryClient,
   type InfiniteData,
 } from '@tanstack/react-query';
+import type { z } from 'zod';
 import {
   adminHealthDtoSchema,
   adminOrgStatusDtoSchema,
@@ -14,12 +15,13 @@ import {
   errorBodySchema,
   type AdminHealthDto,
   type AdminOrgStatusDto,
-  type AdminOrgsResponse,
   type ErrorCode,
   type ErrorDetail,
 } from '@bm/shared';
 import { apiFetch, ApiRequestError, getActiveOrgId, runSingleFlightRefresh } from './client';
 import { keys } from './keys';
+
+export type AdminOrgsResponse = z.infer<typeof adminOrgsResponseSchema>;
 
 async function fetchAdminOrgsPage(params: {
   q?: string;

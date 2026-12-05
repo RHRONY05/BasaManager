@@ -151,7 +151,7 @@ describe('DashboardPage', () => {
               unitId: '44444444-4444-4444-8444-444444444444',
               unitLabel: '4A',
               leaseId: '55555555-5555-4555-8555-555555555555',
-              createdBy: { id: 'u2', fullName: 'Nusrat Jahan' },
+              createdBy: { id: '66666666-6666-4666-8666-666666666666', fullName: 'Nusrat Jahan' },
               category: 'gas',
               priority: 'urgent',
               title: 'Gas leak near stove',
