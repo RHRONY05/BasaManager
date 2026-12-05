@@ -19,7 +19,8 @@ import { clock } from '../../src/lib/clock';
  * "Exists but not yours" is 404 NOT_FOUND. Photo problems (not mine / wrong kind / already attached / >3) are
  * 400 VALIDATION_FAILED. Wrong role for a route (tenant assigning, staff creating) is 403 FORBIDDEN.
  * Outbox rows (table `outbox`): maintenance.created | maintenance.updated, payload.requestId.
- * Ordering of lists: urgent > normal > low, then oldest created_at first, then id; cursor = id of the last item.
+ * Ordering of lists (#38): status=closed -> closed_at desc, id desc; tenant callers -> created_at desc, id desc;
+ * staff otherwise -> urgent > normal > low, then oldest created_at first, then id. Cursor = id of the last item.
  *
  * Tests that expect a 404/4xx first prove the "allowed" path works (landlord detail 200, or the legitimate
  * actor succeeds), so they cannot pass just because the route is missing.
@@ -95,6 +96,7 @@ describe('V12: maintenance requests', () => {
     title?: string;
     createdAt?: Date;
     resolvedAt?: Date | null;
+    closedAt?: Date | null;
     assignedTo?: string | null;
   };
   /** A request inserted straight into the DB (bypasses the API) with its `created` event. */
@@ -121,7 +123,7 @@ describe('V12: maintenance requests', () => {
         status,
         assignedTo,
         resolvedAt,
-        status === 'closed' ? T0 : null,
+        o.closedAt !== undefined ? o.closedAt : status === 'closed' ? T0 : null,
         createdAt,
       ],
     );
@@ -464,6 +466,63 @@ describe('V12: maintenance requests', () => {
       expect(res.status).toBe(200);
       expect(ids(res)).not.toContain(theirs);
       expect(ids(await list('', tenant1))).toEqual([mine]);
+    });
+
+    it('#38: 60 closed + 1 open: the open one is on page 1 of active=true, the newest closed is first for status=closed', async () => {
+      const at = (d: number) => new Date(T0.getTime() - d * DAY);
+      const closed: string[] = [];
+      for (let i = 0; i < 60; i++) {
+        // created and closed oldest-first, so the last one inserted is the most recently closed
+        closed.push(
+          await seed({
+            status: 'closed',
+            priority: i % 2 === 0 ? 'urgent' : 'low',
+            createdAt: at(200 - i),
+            closedAt: at(100 - i),
+            assignedTo: careB1.membershipId,
+          }),
+        );
+      }
+      const open = await seed({ status: 'assigned', createdAt: at(1), assignedTo: careB1.membershipId });
+
+      for (const a of [landlord, careB1, tenant1]) {
+        expect(ids(await list('?active=true&limit=50', a))).toEqual([open]);
+      }
+      expect(ids(await list('?active=true&assignedToMe=true&limit=50', careB1))).toEqual([open]);
+
+      const firstClosed = await list('?status=closed&limit=5');
+      expect(ids(firstClosed)).toEqual(closed.slice(-5).reverse());
+
+      // tenants get newest first even without a status filter: the open request leads page 1
+      const tenantPage = await list('?limit=5', tenant1);
+      expect(ids(tenantPage)[0]).toBe(open);
+      expect(ids(tenantPage).slice(1)).toEqual(closed.slice(-4).reverse());
+    });
+
+    it('#38: the closed and tenant orders keep a stable cursor across equal timestamps', async () => {
+      const same = new Date(T0.getTime() - 2 * DAY);
+      for (let i = 0; i < 5; i++) await seed({ status: 'closed', closedAt: same, createdAt: same });
+      await seed({ status: 'closed', closedAt: new Date(T0.getTime() - DAY) });
+      await seed({ status: 'open', createdAt: new Date(T0.getTime() - 3 * DAY) });
+
+      for (const [query, a] of [
+        ['?status=closed', landlord],
+        ['', tenant1],
+      ] as const) {
+        const full = ids(await list(`${query}${query ? '&' : '?'}limit=100`, a));
+        const seen: string[] = [];
+        let cursor: string | null = null;
+        for (let guard = 0; guard < 10; guard++) {
+          const sep = query ? '&' : '?';
+          const res = await list(`${query}${sep}limit=2${cursor ? `&cursor=${cursor}` : ''}`, a);
+          expect(res.status).toBe(200);
+          seen.push(...ids(res));
+          cursor = res.body.page.nextCursor;
+          if (cursor === null) break;
+        }
+        expect(seen).toEqual(full);
+        expect(new Set(seen).size).toBe(full.length);
+      }
     });
 
     it('needs a session: 401', async () => {

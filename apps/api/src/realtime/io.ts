@@ -9,7 +9,7 @@ import type { Redis } from '../config/redis';
 import type { Logger } from 'pino';
 import { verifyAccessToken } from '../lib/tokens';
 import { COOKIE_ACCESS_NAME } from '../lib/cookies';
-import { setRealtimeServer } from './emit';
+import { rooms, setRealtimeServer } from './emit';
 
 export interface RealtimeDeps {
   env: Env;
@@ -31,7 +31,45 @@ const roomPayloadSchema = z.object({
   id: uuidSchema,
 });
 
-async function joinStaffOrgRooms(
+/**
+ * The server-only rooms a user's sockets belong to as staff: `org:<orgId>` for every active landlord/caretaker
+ * membership, `org:<orgId>:landlord` for landlords and `building:<id>:staff` for each building a caretaker is
+ * assigned to. Clients cannot `room:join` these; staff-scoped events (maintenance, bills, payments) go there.
+ */
+async function fetchStaffRooms(prisma: Db, userId: string): Promise<Set<string>> {
+  const memberships = await prisma.$tx({ orgId: null, userId, role: null }, (tx) =>
+    tx.membership.findMany({
+      where: {
+        userId,
+        status: 'active',
+        role: { in: ['landlord', 'caretaker'] },
+      },
+      select: { id: true, orgId: true, role: true },
+    }),
+  );
+
+  const staffRooms = new Set<string>();
+  for (const m of memberships) {
+    // Plain `org:<id>`: every landlord and caretaker of the org sits in it, so only events safe for ALL of
+    // them may ever be sent there (nothing is today). Building- or landlord-scoped events use the rooms below.
+    if (m.role === 'landlord') {
+      staffRooms.add(rooms.org(m.orgId));
+      staffRooms.add(rooms.orgLandlord(m.orgId));
+    } else if (m.role === 'caretaker') {
+      staffRooms.add(rooms.org(m.orgId));
+      const assignments = await prisma.$tx({ orgId: m.orgId, userId, role: 'caretaker' }, (tx) =>
+        tx.caretakerBuilding.findMany({
+          where: { orgId: m.orgId, membershipId: m.id },
+          select: { buildingId: true },
+        }),
+      );
+      for (const a of assignments) staffRooms.add(rooms.buildingStaff(a.buildingId));
+    }
+  }
+  return staffRooms;
+}
+
+async function joinStaffRooms(
   prisma: Db,
   socket: {
     join: (room: string) => Promise<void> | void;
@@ -41,45 +79,42 @@ async function joinStaffOrgRooms(
   logger: Logger,
 ): Promise<void> {
   try {
-    const fetchActiveStaffOrgIds = async (): Promise<Set<string> | null> => {
-      const memberships = await prisma.$tx({ orgId: null, userId, role: null }, (tx) =>
-        tx.membership.findMany({
-          where: {
-            userId,
-            status: 'active',
-            role: { in: ['landlord', 'caretaker'] },
-          },
-          select: { orgId: true, role: true },
-        }),
-      );
-      if (!Array.isArray(memberships)) return null;
+    const staffRooms = await fetchStaffRooms(prisma, userId);
+    if (staffRooms.size === 0) return;
 
-      const orgIds = new Set<string>();
-      for (const m of memberships) {
-        if (m.role === 'landlord' || m.role === 'caretaker') {
-          orgIds.add(m.orgId);
-        }
-      }
-      return orgIds;
-    };
-
-    const orgIds = await fetchActiveStaffOrgIds();
-    if (!orgIds || orgIds.size === 0) return;
-
-    for (const orgId of orgIds) {
-      await socket.join(`org:${orgId}`);
+    for (const room of staffRooms) {
+      await socket.join(room);
     }
 
-    // Re-check active memberships after joining to close any concurrent removal window
-    const stillActiveOrgIds = await fetchActiveStaffOrgIds();
-    if (!stillActiveOrgIds) return;
-    for (const orgId of orgIds) {
-      if (!stillActiveOrgIds.has(orgId)) {
-        await socket.leave(`org:${orgId}`);
+    // Re-check after joining to close any concurrent removal/unassignment window
+    const stillAllowed = await fetchStaffRooms(prisma, userId);
+    for (const room of staffRooms) {
+      if (!stillAllowed.has(room)) {
+        await socket.leave(room);
       }
     }
   } catch (err) {
-    logger.warn({ err, userId }, 'Failed to join staff org rooms on socket connect');
+    logger.warn({ err, userId }, 'Failed to join staff rooms on socket connect');
+  }
+}
+
+/**
+ * Issue #42: browsers always send `Origin` on a WebSocket upgrade / polling request, and a same-site page
+ * (another subdomain) would otherwise ride the SameSite=Lax access cookie. Only the app's own origin may connect.
+ * A request without `Origin` is a non-browser client (tests, curl, scripts): refused on staging and prod (no
+ * smoke test, k6 script or workflow opens a socket without one; the e2e specs use real browsers), allowed
+ * on dev and test, where it still has to pass cookie auth.
+ */
+export function isAllowedSocketOrigin(
+  origin: string | undefined,
+  appUrl: string,
+  appEnv: Env['APP_ENV'] = 'dev',
+): boolean {
+  if (origin === undefined || origin === '') return appEnv !== 'staging' && appEnv !== 'prod';
+  try {
+    return new URL(origin).origin === new URL(appUrl).origin;
+  } catch {
+    return false;
   }
 }
 
@@ -171,6 +206,10 @@ export async function attachRealtime(server: http.Server, deps: RealtimeDeps) {
       origin: deps.env.APP_URL,
       credentials: true,
     },
+    allowRequest: (req, callback) => {
+      const allowed = isAllowedSocketOrigin(req.headers.origin, deps.env.APP_URL, deps.env.APP_ENV);
+      callback(allowed ? null : 'Origin not allowed', allowed);
+    },
   });
 
   const pubClient = deps.redis.duplicate();
@@ -213,12 +252,12 @@ export async function attachRealtime(server: http.Server, deps: RealtimeDeps) {
     const userId = socket.data.userId as string | undefined;
     if (!userId) return;
 
-    void socket.join(`user:${userId}`);
+    void socket.join(rooms.user(userId));
     const familyId = socket.data.familyId as string | undefined;
     if (familyId) {
       void socket.join(`family:${familyId}`);
     }
-    void joinStaffOrgRooms(deps.prisma, socket, userId, deps.logger);
+    void joinStaffRooms(deps.prisma, socket, userId, deps.logger);
 
     socket.on('room:join', async (payload: unknown, ack?: RoomAck) => {
       const parsed = roomPayloadSchema.safeParse(payload);

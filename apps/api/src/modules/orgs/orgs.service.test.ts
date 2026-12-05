@@ -155,7 +155,8 @@ describe('OrgsService', () => {
     ).rejects.toThrow(ApiError);
   });
 
-  it('updates caretaker assigned buildings', async () => {
+  it('#40: updates caretaker assigned buildings and moves sockets out of the lost building and its request rooms', async () => {
+    const requestFindMany = vi.fn().mockResolvedValue([{ id: 'req-old-1' }, { id: 'req-old-2' }]);
     const mockDb = {
       $tx: vi.fn().mockImplementation(async (_ctx, fn) => {
         return fn({
@@ -164,23 +165,33 @@ describe('OrgsService', () => {
               id: 'mem-ct',
               orgId: 'org-1',
               role: 'caretaker',
+              userId: 'u-ct',
             }),
           },
           building: {
             count: vi.fn().mockResolvedValue(1),
-            findMany: vi.fn().mockResolvedValue([{ id: 'b-1' }]),
+            findMany: vi.fn().mockResolvedValue([{ id: 'b-1' }, { id: 'b-2' }]),
           },
           caretakerBuilding: {
+            findMany: vi.fn().mockResolvedValue([{ buildingId: 'b-2' }]),
             deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
             create: vi.fn().mockResolvedValue({ id: 'cb-1' }),
           },
+          maintenanceRequest: { findMany: requestFindMany },
         });
       }),
     } as unknown as Db;
+    const roomsSpy = vi.spyOn(RealtimeEmit, 'updateCaretakerBuildingRooms').mockResolvedValue(undefined);
 
     const service = new OrgsService(mockDb);
     const res = await service.updateCaretakerBuildings(tenantCtx, 'mem-ct', { buildingIds: ['b-1'] });
     expect(res.buildingIds).toEqual(['b-1']);
+    expect(requestFindMany).toHaveBeenCalledWith({
+      where: { orgId: 'org-1', buildingId: { in: ['b-2'] } },
+      select: { id: true },
+    });
+    expect(roomsSpy).toHaveBeenCalledWith('u-ct', ['b-1'], ['b-1', 'b-2'], ['req-old-1', 'req-old-2']);
+    roomsSpy.mockRestore();
   });
 
   it('rejects assigning buildings to a non-caretaker member', async () => {

@@ -213,7 +213,11 @@ describe('RealtimeProvider socket auth reconnect', () => {
     expect(apiSpy).toHaveBeenCalledWith('/api/buildings', {
       headers: { 'X-Org-Id': 'org-1' },
     });
-    expect(mockSocket.emit).toHaveBeenCalledWith('room:join', { type: 'building', id: 'bld-1' });
+    expect(mockSocket.emit).toHaveBeenCalledWith(
+      'room:join',
+      { type: 'building', id: 'bld-1' },
+      expect.any(Function),
+    );
 
     await act(async () => {
       mockSocket.emitEvent('notice:posted', { noticeId: 'n-1' });
@@ -229,5 +233,73 @@ describe('RealtimeProvider socket auth reconnect', () => {
       await Promise.resolve();
     });
     expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: ['maintenance'] });
+  });
+
+  it('stops retrying a room the server denied and retries a transient failure once (#40)', async () => {
+    const mockSocket = makeMockSocket();
+    const results = new Map<string, Array<{ ok: boolean; error?: string }>>();
+    results.set('bld-denied', [{ ok: false, error: 'Forbidden' }]);
+    results.set('bld-flaky', [
+      { ok: false, error: 'Failed to join room' },
+      { ok: false, error: 'Failed to join room' },
+    ]);
+    mockSocket.emit = vi.fn(
+      (_event: string, payload: unknown, ack?: (res: { ok: boolean; error?: string }) => void) => {
+        const id = (payload as { id: string }).id;
+        ack?.(results.get(id)?.shift() ?? { ok: false, error: 'Forbidden' });
+      },
+    );
+    vi.spyOn(SocketModule, 'connectSocket').mockResolvedValue(mockSocket as never);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(AuthModule, 'useAuth').mockReturnValue({
+      status: 'signedIn',
+      user: { id: 'u-1', email: 't@example.com', fullName: 'T', phone: null, emailVerified: true },
+      memberships: [],
+      activeOrg: { membershipId: 'm-1', orgId: 'org-1', orgName: 'Org 1', role: 'tenant', status: 'active' },
+      role: 'tenant',
+      switchOrg: vi.fn(),
+      signOut: vi.fn().mockResolvedValue(undefined),
+    });
+    vi.spyOn(ClientModule, 'apiFetch').mockImplementation(async (url) =>
+      url === '/api/buildings'
+        ? [
+            { id: 'bld-denied', name: 'A' },
+            { id: 'bld-flaky', name: 'B' },
+          ]
+        : [],
+    );
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <RealtimeProvider>
+          <div>child</div>
+        </RealtimeProvider>
+      </QueryClientProvider>,
+    );
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    await act(async () => {
+      mockSocket.emitEvent('connect');
+      await vi.advanceTimersByTimeAsync(10);
+    });
+
+    const joinsFor = (id: string) =>
+      mockSocket.emit.mock.calls.filter((c) => c[0] === 'room:join' && (c[1] as { id: string }).id === id)
+        .length;
+    // Denied: one attempt. Flaky: first attempt plus exactly one retry.
+    expect(joinsFor('bld-denied')).toBe(1);
+    expect(joinsFor('bld-flaky')).toBe(2);
+    expect(warn).toHaveBeenCalledTimes(2);
+
+    // A reconnect re-joins nothing that was refused.
+    await act(async () => {
+      mockSocket.emitEvent('disconnect');
+      mockSocket.emitEvent('connect');
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    expect(joinsFor('bld-denied')).toBe(1);
+    expect(joinsFor('bld-flaky')).toBe(2);
   });
 });

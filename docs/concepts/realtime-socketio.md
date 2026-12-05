@@ -18,19 +18,21 @@ BasaManager solves all three with cookie-authenticated Socket.io, server-verifie
 
 1. **Cookie-Based Handshake Auth (`io.use`)**:
    In [`apps/api/src/realtime/io.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/api/src/realtime/io.ts), `attachRealtime` attaches Socket.io to the Express HTTP server (`cors: { origin: env.APP_URL, credentials: true }`). Before any socket connects:
+   - `allowRequest` refuses the handshake when an `Origin` header is present and is not `APP_URL`'s origin (`isAllowedSocketOrigin`). Browsers always send `Origin`, so a page on another same-site subdomain cannot reuse the `SameSite=Lax` access cookie to open a socket. A request without `Origin` is a non-browser client: it is refused when `APP_ENV` is `staging` or `prod` (nothing legitimate connects that way there) and allowed on `dev`/`test`, where it still needs a valid cookie.
    - Middleware parses the `bm_at` JWT cookie from `socket.handshake.headers.cookie` (`COOKIE_ACCESS_NAME`).
    - Verifies the JWT signature and expiry with `verifyAccessToken`.
    - Unconditionally checks the `sessions` table in Postgres (`prisma.session.findUnique`) to confirm the session (`payload.sid`) still exists and `revokedAt === null`.
    - Rejects unauthenticated or revoked handshakes with `connect_error`.
 2. **Rooms & Authorization**:
-   - On connection, every socket automatically joins `user:${userId}`, `family:${familyId}`, and (for active `landlord` or `caretaker` memberships) `org:${orgId}`.
+   - On connection, every socket automatically joins `user:${userId}` and `family:${familyId}`. Staff sockets also join server-only rooms (`joinStaffRooms`, re-checked once after joining): `org:<orgId>` for every active landlord or caretaker membership (only events safe for every caretaker of the org may ever use it), `org:<orgId>:landlord` for landlords, and `building:<id>:staff` for each building a caretaker is assigned to. Clients can never `room:join` these.
+   - Which room an event goes to decides who sees it. `maintenance:updated` goes to `request:<id>`, `org:<orgId>:landlord` and `building:<buildingId>:staff`; `bill:updated` / `payment:updated` go to the tenant's `user:<id>`, `org:<orgId>:landlord` and the lease building's `building:<id>:staff`. Only `notice:posted` uses the shared `building:<id>` room, because every tenant of the building may see a notice. No event is sent to plain `org:<id>` today: a caretaker of building A sits in it and must not hear building B's bills.
    - Clients can request `room:join` / `room:leave` with `{ type: 'building' | 'request', id: uuid }`. The server validates `canJoinRoom(prisma, userId, type, id)` inside `db.$tx`:
      - For `building:<id>`: landlord owns the org's building, caretaker is in `caretaker_buildings`, or tenant has an `active` or `notice` lease in that building.
      - For `request:<id>`: landlord belongs to the request's org, caretaker is assigned to `request.buildingId` in `caretaker_buildings`, or tenant has a `lease_tenants` link to `request.leaseId`.
-   - When a landlord updates caretaker building assignments, [`apps/api/src/realtime/emit.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/api/src/realtime/emit.ts) (`updateCaretakerBuildingRooms`) immediately moves that caretaker's open sockets between `building:<id>` rooms. When a member is removed, `leaveOrgRoom` removes them from `org:<id>` and `emitSessionRevoked` disconnects sockets; refresh-token reuse detection scopes revocation via `{ onlyFamilyId: session.familyId }`. For maintenance changes, `emitMaintenanceUpdated` broadcasts `maintenance:updated` (`{ requestId, status, eventId }`) directly from the API server after transaction commit to both `request:<id>` and `building:<id>` (which fans out across API instances via the Redis adapter).
+   - When a landlord updates caretaker building assignments, [`apps/api/src/realtime/emit.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/api/src/realtime/emit.ts) (`updateCaretakerBuildingRooms`) immediately moves that caretaker's open sockets between `building:<id>` / `building:<id>:staff` rooms and makes them leave the `request:<id>` rooms of every building they lost (`leaveBuildingRooms`; `canJoinRoom` refuses a rejoin). When a member is removed, `leaveOrgRoom` removes them from `org:<id>` and `emitSessionRevoked` disconnects sockets; refresh-token reuse detection scopes revocation via `{ onlyFamilyId: session.familyId }`. For maintenance changes, `emitMaintenanceUpdated` broadcasts `maintenance:updated` (`{ requestId, status, eventId }`) directly from the API server after transaction commit to `request:<id>`, `org:<orgId>:landlord` and `building:<buildingId>:staff` (which fans out across API instances via the Redis adapter). The worker's `autoCloseRequests` job sends the same event to the same rooms after it closes a request.
 3. **Redis Adapter (API) + Redis Emitter (Worker)**:
    - `attachRealtime` creates two duplicated Redis clients (`pubClient`, `subClient`) and mounts `@socket.io/redis-adapter`.
-   - The worker (`apps/worker/src/jobs/deliverOutbox.ts`) uses `@socket.io/redis-emitter` (`new Emitter(ctx.redis)`) to publish `notification:new` (to `user:<id>`) and domain invalidation events (`bill:updated`, `payment:updated`, `notice:posted`) through Redis without running its own HTTP/WebSocket server.
+   - The worker uses `@socket.io/redis-emitter` through `createGuardedEmitter` ([`apps/worker/src/lib/socketEmitter.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/worker/src/lib/socketEmitter.ts); a failed Redis publish is logged, never thrown) to publish `notification:new` (to `user:<id>`), `bill:updated` / `payment:updated` (from `deliverOutbox`) and `maintenance:updated` (from `autoCloseRequests`) through Redis without running its own HTTP/WebSocket server.
 4. **Lazy Client & Cache Invalidation**:
    - [`apps/web/src/lib/socket.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/web/src/lib/socket.ts) dynamically imports `socket.io-client` (`await import('socket.io-client')`) with `withCredentials: true` only inside [`apps/web/src/app/RealtimeProvider.tsx`](https://github.com/RHRONY05/BasaManager/blob/main/apps/web/src/app/RealtimeProvider.tsx) when `status === 'signedIn'`.
    - `RealtimeProvider` provides `useRealtimeRoom`, `useRealtimeRooms` (reference-counted `room:join` / `room:leave` with automatic re-join on reconnect), and `useLastMaintenanceUpdate()` (2.5-second highlight window).
@@ -47,13 +49,14 @@ sequenceDiagram
   participant R as Redis (Adapter Pub/Sub)
   participant W as Worker (Redis Emitter)
 
-  B->>API: Socket.io handshake (Cookie: bm_at=...)
+  B->>API: Socket.io handshake (Cookie: bm_at=..., Origin)
+  API->>API: allowRequest: Origin equal to APP_URL origin (missing only on dev/test)
   API->>API: verifyAccessToken(bm_at)
   API->>DB: session.findUnique({ id: payload.sid })
   alt Missing token, bad JWT, or session revoked
     API-->>B: connect_error (rejected)
   else Valid active session
-    API->>API: socket.join("user:" + userId), socket.join("family:" + familyId), and org:<id> for staff
+    API->>API: socket.join("user:" + userId), socket.join("family:" + familyId), staff rooms (org, org:landlord, building:staff)
     API-->>B: connect
   end
 
@@ -67,20 +70,22 @@ sequenceDiagram
 ## Gotchas
 
 1. **Cookie `SameSite` and origin alignment**:
-   Socket.io sends `bm_at` automatically because `withCredentials: true` is enabled and Vite proxies `/socket.io` (with `ws: true` in [`apps/web/vite.config.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/web/vite.config.ts)) on the same origin, matching `cors.origin = env.APP_URL`.
+   Socket.io sends `bm_at` automatically because `withCredentials: true` is enabled and Vite proxies `/socket.io` (with `ws: true` in [`apps/web/vite.config.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/web/vite.config.ts)) on the same origin, matching `cors.origin = env.APP_URL`. `cors` only adds headers to long-polling responses; it does not stop a WebSocket upgrade, which is why `allowRequest` checks `Origin` itself. Behind Caddy the browser's `Origin` is passed through unchanged, so it must equal `APP_URL` exactly (scheme, host and port).
 2. **Short-lived `bm_at` during long-lived tabs**:
    Access tokens expire after 15 minutes (`JWT_ACCESS_TTL_SECONDS`). Because Socket.io does not automatically retry handshake middleware rejections, [`RealtimeProvider.tsx`](https://github.com/RHRONY05/BasaManager/blob/main/apps/web/src/app/RealtimeProvider.tsx) catches auth `connect_error` events, invokes the single-flight `runSingleFlightRefresh('/socket.io')` from [`client.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/web/src/lib/api/client.ts), and calls `socket.connect()` with capped exponential backoff (stopping cleanly if refresh fails/session is signed out).
 3. **Socket events are best-effort signals, not source of truth**:
    Socket.io payloads only carry IDs and summaries (never sensitive amounts or secrets), and trigger a TanStack Query refetch. If a client was offline when `notification:new` fired, the notification is still safely stored in Postgres (`notifications`) and loads on next focus or page load.
 4. **Session revocation must check Postgres, not just JWT expiry**:
    Because JWTs are stateless until they expire, `io.use` explicitly queries `prisma.session.findUnique` so a revoked session cannot open a new socket before its 15-minute JWT expires, while `emitSessionRevoked` kicks already-connected sockets immediately.
+5. **Room membership is fixed at join time**:
+   `canJoinRoom` runs once, when the socket joins. When access is lost later (caretaker unassigned, membership removed; lease end is scheduled for V15), the server must actively remove the user's sockets (`updateCaretakerBuildingRooms` / `leaveBuildingRooms` / `leaveOrgRoom` + `emitSessionRevoked`); otherwise the open tab keeps hearing that building until it reconnects.
 
 ## Where in code
 
-- [`apps/api/src/realtime/io.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/api/src/realtime/io.ts): `attachRealtime`, `bm_at` cookie handshake auth, `user:<id>` / `family:<id>` / staff `org:<id>` auto-join, `canJoinRoom`, and Redis adapter setup.
-- [`apps/api/src/realtime/emit.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/api/src/realtime/emit.ts): `emitSessionRevoked`, `leaveOrgRoom`, `updateCaretakerBuildingRooms`, and `emitMaintenanceUpdated` (`request:<id>` + `building:<id>`).
+- [`apps/api/src/realtime/io.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/api/src/realtime/io.ts): `attachRealtime`, `bm_at` cookie handshake auth, `allowRequest` Origin check, `user:<id>` / `family:<id>` / staff rooms auto-join (`joinStaffRooms`), `canJoinRoom`, and Redis adapter setup.
+- [`apps/api/src/realtime/emit.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/api/src/realtime/emit.ts): `rooms` (re-exported from `packages/shared/src/realtime/rooms.ts`, which also holds `maintenanceUpdatedRooms` and `staffRooms`; API and worker share it), `emitSessionRevoked`, `leaveOrgRoom`, `leaveBuildingRooms`, `updateCaretakerBuildingRooms`, `emitNoticePosted` (`building:<id>`) and `emitMaintenanceUpdated` (`request:<id>` + `org:<id>:landlord` + `building:<id>:staff`).
 - [`apps/api/src/server.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/api/src/server.ts): Calls `attachRealtime` on boot and `realtime.close()` on graceful shutdown.
-- [`apps/worker/src/jobs/deliverOutbox.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/worker/src/jobs/deliverOutbox.ts): `resolveEmitter` (`@socket.io/redis-emitter`) emitting `notification:new`, `bill:updated`, `payment:updated`, and `notice:posted`.
+- [`apps/worker/src/jobs/deliverOutbox.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/worker/src/jobs/deliverOutbox.ts): `resolveEmitter` emitting `notification:new`, `bill:updated` and `payment:updated` (staff rooms from `staffRooms(orgId, buildingId)` in `@bm/shared`; all rooms of one event go in a single `emitter.to([...])` so a socket in two of them hears it once); [`autoCloseRequests.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/worker/src/jobs/autoCloseRequests.ts) emits `maintenance:updated`.
 - [`apps/web/src/lib/socket.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/web/src/lib/socket.ts): Lazy dynamic import of `socket.io-client`.
 - [`apps/web/src/app/RealtimeProvider.tsx`](https://github.com/RHRONY05/BasaManager/blob/main/apps/web/src/app/RealtimeProvider.tsx): Lifecycle management, TanStack Query invalidation, `session:revoked` sign-out, and reconnect indicator.
 - [`apps/api/test/auth/realtime.int.test.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/api/test/auth/realtime.int.test.ts) & [`tests/e2e/notifications.spec.ts`](https://github.com/RHRONY05/BasaManager/blob/main/tests/e2e/notifications.spec.ts): Integration and E2E tests proving cookie handshake auth, revocation kick, and live bell updates.
@@ -103,6 +108,11 @@ The API server mounts <code>@socket.io/redis-adapter</code>, and the worker uses
 </details>
 
 <details>
-<summary>4. Why does <code>apps/web/src/lib/socket.ts</code> use a dynamic <code>import('socket.io-client')</code>?</summary>
+<summary>4. Why is <code>maintenance:updated</code> not sent to <code>building:&lt;id&gt;</code> even though tenants of that building may watch it?</summary>
+Every tenant with an active lease in the building joins <code>building:&lt;id&gt;</code> to receive notices. Sending a request's status there would show tenant A the ids, status and timing of tenant B's requests; the only protection would be a filter in A's own JavaScript. The event goes to <code>request:&lt;id&gt;</code> (only the request's own tenants may join), <code>org:&lt;id&gt;:landlord</code> and <code>building:&lt;id&gt;:staff</code> (both joined by the server, never by the client).
+</details>
+
+<details>
+<summary>5. Why does <code>apps/web/src/lib/socket.ts</code> use a dynamic <code>import('socket.io-client')</code>?</summary>
 Public routes like <code>/</code> and <code>/login</code> do not connect to Socket.io. Dynamic import splits <code>socket.io-client</code> into an async chunk so unauthenticated visitors pay zero extra bytes on initial load, keeping bundle budgets small.
 </details>

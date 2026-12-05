@@ -413,4 +413,54 @@ describe('MaintenancePage', () => {
     });
     expect(screen.queryByRole('button', { name: /assign to me/i })).not.toBeInTheDocument();
   });
+
+  describe('closed query failure (#39)', () => {
+    const stubClosedFailure = () => {
+      vi.spyOn(ClientModule, 'apiFetch').mockImplementation(async (url) => {
+        if (url === '/api/buildings') return [];
+        if (url === '/api/org/members') return [];
+        return {};
+      });
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockImplementation(async (url: string) => {
+          if (String(url).includes('status=closed')) {
+            return {
+              ok: false,
+              status: 500,
+              statusText: 'Server Error',
+              json: async () => ({
+                error: { code: 'INTERNAL', message: 'Closed failed', requestId: 'r-3' },
+              }),
+            };
+          }
+          return { ok: true, json: async () => ({ data: [], page: { nextCursor: null } }) };
+        }),
+      );
+    };
+
+    it('shows the closed error and retry instead of the empty state when no active requests', async () => {
+      stubClosedFailure();
+      renderPage();
+
+      await waitFor(() => {
+        expect(screen.getAllByText(/couldn't load closed requests/i).length).toBeGreaterThan(0);
+      });
+      expect(screen.getAllByRole('button', { name: /retry/i }).length).toBeGreaterThan(0);
+    });
+
+    it('shows ErrorState with retry on the mobile Closed chip', async () => {
+      stubClosedFailure();
+      renderPage();
+
+      await waitFor(() => {
+        expect(screen.getAllByText(/couldn't load closed requests/i).length).toBeGreaterThan(0);
+      });
+      fireEvent.click(screen.getByRole('button', { name: /^closed/i }));
+      await waitFor(() => {
+        expect(screen.getAllByRole('alert').length).toBeGreaterThanOrEqual(2);
+      });
+      expect(screen.queryByText(/no maintenance requests/i)).not.toBeInTheDocument();
+    });
+  });
 });

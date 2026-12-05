@@ -1,4 +1,5 @@
 import type { Server as SocketIOServer } from 'socket.io';
+import { maintenanceUpdatedRooms, rooms } from '@bm/shared/realtime/rooms';
 
 let ioInstance: SocketIOServer | null = null;
 
@@ -9,6 +10,8 @@ export function setRealtimeServer(io: SocketIOServer | null): void {
 export function getRealtimeServer(): SocketIOServer | null {
   return ioInstance;
 }
+
+export { rooms };
 
 export interface EmitSessionRevokedOptions {
   onlyFamilyId?: string;
@@ -26,7 +29,7 @@ export async function emitSessionRevoked(userId: string, options?: EmitSessionRe
     await ioInstance.in(familyRoom).disconnectSockets(true);
     return;
   }
-  const userRoom = `user:${userId}`;
+  const userRoom = rooms.user(userId);
   const target = options?.exceptFamilyId
     ? ioInstance.in(userRoom).except(`family:${options.exceptFamilyId}`)
     : ioInstance.in(userRoom);
@@ -35,45 +38,66 @@ export async function emitSessionRevoked(userId: string, options?: EmitSessionRe
 }
 
 /**
- * Re-joins or leaves building rooms for all open sockets of a caretaker user.
+ * Removes every open socket of a user from the given building rooms (shared + staff) and request rooms.
+ * Called when the user loses access to them (caretaker unassigned, lease ended); `canJoinRoom` refuses a rejoin.
+ */
+export async function leaveBuildingRooms(
+  userId: string,
+  buildingIds: string[],
+  requestIds: string[] = [],
+): Promise<void> {
+  if (!ioInstance) return;
+  const leave = [
+    ...buildingIds.flatMap((id) => [rooms.building(id), rooms.buildingStaff(id)]),
+    ...requestIds.map((id) => rooms.request(id)),
+  ];
+  if (leave.length > 0) {
+    await ioInstance.in(rooms.user(userId)).socketsLeave(leave);
+  }
+}
+
+/**
+ * Re-joins or leaves building rooms for all open sockets of a caretaker after their assignments change.
+ * Sockets leave the shared and staff rooms of every removed building plus the request rooms inside them,
+ * and join the shared and staff rooms of every assigned building.
  */
 export async function updateCaretakerBuildingRooms(
   userId: string,
   newBuildingIds: string[],
-  allOrgBuildingIds: string[],
+  removedBuildingIds: string[],
+  removedRequestIds: string[] = [],
 ): Promise<void> {
   if (!ioInstance) return;
-  const userRoom = `user:${userId}`;
-  const leaveRooms = allOrgBuildingIds
-    .filter((id) => !newBuildingIds.includes(id))
-    .map((id) => `building:${id}`);
-  const joinRooms = newBuildingIds.map((id) => `building:${id}`);
-
-  if (leaveRooms.length > 0) {
-    await ioInstance.in(userRoom).socketsLeave(leaveRooms);
-  }
+  await leaveBuildingRooms(
+    userId,
+    removedBuildingIds.filter((id) => !newBuildingIds.includes(id)),
+    removedRequestIds,
+  );
+  const joinRooms = newBuildingIds.flatMap((id) => [rooms.building(id), rooms.buildingStaff(id)]);
   if (joinRooms.length > 0) {
-    await ioInstance.in(userRoom).socketsJoin(joinRooms);
+    await ioInstance.in(rooms.user(userId)).socketsJoin(joinRooms);
   }
 }
 
 /**
  * Emits `notice:posted` to every connected socket in the building room after a notice is committed.
+ * The shared building room is right here: tenants of the building and its staff all see the notice.
  */
 export function emitNoticePosted(buildingId: string, noticeId: string): void {
   if (!ioInstance) return;
-  ioInstance.to(`building:${buildingId}`).emit('notice:posted', { noticeId });
+  ioInstance.to(rooms.building(buildingId)).emit('notice:posted', { noticeId });
 }
 
 /**
- * Removes all sockets of a user from an organisation room when their membership is revoked/removed.
+ * Removes all sockets of a user from an organisation's rooms when their membership is revoked/removed.
  */
 export async function leaveOrgRoom(userId: string, orgId: string): Promise<void> {
   if (!ioInstance) return;
-  await ioInstance.in(`user:${userId}`).socketsLeave(`org:${orgId}`);
+  await ioInstance.in(rooms.user(userId)).socketsLeave([rooms.org(orgId), rooms.orgLandlord(orgId)]);
 }
 
 export interface MaintenanceUpdatedPayload {
+  orgId: string;
   requestId: string;
   buildingId: string;
   status: string;
@@ -81,16 +105,13 @@ export interface MaintenanceUpdatedPayload {
 }
 
 /**
- * Emits maintenance:updated to the request room and its building room after commit.
+ * Emits maintenance:updated after commit (rooms from `maintenanceUpdatedRooms` in @bm/shared).
  */
 export function emitMaintenanceUpdated(payload: MaintenanceUpdatedPayload): void {
   if (!ioInstance) return;
-  ioInstance
-    .to(`request:${payload.requestId}`)
-    .to(`building:${payload.buildingId}`)
-    .emit('maintenance:updated', {
-      requestId: payload.requestId,
-      status: payload.status,
-      eventId: payload.eventId,
-    });
+  ioInstance.to(maintenanceUpdatedRooms(payload)).emit('maintenance:updated', {
+    requestId: payload.requestId,
+    status: payload.status,
+    eventId: payload.eventId,
+  });
 }

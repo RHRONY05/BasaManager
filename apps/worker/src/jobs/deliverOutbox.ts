@@ -1,10 +1,10 @@
 import nodemailer from 'nodemailer';
 import * as webpush from 'web-push';
-import { Emitter } from '@socket.io/redis-emitter';
 import { tsImport } from 'tsx/esm/api';
-import { formatMoney, resolvePreferences, type NotificationType } from '@bm/shared';
+import { formatMoney, resolvePreferences, staffRooms, type NotificationType } from '@bm/shared';
 import type { Job, JobContext } from './index.js';
 import { withJobLock } from '../lib/jobLock.js';
+import { createGuardedEmitter, sanitizeError, type SocketEmitter } from '../lib/socketEmitter.js';
 
 type RenderOutboxEmailFn = (
   type: string,
@@ -60,11 +60,7 @@ export interface PushSender {
   sendNotification(subscription: PushSubscriptionInput, payload: string): Promise<unknown>;
 }
 
-export interface SocketEmitter {
-  to(room: string): {
-    emit(event: string, data: unknown): unknown;
-  };
-}
+export type { SocketEmitter };
 
 export interface DeliverOutboxDeps {
   emailSender?: EmailSender | null;
@@ -250,14 +246,7 @@ function getHttpStatusCode(err: unknown): number | undefined {
   return undefined;
 }
 
-export function sanitizeOutboxError(err: unknown): string {
-  const raw = err instanceof Error ? err.message : String(err);
-  const redacted = raw
-    .replace(/(\b(?:token|key|secret|password|auth)=)[^&\s]+/gi, '$1[REDACTED]')
-    .replace(/(smtps?:\/\/)[^@\s]+@/gi, '$1[REDACTED]@')
-    .replace(/(Bearer\s+)[A-Za-z0-9._-]+/gi, '$1[REDACTED]');
-  return redacted.length > 500 ? `${redacted.slice(0, 497)}...` : redacted;
-}
+export const sanitizeOutboxError = sanitizeError;
 
 function resolveEmailSender(ctx: JobContext, deps?: DeliverOutboxDeps): EmailSender | null {
   if (deps && 'emailSender' in deps) {
@@ -295,18 +284,7 @@ function resolveEmitter(ctx: JobContext, deps?: DeliverOutboxDeps): SocketEmitte
   if (deps && 'emitter' in deps) {
     return deps.emitter ?? null;
   }
-  if (!ctx.redis) return null;
-  const guardedRedis = {
-    publish: (ch: string, msg: string | Buffer) =>
-      ctx.redis.publish(ch, msg).catch((err: unknown) => {
-        ctx.logger.warn(
-          { errName: err instanceof Error ? err.name : undefined, errMessage: sanitizeOutboxError(err) },
-          'Socket emit publish failed',
-        );
-        return 0;
-      }),
-  };
-  return new Emitter(guardedRedis) as unknown as SocketEmitter;
+  return createGuardedEmitter(ctx);
 }
 
 function dedupeRecipients(targets: RecipientTarget[]): RecipientTarget[] {
@@ -501,6 +479,7 @@ async function resolveDeliveryPlan(
   ctx: JobContext,
   row: ClaimedOutboxRow,
   effectiveOrgId: string | null,
+  now: Date,
 ): Promise<DeliveryPlan | null> {
   const payload = stripDeliveryProgress(asRecord(row.payload));
 
@@ -650,7 +629,13 @@ async function resolveDeliveryPlan(
 
       const leaseInfo = leaseId
         ? await resolveLeaseTenants(ctx.prisma, effectiveOrgId, leaseId)
-        : { found: true, tenants: [] as RecipientTarget[], unitLabel: undefined, buildingName: undefined };
+        : {
+            found: true,
+            tenants: [] as RecipientTarget[],
+            unitLabel: undefined,
+            buildingId: undefined,
+            buildingName: undefined,
+          };
       if (leaseId && !leaseInfo.found) {
         ctx.logger.warn(
           { outboxId: row.id, type: row.type, orgId: effectiveOrgId, leaseId },
@@ -678,7 +663,7 @@ async function resolveDeliveryPlan(
       }
 
       const socketRooms = [
-        `org:${effectiveOrgId}`,
+        ...staffRooms(effectiveOrgId, leaseInfo.buildingId),
         ...leaseInfo.tenants.filter((t) => t.userId).map((t) => `user:${t.userId!}`),
       ];
 
@@ -763,7 +748,7 @@ async function resolveDeliveryPlan(
 
       const leaseInfo = leaseId
         ? await resolveLeaseTenants(ctx.prisma, effectiveOrgId, leaseId)
-        : { found: true, tenants: [] as RecipientTarget[], unitLabel: undefined };
+        : { found: true, tenants: [] as RecipientTarget[], unitLabel: undefined, buildingId: undefined };
       if (leaseId && !leaseInfo.found) {
         ctx.logger.warn(
           { outboxId: row.id, type: row.type, orgId: effectiveOrgId, leaseId },
@@ -794,7 +779,7 @@ async function resolveDeliveryPlan(
       }
 
       const socketRooms = [
-        `org:${effectiveOrgId}`,
+        ...staffRooms(effectiveOrgId, leaseInfo.buildingId),
         ...recipients.filter((r) => r.userId).map((r) => `user:${r.userId!}`),
       ];
 
@@ -872,7 +857,7 @@ async function resolveDeliveryPlan(
       const body = `${tenantName}${unitInfo} submitted a ${method ?? 'manual'} payment claim${amountLabel ? ` of ${amountLabel}` : ''}${reference ? ` (Ref: ${reference})` : ''}.`;
 
       const socketRooms = [
-        `org:${effectiveOrgId}`,
+        ...staffRooms(effectiveOrgId, leaseInfo.buildingId),
         ...leaseInfo.tenants.filter((t) => t.userId).map((t) => `user:${t.userId!}`),
       ];
 
@@ -1040,7 +1025,7 @@ async function resolveDeliveryPlan(
           );
           return null;
         }
-        if (notice.expiresAt && notice.expiresAt.getTime() <= Date.now()) {
+        if (notice.expiresAt && notice.expiresAt.getTime() <= now.getTime()) {
           ctx.logger.info(
             { outboxId: row.id, type: row.type, orgId: effectiveOrgId, noticeId },
             'Notice expired before delivery; skipping',
@@ -1454,7 +1439,7 @@ export async function runDeliverOutbox(
         }
       }
 
-      const plan = await resolveDeliveryPlan(ctx, row, effectiveOrgId);
+      const plan = await resolveDeliveryPlan(ctx, row, effectiveOrgId, nowFn());
       if (!plan) {
         if (await markOutboxDoneCas(ctx.prisma, row, ctx.logger)) {
           stats.skipped++;
@@ -1581,9 +1566,8 @@ export async function runDeliverOutbox(
           }
           if (!wasSocketEmitted) {
             for (const broadcast of plan.socketEvents) {
-              for (const room of broadcast.rooms) {
-                emitter.to(room).emit(broadcast.event, broadcast.data);
-              }
+              // One emit to all rooms so a socket in several of them (user + staff rooms) hears it once (#46).
+              emitter.to(broadcast.rooms).emit(broadcast.event, broadcast.data);
             }
           }
         } catch (emitErr) {

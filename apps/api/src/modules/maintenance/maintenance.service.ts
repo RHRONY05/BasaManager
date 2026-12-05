@@ -131,11 +131,54 @@ function formatEvent(event: EventWithActor): MaintenanceEventResponse {
   };
 }
 
-function buildCursorWhere(cursorRow: {
+/**
+ * List orderings (04-API.md "Maintenance", issue #38):
+ *  - closed: `status=closed`, most recently closed first (closedAt desc, id desc)
+ *  - newest: tenant callers, newest request first (createdAt desc, id desc)
+ *  - queue:  staff working queue, urgent > normal > low, then oldest first (createdAt asc, id asc)
+ * The cursor is the id of the last item; `buildCursorWhere` returns the rows strictly after it in the same order.
+ */
+type ListOrder = 'closed' | 'newest' | 'queue';
+
+const ORDER_BY: Record<ListOrder, Prisma.MaintenanceRequestOrderByWithRelationInput[]> = {
+  closed: [{ closedAt: { sort: 'desc', nulls: 'last' } }, { id: 'desc' }],
+  newest: [{ createdAt: 'desc' }, { id: 'desc' }],
+  queue: [{ priority: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }],
+};
+
+interface CursorRow {
   id: string;
   priority: MaintenancePriority;
   createdAt: Date;
-}): Prisma.MaintenanceRequestWhereInput {
+  closedAt: Date | null;
+}
+
+function buildCursorWhere(order: ListOrder, cursorRow: CursorRow): Prisma.MaintenanceRequestWhereInput {
+  if (order === 'closed') {
+    // nulls sort last: after a dated row come older dates and every null; after a null row only nulls with a lower id
+    if (cursorRow.closedAt === null) {
+      return { closedAt: null, id: { lt: cursorRow.id } };
+    }
+    return {
+      OR: [
+        { closedAt: { lt: cursorRow.closedAt } },
+        { closedAt: cursorRow.closedAt, id: { lt: cursorRow.id } },
+        { closedAt: null },
+      ],
+    };
+  }
+  if (order === 'newest') {
+    return {
+      OR: [
+        { createdAt: { lt: cursorRow.createdAt } },
+        { createdAt: cursorRow.createdAt, id: { lt: cursorRow.id } },
+      ],
+    };
+  }
+  return buildQueueCursorWhere(cursorRow);
+}
+
+function buildQueueCursorWhere(cursorRow: CursorRow): Prisma.MaintenanceRequestWhereInput {
   const samePriorityAfter: Prisma.MaintenanceRequestWhereInput = {
     priority: cursorRow.priority,
     OR: [
@@ -457,6 +500,7 @@ export class MaintenanceService {
     });
 
     emitMaintenanceUpdated({
+      orgId: ctx.orgId,
       requestId: result.request.id,
       buildingId: result.request.buildingId,
       status: result.request.status,
@@ -524,6 +568,8 @@ export class MaintenanceService {
       }
 
       let where: Prisma.MaintenanceRequestWhereInput = visibilityWhere;
+      const listOrder: ListOrder =
+        query.status === 'closed' ? 'closed' : ctx.role === 'tenant' ? 'newest' : 'queue';
 
       if (query.cursor) {
         if (!isUuid(query.cursor)) {
@@ -531,19 +577,19 @@ export class MaintenanceService {
         }
         const cursorRow = await tx.maintenanceRequest.findFirst({
           where: { ...visibilityWhere, id: query.cursor },
-          select: { id: true, priority: true, createdAt: true },
+          select: { id: true, priority: true, createdAt: true, closedAt: true },
         });
         if (!cursorRow) {
           return { items: [], nextCursor: null };
         }
         where = {
-          AND: [visibilityWhere, buildCursorWhere(cursorRow)],
+          AND: [visibilityWhere, buildCursorWhere(listOrder, cursorRow)],
         };
       }
 
       const rows = await tx.maintenanceRequest.findMany({
         where,
-        orderBy: [{ priority: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }],
+        orderBy: ORDER_BY[listOrder],
         take: limit + 1,
         include: REQUEST_INCLUDE,
       });
@@ -694,6 +740,7 @@ export class MaintenanceService {
     });
 
     emitMaintenanceUpdated({
+      orgId: ctx.orgId,
       requestId: result.request.id,
       buildingId: result.request.buildingId,
       status: result.request.status,
@@ -804,6 +851,7 @@ export class MaintenanceService {
     });
 
     emitMaintenanceUpdated({
+      orgId: ctx.orgId,
       requestId: result.request.id,
       buildingId: result.request.buildingId,
       status: result.request.status,
@@ -889,6 +937,7 @@ export class MaintenanceService {
     });
 
     emitMaintenanceUpdated({
+      orgId: ctx.orgId,
       requestId,
       buildingId: result.buildingId,
       status: result.status,

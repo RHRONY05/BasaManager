@@ -7,6 +7,7 @@ import {
   insertInvite,
   uiLogin,
   uniqueEmail,
+  withOwnerDb,
 } from '../helpers/e2e-auth';
 
 /** Signs a fresh user of `role` in (the role pages are behind real auth since V5). A new org per call. */
@@ -357,11 +358,122 @@ test.describe('UI States Specs', () => {
     expect(cls).toBeLessThan(0.05);
   });
 
-  // enabled in V5 (first mutation)
-  test.skip('check 5: mutation pending - button is disabled and shows progress', async () => {});
+  /** Landlord with one building and two open maintenance requests (urgent + low), seeded straight into the DB. */
+  async function seedLandlordWithRequests(): Promise<{ email: string; password: string; urgentId: string }> {
+    await clearRateLimits();
+    const landlord = await createVerifiedLandlord();
+    let urgentId = '';
+    await withOwnerDb(async (db) => {
+      const {
+        rows: [m],
+      } = await db.query(
+        `select m.org_id, m.user_id from users u join memberships m on m.user_id = u.id where u.email = $1`,
+        [landlord.email],
+      );
+      const orgId = String(m?.['org_id']);
+      const userId = String(m?.['user_id']);
+      const {
+        rows: [b],
+      } = await db.query(
+        `insert into buildings (org_id, name, address, area, city, electricity_rate_poisha, bill_day, due_day, grace_days)
+         values ($1, 'State Tower', 'Road 3', 'Banani', 'Dhaka', 900, 1, 10, 2) returning id`,
+        [orgId],
+      );
+      const {
+        rows: [u],
+      } = await db.query(
+        `insert into units (org_id, building_id, label, floor, type, default_rent_poisha, electricity_mode)
+         values ($1, $2, '4A', 4, 'family_flat', 1800000, 'none') returning id`,
+        [orgId, b?.['id']],
+      );
+      const {
+        rows: [l],
+      } = await db.query(
+        `insert into leases (org_id, unit_id, start_date, monthly_rent_poisha, deposit_poisha, status, created_by)
+         values ($1, $2, '2026-10-01', 1800000, 3600000, 'active', $3) returning id`,
+        [orgId, u?.['id'], userId],
+      );
+      const rows: Array<[string, string]> = [
+        ['urgent', 'Urgent lift stuck'],
+        ['low', 'Low priority paint touch-up'],
+      ];
+      for (const [priority, title] of rows) {
+        const {
+          rows: [r],
+        } = await db.query(
+          `insert into maintenance_requests (org_id, building_id, unit_id, lease_id, created_by, category, priority, title, description, status)
+           values ($1, $2, $3, $4, $5, 'other', $6, $7, 'Seeded by states e2e', 'open') returning id`,
+          [orgId, b?.['id'], u?.['id'], l?.['id'], userId, priority, title],
+        );
+        if (priority === 'urgent') urgentId = String(r?.['id']);
+      }
+    });
+    return { ...landlord, urgentId };
+  }
 
-  // enabled in V6 (first filter)
-  test.skip('check 6: filters - old results stay visible dimmed with aria-busy', async () => {});
+  test('check 5: mutation pending - button is disabled and shows progress', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const seeded = await seedLandlordWithRequests();
+    await uiLogin(page, seeded.email, seeded.password, /\/l$/);
+    await page.goto(`/l/maintenance?request=${seeded.urgentId}`);
+
+    const box = page.getByLabel('Comment');
+    await expect(box).toBeVisible();
+    await box.fill('Plumber arrives tomorrow');
+
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route('**/api/maintenance/*/comments', async (route) => {
+      await gate;
+      await route.continue();
+    });
+
+    const send = page.getByRole('button', { name: 'Send' });
+    await expect(send).toBeEnabled();
+    await send.click();
+
+    // While the POST is held: disabled, aria-busy, spinner shown (no double submit possible).
+    await expect(send).toBeDisabled({ timeout: 300 });
+    await expect(send).toHaveAttribute('aria-busy', 'true');
+    await expect(send.locator('.spinner')).toBeVisible();
+
+    release();
+    await expect(page.getByText('Plumber arrives tomorrow').first()).toBeVisible();
+    await expect(send.locator('.spinner')).toHaveCount(0);
+  });
+
+  test('check 6: filters - old results stay visible dimmed with aria-busy', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const seeded = await seedLandlordWithRequests();
+    const shown = (text: string) => page.getByText(text).locator('visible=true').first();
+    await uiLogin(page, seeded.email, seeded.password, /\/l$/);
+    await page.goto('/l/maintenance');
+    await expect(shown('Urgent lift stuck')).toBeVisible();
+
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route('**/api/maintenance?**', async (route) => {
+      await gate;
+      await route.continue();
+    });
+
+    await page.getByLabel('Priority').selectOption('low');
+
+    // Old results remain on screen, dimmed and marked busy, while the filtered request is in flight.
+    const refreshing = page.locator('main .is-refreshing[aria-busy="true"]');
+    await expect(refreshing).toBeVisible({ timeout: 500 });
+    await expect(refreshing.getByText('Urgent lift stuck').locator('visible=true').first()).toBeVisible();
+    await expect(page.locator('main [data-skeleton]')).toHaveCount(0);
+
+    release();
+    await expect(page.getByText('Urgent lift stuck').locator('visible=true')).toHaveCount(0);
+    await expect(shown('Low priority paint touch-up')).toBeVisible();
+    await expect(page.locator('main .is-refreshing')).toHaveCount(0);
+  });
 
   test('check 7: pay result page renders without layout shift', async ({ page }) => {
     await signInAs(page, 'tenant');

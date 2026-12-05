@@ -358,6 +358,11 @@ export class OrgsService {
         }
       }
 
+      const previous = await tx.caretakerBuilding.findMany({
+        where: { orgId: tenantCtx.orgId!, membershipId },
+        select: { buildingId: true },
+      });
+
       await tx.caretakerBuilding.deleteMany({
         where: {
           orgId: tenantCtx.orgId!,
@@ -383,16 +388,34 @@ export class OrgsService {
         select: { id: true },
       });
 
+      // Buildings the caretaker just lost: their sockets must also leave the request rooms inside them (#40)
+      const unassignedBuildingIds = previous
+        .map((p) => p.buildingId)
+        .filter((id) => !data.buildingIds.includes(id));
+      const unassignedRequests =
+        unassignedBuildingIds.length > 0
+          ? await tx.maintenanceRequest.findMany({
+              where: { orgId: tenantCtx.orgId!, buildingId: { in: unassignedBuildingIds } },
+              select: { id: true },
+            })
+          : [];
+
       return {
         membershipId,
         userId: m.userId,
         buildingIds: data.buildingIds,
-        allOrgBuildingIds: allBuildings.map((b) => b.id),
+        removedBuildingIds: [...new Set([...allBuildings.map((b) => b.id), ...unassignedBuildingIds])],
+        removedRequestIds: unassignedRequests.map((r) => r.id),
       };
     });
 
     if (result.userId) {
-      await updateCaretakerBuildingRooms(result.userId, result.buildingIds, result.allOrgBuildingIds);
+      await updateCaretakerBuildingRooms(
+        result.userId,
+        result.buildingIds,
+        result.removedBuildingIds,
+        result.removedRequestIds,
+      );
     }
 
     return { membershipId: result.membershipId, buildingIds: result.buildingIds };
