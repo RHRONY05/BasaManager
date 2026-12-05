@@ -270,6 +270,11 @@ describe('V15 T3: settlement preview and end lease (Rule 7)', () => {
       expect(lease.end_date).toBe(MOVE_OUT);
       expect(lease.settlement_json.settlementPoisha).toBe(1664300);
 
+      // The web needs the settlement PDF's file id: in the end response, and on every later GET of the lease.
+      expect(d.settlementFileId).toEqual(expect.any(String));
+      const reread = await w.landlord.agent.get(`/api/leases/${w.leaseId}`);
+      expect(reread.body.data.settlementFileId).toBe(d.settlementFileId);
+
       // the final prorated bill: Feb 2027, issued, one rent line of 5,357
       const bills = await q<{ id: string; status: string; total_poisha: string; issued_at: Date | null }>(
         `select id, status, total_poisha::text, issued_at from bills where lease_id=$1 and period_month='2027-02-01'`,

@@ -43,6 +43,7 @@ export interface RawLeaseData {
   startDate: Date | string;
   endDate?: Date | string | null;
   noticeDate?: Date | string | null;
+  settlementJson?: unknown;
   monthlyRentPoisha: bigint | number;
   depositPoisha: bigint | number;
   householdSize: number;
@@ -62,6 +63,15 @@ export interface RawLeaseData {
   charges?: RawLeaseCharge[];
   tenants?: RawLeaseTenant[];
   depositEntries?: RawDepositEntry[];
+}
+
+/** The settlement PDF's file id is kept inside leases.settlement_json by the end-lease transaction. */
+function settlementFileIdOf(json: unknown): string | null {
+  if (json && typeof json === 'object' && 'fileId' in json) {
+    const id = (json as { fileId?: unknown }).fileId;
+    return typeof id === 'string' ? id : null;
+  }
+  return null;
 }
 
 export function toLeaseDto(lease: RawLeaseData) {
@@ -108,6 +118,7 @@ export function toLeaseDto(lease: RawLeaseData) {
     startDate: startDateStr,
     endDate: endDateStr,
     noticeDate: noticeDateStr,
+    settlementFileId: settlementFileIdOf(lease.settlementJson),
     monthlyRentPoisha: Number(lease.monthlyRentPoisha),
     depositPoisha: Number(lease.depositPoisha),
     depositHeldPoisha,

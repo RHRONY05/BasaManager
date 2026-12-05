@@ -17,6 +17,7 @@ import {
   tokenFromMail,
   withOwnerDb,
 } from '../helpers/e2e-auth';
+import { createLeaseWorld } from '../helpers/e2e-lease';
 
 /**
  * Every routed page, taken from the one list the router is tested against (ROUTE_PATHS), so a new page
@@ -1280,6 +1281,127 @@ test.describe('V14 Dashboards, Reports & Admin Layout Audit', () => {
           await scenario.setup(page, lng === 'en-XA' ? '?lng=en-XA' : '');
 
           for (const width of V14_WIDTHS) {
+            await page.setViewportSize({ width, height: 844 });
+            const violations = await auditLayout(page);
+            if (violations.length > 0) {
+              console.error(
+                `Layout violations in "${scenario.name}" (${width}px, ${colorScheme}, ${lng}):`,
+                JSON.stringify(violations, null, 2),
+              );
+            }
+            expect(violations, `${scenario.name} at ${width}px`).toEqual([]);
+          }
+        });
+      }
+    }
+  }
+});
+
+test.describe('V15 Move-out & account deletion layout (stress states)', () => {
+  const V15_WIDTHS = [320, 360, 390, 414, 768, 1440];
+  let world: Awaited<ReturnType<typeof createLeaseWorld>>;
+  let noticeWorld: Awaited<ReturnType<typeof createLeaseWorld>>;
+
+  test.beforeAll(async () => {
+    world = await createLeaseWorld({
+      tenantName: STRESS_NAMES[0],
+      buildingName: STRESS_BUILDING,
+      depositPoisha: 12500000,
+      unpaidBills: [['2027-01-01', 200000]],
+    });
+    noticeWorld = await createLeaseWorld({ tenantName: STRESS_NAMES[2], buildingName: STRESS_BUILDING });
+    // The tenant of this lease has already given notice, so the banner state is audited too.
+    await withOwnerDb(async (db) => {
+      await db.query(
+        `update leases set status = 'notice', notice_date = '2026-12-01', end_date = '2027-02-15' where id = $1`,
+        [noticeWorld.leaseId],
+      );
+    });
+  });
+
+  const V15_SCENARIOS = [
+    {
+      name: 'landlord lease detail with action buttons',
+      setup: async (page: Page, q: string) => {
+        await uiLogin(page, world.landlord.email, world.landlord.password);
+        await page.goto(`/l/leases/${world.leaseId}${q}`);
+        await page.getByTestId('end-lease-btn').waitFor();
+      },
+    },
+    {
+      name: 'give notice dialog with a validation error',
+      setup: async (page: Page, q: string) => {
+        await uiLogin(page, world.landlord.email, world.landlord.password);
+        await page.goto(`/l/leases/${world.leaseId}${q}`);
+        await page.getByTestId('give-notice-btn').click();
+        const dialog = page.getByRole('dialog');
+        await dialog.locator('input[type="date"]').fill('2020-01-01');
+        await dialog.locator('button[type="submit"]').click();
+        await dialog.getByRole('alert').waitFor();
+      },
+    },
+    {
+      name: 'end lease dialog with the settlement preview',
+      setup: async (page: Page, q: string) => {
+        await uiLogin(page, world.landlord.email, world.landlord.password);
+        await page.goto(`/l/leases/${world.leaseId}${q}`);
+        await page.getByTestId('end-lease-btn').click();
+        const dialog = page.getByRole('dialog');
+        await dialog.locator('input[type="date"]').fill('2027-02-15');
+        await dialog.getByTestId('settlement-breakdown').waitFor();
+      },
+    },
+    {
+      name: 'tenant lease page with notice banner',
+      setup: async (page: Page, q: string) => {
+        await uiLogin(page, noticeWorld.tenantEmail, GOOD_PASSWORD, /\/t$/);
+        await page.goto(`/t/lease${q}`);
+        await page.getByTestId('notice-given-banner').waitFor();
+      },
+    },
+    {
+      name: 'tenant give notice dialog',
+      setup: async (page: Page, q: string) => {
+        await uiLogin(page, world.tenantEmail, GOOD_PASSWORD, /\/t$/);
+        await page.goto(`/t/lease${q}`);
+        await page.getByTestId('give-notice-btn').click();
+        await page.getByRole('dialog').waitFor();
+      },
+    },
+    {
+      name: 'delete account dialog with an error',
+      setup: async (page: Page, q: string) => {
+        await uiLogin(page, world.tenantEmail, GOOD_PASSWORD, /\/t$/);
+        await page.goto(`/account${q}`);
+        await page.locator('#delete button').first().click();
+        const dialog = page.getByRole('dialog');
+        await dialog.locator('#delete-confirm-text').fill('DELETE');
+        await dialog.locator('#delete-confirm-password').fill('Totally-Wrong-Password-1');
+        await dialog.locator('button.bg-danger, button:has-text("Delete")').last().click();
+        await dialog.getByRole('alert').waitFor();
+      },
+    },
+    {
+      name: 'landing page after account deletion',
+      setup: async (page: Page, q: string) => {
+        const sep = q ? '&' : '?';
+        await page.goto(`/${q}${sep}accountDeleted=1`);
+        await page.getByTestId('account-deleted-message').waitFor();
+      },
+    },
+  ];
+
+  for (const scenario of V15_SCENARIOS) {
+    for (const colorScheme of COLOR_SCHEMES) {
+      for (const lng of LOCALES) {
+        test(`${scenario.name} ${colorScheme} lng=${lng}`, async ({ page }) => {
+          test.setTimeout(90_000);
+          await clearRateLimits();
+          await page.emulateMedia({ colorScheme });
+          await page.setViewportSize({ width: V15_WIDTHS[0]!, height: 844 });
+          await scenario.setup(page, lng === 'en-XA' ? '?lng=en-XA' : '');
+
+          for (const width of V15_WIDTHS) {
             await page.setViewportSize({ width, height: 844 });
             const violations = await auditLayout(page);
             if (violations.length > 0) {

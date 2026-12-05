@@ -686,6 +686,23 @@
     padding: var(--space-4);
     overflow-y: auto;
   }
+  /* A dialog marked data-modal covers the page on screens narrower than the desktop layout; the page behind it
+     is hidden (also from assistive tech), so its controls cannot sit under the dialog's own. */
+  @media (max-width: 63.99rem) {
+    main:has([data-modal]) {
+      visibility: hidden;
+    }
+    main [data-modal] {
+      visibility: visible;
+    }
+  }
+  /* data-modal-cover: the same at every width, for a dialog that lands on top of page controls on desktop too. */
+  main:has([data-modal-cover]) {
+    visibility: hidden;
+  }
+  main [data-modal-cover] {
+    visibility: visible;
+  }
   .dialog-layer > .scrim {
     position: absolute;
     z-index: 0;

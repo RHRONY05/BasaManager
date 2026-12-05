@@ -1749,6 +1749,7 @@
                           "startDate": { "type": "string" },
                           "endDate": { "type": ["string", "null"] },
                           "noticeDate": { "type": ["string", "null"] },
+                          "settlementFileId": { "type": ["string", "null"], "format": "uuid" },
                           "monthlyRentPoisha": { "type": "integer" },
                           "depositPoisha": { "type": "integer" },
                           "depositHeldPoisha": { "type": "integer" },
@@ -1801,6 +1802,7 @@
                           "startDate",
                           "endDate",
                           "noticeDate",
+                          "settlementFileId",
                           "monthlyRentPoisha",
                           "depositPoisha",
                           "depositHeldPoisha",
@@ -1895,6 +1897,7 @@
                         "startDate": { "type": "string" },
                         "endDate": { "type": ["string", "null"] },
                         "noticeDate": { "type": ["string", "null"] },
+                        "settlementFileId": { "type": ["string", "null"], "format": "uuid" },
                         "monthlyRentPoisha": { "type": "integer" },
                         "depositPoisha": { "type": "integer" },
                         "depositHeldPoisha": { "type": "integer" },
@@ -1947,6 +1950,7 @@
                         "startDate",
                         "endDate",
                         "noticeDate",
+                        "settlementFileId",
                         "monthlyRentPoisha",
                         "depositPoisha",
                         "depositHeldPoisha",
@@ -2030,6 +2034,7 @@
                         "startDate": { "type": "string" },
                         "endDate": { "type": ["string", "null"] },
                         "noticeDate": { "type": ["string", "null"] },
+                        "settlementFileId": { "type": ["string", "null"], "format": "uuid" },
                         "monthlyRentPoisha": { "type": "integer" },
                         "depositPoisha": { "type": "integer" },
                         "depositHeldPoisha": { "type": "integer" },
@@ -2082,6 +2087,7 @@
                         "startDate",
                         "endDate",
                         "noticeDate",
+                        "settlementFileId",
                         "monthlyRentPoisha",
                         "depositPoisha",
                         "depositHeldPoisha",
@@ -2149,6 +2155,7 @@
                         "startDate": { "type": "string" },
                         "endDate": { "type": ["string", "null"] },
                         "noticeDate": { "type": ["string", "null"] },
+                        "settlementFileId": { "type": ["string", "null"], "format": "uuid" },
                         "monthlyRentPoisha": { "type": "integer" },
                         "depositPoisha": { "type": "integer" },
                         "depositHeldPoisha": { "type": "integer" },
@@ -2201,6 +2208,7 @@
                         "startDate",
                         "endDate",
                         "noticeDate",
+                        "settlementFileId",
                         "monthlyRentPoisha",
                         "depositPoisha",
                         "depositHeldPoisha",
@@ -2432,9 +2440,10 @@
                         "leaseId": { "type": "string", "format": "uuid" },
                         "status": { "type": "string", "enum": ["ended", "ended_with_dues"] },
                         "endDate": { "type": "string" },
-                        "settlement": { "$ref": "#/components/schemas/LeaseSettlement" }
+                        "settlement": { "$ref": "#/components/schemas/LeaseSettlement" },
+                        "settlementFileId": { "type": "string", "format": "uuid" }
                       },
-                      "required": ["leaseId", "status", "endDate", "settlement"]
+                      "required": ["leaseId", "status", "endDate", "settlement", "settlementFileId"]
                     }
                   },
                   "required": ["data"]

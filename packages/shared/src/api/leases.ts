@@ -85,6 +85,7 @@ export const leaseResponseSchema = z.object({
   startDate: z.string(),
   endDate: z.string().nullable(),
   noticeDate: z.string().nullable(),
+  settlementFileId: z.string().uuid().nullable(),
   monthlyRentPoisha: z.number().int(),
   depositPoisha: z.number().int(),
   depositHeldPoisha: z.number().int(),
@@ -149,6 +150,7 @@ export interface LeaseDto {
   startDate: string;
   endDate: string | null;
   noticeDate: string | null;
+  settlementFileId: string | null;
   monthlyRentPoisha: number;
   depositPoisha: number;
   depositHeldPoisha: number;
@@ -273,5 +275,6 @@ export const endLeaseResponseSchema = z.object({
     status: z.enum(['ended', 'ended_with_dues']),
     endDate: z.string(),
     settlement: settlementSchema,
+    settlementFileId: z.string().uuid(),
   }),
 });

@@ -307,6 +307,7 @@ export class MoveOutService {
           status: settlement.leaseStatus,
           endDate: input.moveOutDate,
           settlement,
+          settlementFileId: fileId,
         },
         orgId,
         buildingId: plan.lease.buildingId,

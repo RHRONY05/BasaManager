@@ -101,6 +101,13 @@ export async function uiLogin(page: Page, email: string, password: string, home 
   await expect(page).toHaveURL(home);
 }
 
+/** Signs the current user out through the account menu (works on desktop and mobile) and waits for /login. */
+export async function uiSignOut(page: Page): Promise<void> {
+  await page.getByTestId('account-menu-button').filter({ visible: true }).first().click();
+  await page.getByTestId('account-menu-signout').click();
+  await expect(page).toHaveURL(/\/login/);
+}
+
 // ── Database (owner connection, fixtures only: an invitation row has no creation route yet) ─────
 
 const requireFromApi = createRequire(new URL('../../apps/api/package.json', import.meta.url));
