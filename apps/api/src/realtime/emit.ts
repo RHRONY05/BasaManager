@@ -80,12 +80,14 @@ export async function updateCaretakerBuildingRooms(
 }
 
 /**
- * Emits `notice:posted` to every connected socket in the building room after a notice is committed.
- * The shared building room is right here: tenants of the building and its staff all see the notice.
+ * Emits `notice:posted` after a notice is committed: to the shared building room (its tenants) and to the
+ * building's staff room (assigned caretakers, who never sit in the tenant room). A socket in both gets it once.
  */
 export function emitNoticePosted(buildingId: string, noticeId: string): void {
   if (!ioInstance) return;
-  ioInstance.to(rooms.building(buildingId)).emit('notice:posted', { noticeId });
+  ioInstance
+    .to([rooms.building(buildingId), rooms.buildingStaff(buildingId)])
+    .emit('notice:posted', { noticeId });
 }
 
 /**

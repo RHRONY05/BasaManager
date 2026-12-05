@@ -236,9 +236,8 @@ describe('attachRealtime', () => {
       expect(ackDenied).toHaveBeenCalledWith({ ok: false, error: 'Forbidden' });
       expect(s2.join).toHaveBeenCalledWith(`org:${ORG_ID}`);
       expect(s2.join).toHaveBeenCalledWith(`building:${BLDG_ID}:staff`);
-      expect(s2.join).toHaveBeenCalledWith(`building:${BLDG_ID}`);
-      // user room + org room + shared and staff building rooms on connect, plus the one allowed room:join
-      expect(s2.join).toHaveBeenCalledTimes(5);
+      // user room + org room + staff room on connect, plus the one allowed room:join
+      expect(s2.join).toHaveBeenCalledTimes(4);
 
       const leaseTenantFind = vi.fn().mockResolvedValue({ leaseId: LEASE_ID });
       const txTenant = vi.fn(async (ctx: { orgId: string | null }, fn) => {
@@ -291,12 +290,11 @@ describe('attachRealtime', () => {
         expect(s.join).toHaveBeenCalledWith(`org:${ORG_ID}:landlord`);
         expect(s.join).toHaveBeenCalledWith(`org:${orgTwo}`);
         expect(s.join).toHaveBeenCalledWith(`building:${BLDG_ID}:staff`);
-        // V15: assigned caretakers also sit in the shared room so they get `notice:posted`
-        expect(s.join).toHaveBeenCalledWith(`building:${BLDG_ID}`);
       });
       expect(s.join).not.toHaveBeenCalledWith(`org:${orgTwo}:landlord`);
       expect(s.join).not.toHaveBeenCalledWith(`building:${bldgB}:staff`);
       expect(s.join).not.toHaveBeenCalledWith(`org:${orgTenant}`);
+      expect(s.join).not.toHaveBeenCalledWith(`building:${BLDG_ID}`);
       expect(caretakerBuildingFindMany).toHaveBeenCalledWith({
         where: { orgId: orgTwo, membershipId: 'm-care' },
         select: { buildingId: true },

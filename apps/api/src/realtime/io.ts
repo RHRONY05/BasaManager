@@ -33,8 +33,8 @@ const roomPayloadSchema = z.object({
 
 /**
  * The server-only rooms a user's sockets belong to as staff: `org:<orgId>` for every active landlord/caretaker
- * membership, `org:<orgId>:landlord` for landlords and `building:<id>` and `building:<id>:staff` for each building a
- * caretaker is assigned to. Clients cannot `room:join` these; staff-scoped events (maintenance, bills, payments) go there.
+ * membership, `org:<orgId>:landlord` for landlords and `building:<id>:staff` for each building a caretaker is
+ * assigned to. Clients cannot `room:join` these; staff-scoped events (maintenance, bills, payments) go there.
  */
 async function fetchStaffRooms(prisma: Db, userId: string): Promise<Set<string>> {
   const memberships = await prisma.$tx({ orgId: null, userId, role: null }, (tx) =>
@@ -63,11 +63,7 @@ async function fetchStaffRooms(prisma: Db, userId: string): Promise<Set<string>>
           select: { buildingId: true },
         }),
       );
-      for (const a of assignments) {
-        // The shared room too, as updateCaretakerBuildingRooms does on assignment: staff get `notice:posted`.
-        staffRooms.add(rooms.building(a.buildingId));
-        staffRooms.add(rooms.buildingStaff(a.buildingId));
-      }
+      for (const a of assignments) staffRooms.add(rooms.buildingStaff(a.buildingId));
     }
   }
   return staffRooms;
