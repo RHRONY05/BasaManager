@@ -54,6 +54,7 @@ describe('ReportsService', () => {
             buildingId: BUILDING_ID,
             month: '2026-02',
           },
+          nextAttemptAt: expect.any(Date),
         },
       ],
     });
@@ -87,6 +88,7 @@ describe('ReportsService', () => {
             from: '2026-01-01',
             to: '2026-02-28',
           },
+          nextAttemptAt: expect.any(Date),
         },
       ],
     });

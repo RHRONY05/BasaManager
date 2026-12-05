@@ -86,6 +86,7 @@ export const userProfileSchema = z
     fullName: z.string(),
     phone: z.string().nullable().optional(),
     emailVerified: z.boolean(),
+    isPlatformAdmin: z.boolean(),
   })
   .meta({ id: 'UserProfile' });
 

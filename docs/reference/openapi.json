@@ -908,6 +908,17 @@
         },
         "required": ["data"]
       },
+      "SignedUrlRenderingResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": { "status": { "type": "string", "enum": ["rendering"] } },
+            "required": ["status"]
+          }
+        },
+        "required": ["data"]
+      },
       "LandlordDashboardResponse": {
         "type": "object",
         "properties": { "data": { "$ref": "#/components/schemas/LandlordDashboard" } },
@@ -3614,6 +3625,12 @@
             "description": "Signed URL.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/SignedUrlResponse" } }
+            }
+          },
+          "202": {
+            "description": "Statement PDF is still rendering.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/SignedUrlRenderingResponse" } }
             }
           },
           "400": {

@@ -3,6 +3,7 @@ import type { CreateStatementData, CreateStatementRequest } from '@bm/shared/api
 import type { Db, TenantCtx, Tx } from '../../config/db';
 import type { Env } from '../../config/env';
 import { ApiError } from '../../lib/ApiError';
+import { clock } from '../../lib/clock';
 
 export type ReportsEnv = Pick<Env, 'APP_ENV' | 'STORAGE_DRIVER'>;
 
@@ -75,6 +76,7 @@ export class ReportsService {
             orgId,
             type: 'pdf.render',
             payload,
+            nextAttemptAt: clock.now(),
           },
         ],
       });

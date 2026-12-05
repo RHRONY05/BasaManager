@@ -100,6 +100,7 @@ const {
   uploadFileEnvelopeSchema,
   signedUrlQuerySchema,
   signedUrlEnvelopeSchema,
+  signedUrlRenderingEnvelopeSchema,
   landlordDashboardQuerySchema,
   landlordDashboardResponseSchema,
   caretakerDashboardResponseSchema,
@@ -1029,6 +1030,10 @@ registry.registerPath({
   },
   responses: {
     200: { description: 'Signed URL.', content: json(signedUrlEnvelopeSchema) },
+    202: {
+      description: 'Statement PDF is still rendering.',
+      content: json(signedUrlRenderingEnvelopeSchema),
+    },
     400: errorResponse('Validation failed'),
     401: errorResponse('Unauthenticated'),
     403: errorResponse('Forbidden'),

@@ -39,6 +39,7 @@ export class UsersService {
         fullName: user.fullName,
         phone: user.phone,
         emailVerified: user.emailVerifiedAt !== null,
+        isPlatformAdmin: user.isPlatformAdmin,
       },
       memberships: memberships.map((m) => ({
         membershipId: m.id,
@@ -70,6 +71,7 @@ export class UsersService {
         fullName: updated.fullName,
         phone: updated.phone,
         emailVerified: updated.emailVerifiedAt !== null,
+        isPlatformAdmin: updated.isPlatformAdmin,
       },
     };
   }

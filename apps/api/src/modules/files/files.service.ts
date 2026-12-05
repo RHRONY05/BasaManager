@@ -233,7 +233,7 @@ export class FilesService {
     userId: string;
     role: string;
     variant?: string;
-  }) {
+  }): Promise<{ url: string; expiresAt: string } | { status: 'rendering' }> {
     const role = asMembershipRole(params.role);
     if (!role) {
       throw ApiError.notFound('File not found');
@@ -429,6 +429,10 @@ export class FilesService {
         if (!allowed) {
           throw ApiError.notFound('File not found');
         }
+      }
+
+      if (file.kind === 'statement_pdf' && (file.sizeBytes === 0 || file.sha256 === '')) {
+        return { status: 'rendering' as const };
       }
 
       const variant = params.variant === 'thumb' && file.resourceType === 'image' ? 'thumb' : undefined;

@@ -100,8 +100,9 @@ export async function runRenderStatements(
   ctx: JobContext,
   deps?: RenderStatementsDeps,
 ): Promise<RenderStatementsStats> {
-  const now = ctx.now ? ctx.now() : new Date();
-  const staleCutoff = new Date(now.getTime() - STALE_LOCK_MS);
+  const explicitNow = ctx.now ? ctx.now() : null;
+  const now = explicitNow ?? new Date();
+  const staleCutoff = explicitNow ? new Date(explicitNow.getTime() - STALE_LOCK_MS) : null;
   const { todayStr } = getDhakaDate(now);
   const emitter = deps && 'emitter' in deps ? (deps.emitter ?? null) : createGuardedEmitter(ctx);
 
@@ -117,11 +118,11 @@ export async function runRenderStatements(
             END,
             locked_at = NULL,
             last_error = COALESCE(last_error, 'Worker lock expired'),
-            updated_at = ${now}::timestamptz
+            updated_at = COALESCE(${explicitNow}::timestamptz, date_trunc('milliseconds', now()))
         WHERE type = 'pdf.render'
           AND payload->>'kind' = 'statement_pdf'
           AND status = 'processing'
-          AND locked_at < ${staleCutoff}::timestamptz
+          AND locked_at < COALESCE(${staleCutoff}::timestamptz, now() - interval '5 minutes')
       `;
 
       return tx.$queryRaw<ClaimedRenderRow[]>`
@@ -131,15 +132,15 @@ export async function runRenderStatements(
           WHERE status = 'pending'
             AND type = 'pdf.render'
             AND payload->>'kind' = 'statement_pdf'
-            AND next_attempt_at <= ${now}::timestamptz
+            AND next_attempt_at <= COALESCE(${explicitNow}::timestamptz, now())
           ORDER BY created_at ASC
           LIMIT ${BATCH_SIZE}
           FOR UPDATE SKIP LOCKED
         )
         UPDATE outbox o
         SET status = 'processing',
-            locked_at = ${now}::timestamptz,
-            updated_at = ${now}::timestamptz
+            locked_at = COALESCE(${explicitNow}::timestamptz, date_trunc('milliseconds', now())),
+            updated_at = COALESCE(${explicitNow}::timestamptz, date_trunc('milliseconds', now()))
         FROM claimed
         WHERE o.id = claimed.id
         RETURNING

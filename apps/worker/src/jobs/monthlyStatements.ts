@@ -68,8 +68,13 @@ export async function runMonthlyStatements(
           // Use the existing partial unique index `outbox_reminder_dedupe` so duplicate runs
           // never create orphan placeholder files or duplicate pdf.render jobs.
           const insertedCount = await tx.$executeRaw`
-            INSERT INTO outbox (org_id, type, payload)
-            VALUES (${building.orgId}::uuid, 'statement.monthly', ${monthlyMailPayload}::jsonb)
+            INSERT INTO outbox (org_id, type, payload, next_attempt_at)
+            VALUES (
+              ${building.orgId}::uuid,
+              'statement.monthly',
+              ${monthlyMailPayload}::jsonb,
+              ${currentDate}::timestamptz
+            )
             ON CONFLICT ((payload->>'dedupeKey')) WHERE payload ? 'dedupeKey' DO NOTHING
           `;
 
@@ -107,6 +112,7 @@ export async function runMonthlyStatements(
                   buildingId: building.id,
                   month: targetMonth,
                 },
+                nextAttemptAt: currentDate,
               },
             ],
           });
