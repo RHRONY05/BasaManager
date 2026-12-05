@@ -1,12 +1,11 @@
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useRef, useState, type ChangeEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ImagePlus, X } from 'lucide-react';
 import { uploadFile } from '../../lib/api/payments';
-import { safeBlobUrl } from '../../lib/safe-url';
+import { useFileSignedUrl } from '../../lib/api/maintenance';
 
 export interface UploadedPhotoItem {
   fileId: string;
-  previewUrl: string;
   name: string;
 }
 
@@ -17,6 +16,23 @@ export interface PhotoPickerProps {
   maxPhotos?: number;
 }
 
+/** Shows the server's signed thumbnail (never a browser object URL). */
+function PhotoPreview({ fileId, index }: { fileId: string; index: number }) {
+  const { t } = useTranslation();
+  const { data, isPending, isError } = useFileSignedUrl(fileId, 'thumb');
+  if (isPending) {
+    return (
+      <span data-skeleton aria-busy="true" className="ph w-full h-full">
+        {t('status.loading')}
+      </span>
+    );
+  }
+  if (isError || !data?.url) {
+    return <span className="ph w-full h-full">{t('maintenance.photoUnavailable')}</span>;
+  }
+  return <img src={data.url} alt={t('maintenance.photoAlt', { index: index + 1 })} />;
+}
+
 const MAX_BYTES = 5 * 1024 * 1024;
 
 export function PhotoPicker({ photos, onChange, onUploadingChange, maxPhotos = 3 }: PhotoPickerProps) {
@@ -24,17 +40,6 @@ export function PhotoPicker({ photos, onChange, onUploadingChange, maxPhotos = 3
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploadingCount, setUploadingCount] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const previewUrlsRef = useRef<Set<string>>(new Set());
-
-  useEffect(() => {
-    const urls = previewUrlsRef.current;
-    return () => {
-      for (const url of urls) {
-        URL.revokeObjectURL(url);
-      }
-      urls.clear();
-    };
-  }, []);
 
   const updateUploading = (delta: number) => {
     setUploadingCount((prev) => {
@@ -68,16 +73,11 @@ export function PhotoPicker({ photos, onChange, onUploadingChange, maxPhotos = 3
     updateUploading(validFiles.length);
 
     for (const file of validFiles) {
-      const previewUrl = URL.createObjectURL(file);
-      previewUrlsRef.current.add(previewUrl);
-
       try {
         const res = await uploadFile(file, 'maintenance_photo');
-        currentPhotos = [...currentPhotos, { fileId: res.fileId, previewUrl, name: file.name }];
+        currentPhotos = [...currentPhotos, { fileId: res.fileId, name: file.name }];
         onChange(currentPhotos);
       } catch (err) {
-        URL.revokeObjectURL(previewUrl);
-        previewUrlsRef.current.delete(previewUrl);
         setError(err instanceof Error ? err.message : t('maintenance.photoUploadFailed'));
       } finally {
         updateUploading(-1);
@@ -86,11 +86,6 @@ export function PhotoPicker({ photos, onChange, onUploadingChange, maxPhotos = 3
   };
 
   const handleRemove = (fileId: string) => {
-    const target = photos.find((p) => p.fileId === fileId);
-    if (target) {
-      URL.revokeObjectURL(target.previewUrl);
-      previewUrlsRef.current.delete(target.previewUrl);
-    }
     onChange(photos.filter((p) => p.fileId !== fileId));
   };
 
@@ -101,7 +96,7 @@ export function PhotoPicker({ photos, onChange, onUploadingChange, maxPhotos = 3
       <div className="thumbs thumbs--row">
         {photos.map((photo, index) => (
           <div key={photo.fileId} className="thumb">
-            <img src={safeBlobUrl(photo.previewUrl)} alt={t('maintenance.photoAlt', { index: index + 1 })} />
+            <PhotoPreview fileId={photo.fileId} index={index} />
             <button
               type="button"
               onClick={() => handleRemove(photo.fileId)}

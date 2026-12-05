@@ -44,8 +44,6 @@ describe('RequestNewPage', () => {
 
   beforeEach(() => {
     vi.restoreAllMocks();
-    URL.createObjectURL = vi.fn(() => 'blob:mock-preview');
-    URL.revokeObjectURL = vi.fn();
     queryClient = new QueryClient({
       defaultOptions: {
         queries: { retry: false },
@@ -103,6 +101,9 @@ describe('RequestNewPage', () => {
           photoFileIds: [fileId],
           canReopenUntil: null,
         };
+      }
+      if (typeof url === 'string' && url.startsWith(`/api/files/${fileId}`)) {
+        return { url: 'https://files.test/thumb.png', expiresAt: '2030-01-01T00:00:00.000Z' };
       }
       return {};
     });
