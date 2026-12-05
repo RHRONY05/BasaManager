@@ -26,6 +26,14 @@ Story **T3** from `.agent/01-PRODUCT.md`: a tenant gives notice, the landlord se
 
 Two kinds of people start it: the landlord (notice, preview, end) and a tenant of the lease (notice only). The move-out service turns that into a prorated final bill and deposit ledger entries (rows in Postgres), a settlement PDF rendered later by the worker, and a notice email. Data in: the move-out date, an optional move-out meter reading. Data out: the settlement numbers, the new lease status and a PDF the landlord can download.
 
+### Screens
+
+![Landlord lease detail with Give notice and End lease](/screenshots/move-out/lease-detail-actions-1440.png)
+
+![End lease dialog with the settlement breakdown](/screenshots/move-out/end-lease-settlement-1440.png)
+
+![Ended lease with the settlement PDF link](/screenshots/move-out/lease-ended-settlement-pdf-1440.png)
+
 ## 4. Level 1 diagram
 
 ![Move-out and settlement, level 1](../diagrams/move-out/l1-move-out.svg)
