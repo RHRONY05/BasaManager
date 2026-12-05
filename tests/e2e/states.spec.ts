@@ -404,7 +404,9 @@ test.describe('UI States Specs', () => {
     });
 
     await startClsObserver(page);
-    const viewAllLink = page.getByRole('link', { name: 'View all' });
+    const viewAllLink = page
+      .getByTestId('notification-bell-popover')
+      .getByRole('link', { name: 'View all', exact: true });
     await viewAllLink.click();
 
     await expect(page).toHaveURL(/\/notifications$/, { timeout: 300 });

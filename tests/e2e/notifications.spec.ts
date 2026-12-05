@@ -172,7 +172,10 @@ test.describe('Notifications, Outbox, Real-time Bell & Preferences (V11)', () =>
         tenantPage.getByTestId('notification-bell-popover').getByText(/bill/i).first(),
       ).toBeVisible();
 
-      await tenantPage.getByRole('link', { name: 'View all' }).click();
+      await tenantPage
+        .getByTestId('notification-bell-popover')
+        .getByRole('link', { name: 'View all', exact: true })
+        .click();
       await expect(tenantPage).toHaveURL(/\/notifications$/);
       await expect(tenantPage.getByRole('heading', { name: 'Notifications' })).toBeVisible();
 

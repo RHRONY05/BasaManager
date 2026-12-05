@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ImagePlus, X } from 'lucide-react';
 import { uploadFile } from '../../lib/api/payments';
+import { safeBlobUrl } from '../../lib/safe-url';
 
 export interface UploadedPhotoItem {
   fileId: string;
@@ -100,7 +101,7 @@ export function PhotoPicker({ photos, onChange, onUploadingChange, maxPhotos = 3
       <div className="thumbs thumbs--row">
         {photos.map((photo, index) => (
           <div key={photo.fileId} className="thumb">
-            <img src={photo.previewUrl} alt={t('maintenance.photoAlt', { index: index + 1 })} />
+            <img src={safeBlobUrl(photo.previewUrl)} alt={t('maintenance.photoAlt', { index: index + 1 })} />
             <button
               type="button"
               onClick={() => handleRemove(photo.fileId)}
