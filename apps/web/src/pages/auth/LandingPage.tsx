@@ -1,5 +1,5 @@
 import { useState, type ComponentType, type ReactNode, type SVGProps } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import {
@@ -112,6 +112,8 @@ const statusLabelFor = (t: TFunction, s: FlatStatus) =>
 
 export default function LandingPage() {
   const { t } = useTranslation();
+  const [searchParams] = useSearchParams();
+  const accountDeleted = searchParams.get('accountDeleted') === '1';
   const [selectedId, setSelectedId] = useState('4A');
   const flat = ALL_FLATS.find((f) => f.id === selectedId) ?? ALL_FLATS[0]!;
   const statusLabel = (s: FlatStatus) => statusLabelFor(t, s);
@@ -119,6 +121,16 @@ export default function LandingPage() {
   return (
     <div className="min-h-dvh flex flex-col bg-bg text-fg [overflow-wrap:anywhere]">
       <TopProgressBar />
+
+      {accountDeleted && (
+        <div
+          role="status"
+          data-testid="account-deleted-message"
+          className="bg-[var(--accent-soft)] text-fg text-sm font-medium px-4 py-3 text-center"
+        >
+          {t('account.deletedMessage')}
+        </div>
+      )}
 
       {/* ---------- Navigation ---------- */}
       <header className="sticky top-0 z-[var(--z-nav)] bg-bg/85 backdrop-blur border-b border-border-muted shrink-0">

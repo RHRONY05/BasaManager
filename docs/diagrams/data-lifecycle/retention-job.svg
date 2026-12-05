@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 740" width="1500" height="740" font-family="'Segoe UI', Inter, Helvetica, Arial, sans-serif">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f1f1f"/></marker></defs>
+<rect width="1500" height="740" fill="#ffffff"/>
+<text x="40" y="52" font-size="28" font-weight="700" fill="#1f1f1f">The retention job: what it removes, and when</text>
+<text x="40" y="82" font-size="16" fill="#3a3a3a">One worker job, five independent parts, one job_runs row at the end. One failing item is logged and skipped, it never stops the rest.</text>
+<g font-size="14" fill="#3a3a3a"><line x1="1110" y1="36" x2="1170" y2="36" stroke="#1f1f1f" stroke-width="2.4" marker-end="url(#arrow)"/><text x="1182" y="41">runs</text><line x1="1110" y1="62" x2="1170" y2="62" stroke="#1f1f1f" stroke-width="2.4" stroke-dasharray="8 6" marker-end="url(#arrow)"/><text x="1182" y="67">records</text><rect x="1290" y="24" width="24" height="16" rx="7" fill="#BFE3FD"/><text x="1324" y="38">step</text><circle cx="1302" cy="62" r="8" fill="#E3CCFD"/><text x="1324" y="67">data</text><rect x="1390" y="24" width="24" height="16" rx="3" fill="#FFF1B8"/><text x="1424" y="38">rule</text></g>
+<g fill="none" stroke="#1f1f1f" stroke-width="2.4">
+<path d="M340,360 H430"/>
+<path d="M430,205 V645"/>
+<path d="M430,205 H518" marker-end="url(#arrow)"/>
+<path d="M430,315 H518" marker-end="url(#arrow)"/>
+<path d="M430,425 H518" marker-end="url(#arrow)"/>
+<path d="M430,535 H518" marker-end="url(#arrow)"/>
+<path d="M430,645 H518" marker-end="url(#arrow)"/>
+
+</g>
+<g fill="none" stroke="#1f1f1f" stroke-width="2.4" stroke-dasharray="8 6">
+<path d="M1000,205 H1090"/><path d="M1000,315 H1090"/><path d="M1000,425 H1090"/><path d="M1000,535 H1090"/><path d="M1000,645 H1090"/>
+<path d="M1090,205 V645"/>
+<path d="M1090,425 H1228" marker-end="url(#arrow)"/>
+</g>
+<rect x="40" y="300" width="300" height="120" rx="30" fill="#BFE3FD"/>
+<text x="190" y="340" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">retentionJob</text>
+<text x="190" y="366" font-size="14" fill="#3a3a3a" text-anchor="middle">daily 03:30 Asia/Dhaka</text>
+<text x="190" y="388" font-size="14" fill="#3a3a3a" text-anchor="middle">Redis lock, one runner</text>
+<rect x="40" y="470" width="300" height="100" rx="6" fill="#FFF1B8"/>
+<text x="190" y="504" font-size="16" font-weight="700" fill="#1f1f1f" text-anchor="middle">Suspended orgs skipped</text>
+<text x="190" y="530" font-size="14" fill="#3a3a3a" text-anchor="middle">parts 1, 2 and 3 only</text>
+<circle cx="1300" cy="425" r="72" fill="#E3CCFD"/>
+<text x="1300" y="420" font-size="16" font-weight="700" fill="#1f1f1f" text-anchor="middle">job_runs</text>
+<text x="1300" y="442" font-size="13" fill="#3a3a3a" text-anchor="middle">counts per part</text>
+<rect x="520" y="160" width="480" height="90" rx="30" fill="#BFE3FD"/>
+<text x="760" y="196" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">1 Lease documents</text>
+<text x="760" y="222" font-size="14" fill="#3a3a3a" text-anchor="middle">lease ended more than 365 days ago</text>
+<rect x="520" y="270" width="480" height="90" rx="30" fill="#BFE3FD"/>
+<text x="760" y="306" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">2 Orphan uploads</text>
+<text x="760" y="332" font-size="14" fill="#3a3a3a" text-anchor="middle">unattached for 24 h, 200 per run</text>
+<rect x="520" y="380" width="480" height="90" rx="30" fill="#BFE3FD"/>
+<text x="760" y="416" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">3 Failed object deletes</text>
+<text x="760" y="442" font-size="14" fill="#3a3a3a" text-anchor="middle">tombstoned files retried, 100 per run</text>
+<rect x="520" y="490" width="480" height="90" rx="30" fill="#BFE3FD"/>
+<text x="760" y="526" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">4 Done outbox rows</text>
+<text x="760" y="552" font-size="14" fill="#3a3a3a" text-anchor="middle">status done and older than 30 days</text>
+<rect x="520" y="600" width="480" height="90" rx="30" fill="#BFE3FD"/>
+<text x="760" y="636" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">5 Sessions and tokens</text>
+<text x="760" y="662" font-size="14" fill="#3a3a3a" text-anchor="middle">sessions expired 60 d, tokens expired</text>
+</svg>

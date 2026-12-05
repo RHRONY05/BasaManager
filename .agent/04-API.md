@@ -55,7 +55,7 @@ in CI, so docs and code can't drift.
 | `GET /me` | user | — | `{user, memberships:[{membershipId, orgId, orgName, role, status}]}` | — |
 | `PATCH /me` | user | `{fullName?, phone?}` | | |
 | `POST /me/change-password` | user | `{currentPassword, newPassword}` | Revokes other sessions | `INVALID_CREDENTIALS` |
-| `DELETE /me` | user | `{password or googleReauth}` | A8 deletion flow (03) | `LANDLORD_MUST_TRANSFER` |
+| `DELETE /me` | user | `{password, confirmation:'DELETE'}` (V15: a Google-only account first sets a password via "Forgot password") | A8 deletion flow (03); order: confirmation 400 → password 401 → org owner 409 | `LANDLORD_MUST_TRANSFER` |
 | `GET /me/sessions` · `DELETE /me/sessions/:id` | user | | List devices / revoke one | |
 | `GET /public-config` | public | | `{appEnv, sentryDsn, vapidPublicKey}` | |
 
@@ -138,7 +138,7 @@ in CI, so docs and code can't drift.
 | Method & path | Auth | Notes |
 |---|---|---|
 | `GET /notices?buildingId=` | L, C, T(own building) | active (not expired/deleted), pinned first |
-| `POST /notices` · `PATCH /notices/:id` | L, C(assigned) | `POST`: outbox `notice.posted`, emit `notice:posted` to `building:<id>` after commit |
+| `POST /notices` · `PATCH /notices/:id` | L, C(assigned) | `POST`: outbox `notice.posted`, emit `notice:posted` to `building:<id>` and `building:<id>:staff` after commit |
 | `DELETE /notices/:id` | L | soft delete (`deleted_at`); assigned caretaker `403`, unassigned or other org `404`; returns `200 {data:{deleted:true}}` (01: caretakers cannot delete anything) |
 | `POST /files` | user + org | multipart `file`, `kind` (`'payment_proof'`\|`'document'`\|`'maintenance_photo'`); returns `{fileId}`; 5 MB, sniffed, EXIF stripped, max 2000 px, 400 px thumbnail; `415` `UNSUPPORTED_MEDIA_TYPE` for executables or unknown types; `429` `RATE_LIMITED` above 30 uploads per user per 10 minutes |
 | `GET /files/:id/url?variant=thumb` | per file kind rules | expiring signed URL (5 min); `variant=thumb` for image thumbnails |
@@ -190,7 +190,7 @@ key `test:clock`). `POST /test/run-job` `{job}` runs a worker job synchronously.
 | `bill:updated` | `user:<tenantId>`, `org:<id>:landlord`, `building:<buildingId>:staff` | `{billId, status}` |
 | `payment:updated` | `user:<tenantId>`, `org:<id>:landlord`, `building:<buildingId>:staff` | `{paymentId, status}` |
 | `maintenance:updated` | `request:<id>`, `org:<id>:landlord`, `building:<buildingId>:staff` (never plain `building:<id>`, which tenants join) | `{requestId, status, eventId}`; also emitted by `autoCloseRequests` |
-| `notice:posted` | `building:<id>` | `{noticeId}` |
+| `notice:posted` | `building:<id>`, `building:<id>:staff` (V15) | `{noticeId}` |
 | `file:ready` | `user:<id>` | `{fileId, kind}` |
 | `session:revoked` | `user:<id>` / `family:<id>` | `{}` → client signs out (reuse detection targets `family:<id>`) |
 Staff (`landlord`/`caretaker`) sockets auto-join `org:<id>` on connect (and leave via `leaveOrgRoom` on removal); landlords also auto-join `org:<id>:landlord`, caretakers `building:<id>:staff` for each assigned building. When a caretaker is unassigned or a membership is removed, the server makes that user's sockets leave the affected rooms (lease end: V15, see 08-TASKS). The handshake is refused when the `Origin` header differs from `APP_URL`'s origin, and on `staging`/`prod` also when it is missing (allowed missing only in `dev`/`test`). Client → server: `room:join` `{type:'request'|'building', id}` (authorised server-side), `room:leave`.

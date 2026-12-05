@@ -16,6 +16,7 @@ Stories from `.agent/01-PRODUCT.md`:
 
 - **T1**: Create a lease and invite a tenant (4-step stepper modal, email invitation with 7-day token, outbox dispatch).
 - **T2**: Tenant accepts invitation (set password or Google OAuth, activate lease if start date has arrived in Asia/Dhaka, establish unit membership).
+- **T3** (V15): notice and move-out settlement, see [Move-out & settlement](move-out.md).
 - **T4**: Security deposit ledger (append-only ledger tracking received, applied to dues, and refunded amounts).
 - **T5**: Tenant portal lease view & landlord tenant history (active lease details for tenant; chronological audit trail for landlord).
 
@@ -179,8 +180,8 @@ Leases follow a deterministic state machine:
 
 1. **Pending**: Created by landlord. Tenant invitation is dispatched. Unit is reserved; another lease cannot be created on this unit.
 2. **Active**: Tenant accepts invitation, creates credentials, and is linked to the lease (or midnight cron `activateDueLeases` activates an accepted lease whose start date has arrived). Per Billing Rule 2 (#30), if the lease starts after the building's billing day, its initial prorated draft bill is generated immediately upon activation (`generateFirstBillIfAfterBillDay`), ensuring prompt billing.
-3. **Notice**: Tenant or landlord has submitted a move-out notice. Lease remains billable until agreed exit date.
-4. **Ended**: Tenant has vacated. Unit returns to `vacant` status. Deposit settlement is executed (V15).
+3. **Notice**: the landlord, or a tenant of the lease, gave notice with `POST /api/leases/:id/notice` (V15). `status = notice`, `notice_date` (today in Asia/Dhaka) and the planned `end_date` are stored. The lease stays live: billable, tenant keeps access, no second lease can start on the unit.
+4. **Ended** (V15): `POST /api/leases/:id/end` (landlord) issues the prorated final bill, writes `applied_to_dues` and `refunded` deposit entries, stores the settlement on the lease (`settlement_json`), sets `ended` or `ended_with_dues`, makes the tenants' memberships `removed` (unless they have another live lease in the organisation; they can still sign in read-only), queues the settlement PDF and a `lease.ended` email, and removes their open sockets from building and request rooms after the commit. The unit is free for a new lease. Documents are deleted 365 days later by the retention job. Full page: [Move-out & settlement](move-out.md).
 
 All lifecycle transitions execute within PostgreSQL transactions with `SET LOCAL app.org_id` and `SET LOCAL app.user_id` to guarantee tenant isolation.
 

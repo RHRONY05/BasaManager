@@ -1,5 +1,9 @@
 import { Router } from 'express';
-import { updateMeRequestSchema, changePasswordRequestSchema } from '@bm/shared/api/auth';
+import {
+  updateMeRequestSchema,
+  changePasswordRequestSchema,
+  deleteAccountRequestSchema,
+} from '@bm/shared/api/auth';
 import type { Db } from '../../config/db';
 import type { Env } from '../../config/env';
 import type { Redis } from '../../config/redis';
@@ -18,7 +22,7 @@ export interface UsersRouteDeps {
 export function createUsersRoutes(deps: UsersRouteDeps): Router {
   const router = Router();
   const service = new UsersService(deps.prisma);
-  const controller = new UsersController(service);
+  const controller = new UsersController(service, deps.env);
   const rateLimiters = createRateLimiters(deps.redis);
   const requireUser = createRequireUser(deps.prisma, deps.env);
 
@@ -32,6 +36,12 @@ export function createUsersRoutes(deps: UsersRouteDeps): Router {
     rateLimiters.authSensitiveLimiter,
     validate({ body: changePasswordRequestSchema }),
     controller.changePassword,
+  );
+  router.delete(
+    '/',
+    rateLimiters.authSensitiveLimiter,
+    validate({ body: deleteAccountRequestSchema }),
+    controller.deleteAccount,
   );
   router.get('/sessions', controller.listSessions);
   router.delete('/sessions/:id', controller.revokeSession);

@@ -338,6 +338,100 @@
           }
         }
       },
+      "GiveNoticeRequest": {
+        "type": "object",
+        "properties": { "moveOutDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" } },
+        "required": ["moveOutDate"]
+      },
+      "LeaseSettlement": {
+        "type": "object",
+        "properties": {
+          "moveOutDate": { "type": "string" },
+          "finalBill": {
+            "type": ["object", "null"],
+            "properties": {
+              "billId": { "type": ["string", "null"], "format": "uuid" },
+              "lines": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": ["rent", "fixed_charge", "electricity", "adjustment", "discount"]
+                    },
+                    "label": { "type": "string" },
+                    "amountPoisha": { "type": "integer" }
+                  },
+                  "required": ["kind", "label", "amountPoisha"]
+                }
+              },
+              "totalPoisha": { "type": "integer" }
+            },
+            "required": ["billId", "lines", "totalPoisha"]
+          },
+          "unpaidBills": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "billId": { "type": "string", "format": "uuid" },
+                "periodMonth": { "type": "string" },
+                "balancePoisha": { "type": "integer" }
+              },
+              "required": ["billId", "periodMonth", "balancePoisha"]
+            }
+          },
+          "totalDuesPoisha": { "type": "integer" },
+          "depositHeldPoisha": { "type": "integer" },
+          "creditPoisha": { "type": "integer" },
+          "settlementPoisha": { "type": "integer" },
+          "refundPoisha": { "type": "integer" },
+          "amountOwedPoisha": { "type": "integer" },
+          "outcome": { "type": "string", "enum": ["refund", "tenant_owes", "even"] },
+          "leaseStatus": { "type": "string", "enum": ["ended", "ended_with_dues"] }
+        },
+        "required": [
+          "moveOutDate",
+          "finalBill",
+          "unpaidBills",
+          "totalDuesPoisha",
+          "depositHeldPoisha",
+          "creditPoisha",
+          "settlementPoisha",
+          "refundPoisha",
+          "amountOwedPoisha",
+          "outcome",
+          "leaseStatus"
+        ]
+      },
+      "EndLeaseRequest": {
+        "type": "object",
+        "properties": {
+          "moveOutDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+          "moveOutReading": { "type": "integer", "minimum": 0 }
+        },
+        "required": ["moveOutDate"]
+      },
+      "DeleteAccountResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": { "deleted": { "type": "boolean", "enum": [true] } },
+            "required": ["deleted"]
+          }
+        },
+        "required": ["data"]
+      },
+      "DeleteAccountRequest": {
+        "type": "object",
+        "properties": {
+          "password": { "type": "string", "minLength": 1 },
+          "confirmation": { "type": "string", "enum": ["DELETE"] }
+        },
+        "required": ["password", "confirmation"]
+      },
       "NotificationsListResponse": {
         "type": "object",
         "properties": {
@@ -1655,6 +1749,7 @@
                           "startDate": { "type": "string" },
                           "endDate": { "type": ["string", "null"] },
                           "noticeDate": { "type": ["string", "null"] },
+                          "settlementFileId": { "type": ["string", "null"], "format": "uuid" },
                           "monthlyRentPoisha": { "type": "integer" },
                           "depositPoisha": { "type": "integer" },
                           "depositHeldPoisha": { "type": "integer" },
@@ -1707,6 +1802,7 @@
                           "startDate",
                           "endDate",
                           "noticeDate",
+                          "settlementFileId",
                           "monthlyRentPoisha",
                           "depositPoisha",
                           "depositHeldPoisha",
@@ -1801,6 +1897,7 @@
                         "startDate": { "type": "string" },
                         "endDate": { "type": ["string", "null"] },
                         "noticeDate": { "type": ["string", "null"] },
+                        "settlementFileId": { "type": ["string", "null"], "format": "uuid" },
                         "monthlyRentPoisha": { "type": "integer" },
                         "depositPoisha": { "type": "integer" },
                         "depositHeldPoisha": { "type": "integer" },
@@ -1853,6 +1950,7 @@
                         "startDate",
                         "endDate",
                         "noticeDate",
+                        "settlementFileId",
                         "monthlyRentPoisha",
                         "depositPoisha",
                         "depositHeldPoisha",
@@ -1936,6 +2034,7 @@
                         "startDate": { "type": "string" },
                         "endDate": { "type": ["string", "null"] },
                         "noticeDate": { "type": ["string", "null"] },
+                        "settlementFileId": { "type": ["string", "null"], "format": "uuid" },
                         "monthlyRentPoisha": { "type": "integer" },
                         "depositPoisha": { "type": "integer" },
                         "depositHeldPoisha": { "type": "integer" },
@@ -1988,6 +2087,7 @@
                         "startDate",
                         "endDate",
                         "noticeDate",
+                        "settlementFileId",
                         "monthlyRentPoisha",
                         "depositPoisha",
                         "depositHeldPoisha",
@@ -2055,6 +2155,7 @@
                         "startDate": { "type": "string" },
                         "endDate": { "type": ["string", "null"] },
                         "noticeDate": { "type": ["string", "null"] },
+                        "settlementFileId": { "type": ["string", "null"], "format": "uuid" },
                         "monthlyRentPoisha": { "type": "integer" },
                         "depositPoisha": { "type": "integer" },
                         "depositHeldPoisha": { "type": "integer" },
@@ -2107,6 +2208,7 @@
                         "startDate",
                         "endDate",
                         "noticeDate",
+                        "settlementFileId",
                         "monthlyRentPoisha",
                         "depositPoisha",
                         "depositHeldPoisha",
@@ -2210,6 +2312,190 @@
           },
           "409": {
             "description": "Lease is no longer pending",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          }
+        }
+      }
+    },
+    "/api/leases/{id}/notice": {
+      "post": {
+        "tags": ["Leases"],
+        "summary": "Give move-out notice (Landlord, or a tenant of the lease)",
+        "requestBody": {
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/GiveNoticeRequest" } }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Lease is on notice.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": { "type": "string", "format": "uuid" },
+                        "status": { "type": "string", "enum": ["notice"] },
+                        "noticeDate": { "type": "string" },
+                        "moveOutDate": { "type": "string" }
+                      },
+                      "required": ["id", "status", "noticeDate", "moveOutDate"]
+                    }
+                  },
+                  "required": ["data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "404": {
+            "description": "Lease not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "409": {
+            "description": "Lease is not active",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          }
+        }
+      }
+    },
+    "/api/leases/{id}/settlement-preview": {
+      "get": {
+        "tags": ["Leases"],
+        "summary": "Preview the move-out settlement for a date (Landlord only, writes nothing)",
+        "parameters": [
+          {
+            "schema": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+            "required": true,
+            "name": "moveOutDate",
+            "in": "query"
+          },
+          {
+            "schema": { "type": ["integer", "null"], "minimum": 0 },
+            "required": false,
+            "name": "moveOutReading",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Rule 7 settlement.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": { "data": { "$ref": "#/components/schemas/LeaseSettlement" } },
+                  "required": ["data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "404": {
+            "description": "Lease not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "409": {
+            "description": "Lease is not active or on notice",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          }
+        }
+      }
+    },
+    "/api/leases/{id}/end": {
+      "post": {
+        "tags": ["Leases"],
+        "summary": "End the lease: prorated final bill, settlement, deposit entries and PDF (Landlord only)",
+        "requestBody": {
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EndLeaseRequest" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Lease ended.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "leaseId": { "type": "string", "format": "uuid" },
+                        "status": { "type": "string", "enum": ["ended", "ended_with_dues"] },
+                        "endDate": { "type": "string" },
+                        "settlement": { "$ref": "#/components/schemas/LeaseSettlement" },
+                        "settlementFileId": { "type": "string", "format": "uuid" }
+                      },
+                      "required": ["leaseId", "status", "endDate", "settlement", "settlementFileId"]
+                    }
+                  },
+                  "required": ["data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "404": {
+            "description": "Lease not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "409": {
+            "description": "Lease is not active or on notice",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          }
+        }
+      }
+    },
+    "/api/me": {
+      "delete": {
+        "tags": ["Auth"],
+        "summary": "Delete the signed-in account (anonymises the user, removes memberships)",
+        "requestBody": {
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/DeleteAccountRequest" } }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Account deleted.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/DeleteAccountResponse" } }
+            }
+          },
+          "400": {
+            "description": "Confirmation missing",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "401": {
+            "description": "Wrong password",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "409": {
+            "description": "Landlord must transfer the organisation first",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
           }
         }

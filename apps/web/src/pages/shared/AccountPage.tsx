@@ -865,7 +865,6 @@ function NotificationPreferencesSection() {
 // ── Delete Account Section ───────────────────────────────────────────────────
 function DeleteAccountSection({ role, orgName }: { role: string | null; orgName: string | undefined }) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [confirmText, setConfirmText] = useState('');
@@ -881,16 +880,19 @@ function DeleteAccountSection({ role, orgName }: { role: string | null; orgName:
     try {
       await apiFetch('/api/me', {
         method: 'DELETE',
-        body: { password: deletePassword },
+        body: { password: deletePassword, confirmation: confirmText },
       });
       setIsDeleteDialogOpen(false);
       setActiveOrgId(null);
       queryClient.clear();
-      navigate('/');
+      // A full load, so the auth state is re-read from the (now ended) session; the landing page shows the message.
+      window.location.assign('/?accountDeleted=1');
     } catch (err) {
       if (err instanceof ApiRequestError) {
         if (err.code === 'LANDLORD_MUST_TRANSFER') {
           setDeleteError(t('account.landlordMustTransfer'));
+        } else if (err.code === 'INVALID_CREDENTIALS') {
+          setDeleteError(t('account.deleteWrongPassword'));
         } else {
           setDeleteError(err.message || t('status.error'));
         }
@@ -937,12 +939,13 @@ function DeleteAccountSection({ role, orgName }: { role: string | null; orgName:
 
       {/* Delete Account Modal Dialog */}
       {isDeleteDialogOpen && (
-        <div className="fixed inset-0 z-50 bg-[var(--scrim)] flex items-center justify-center p-4">
+        <div className="dialog-layer" data-modal data-modal-cover>
+          <div className="scrim" aria-hidden="true" />
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="delete-dialog-title"
-            className="dialog relative w-full max-w-md rounded-lg border border-danger-border bg-surface p-6 shadow-lg space-y-4"
+            className="dialog grid-cols-1 border border-danger-border"
           >
             <h3 id="delete-dialog-title" className="text-lg font-bold text-danger-text">
               {t('account.deleteDialogTitle')}

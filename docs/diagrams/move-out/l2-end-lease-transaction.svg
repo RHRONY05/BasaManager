@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 900" width="1500" height="900" font-family="'Segoe UI', Inter, Helvetica, Arial, sans-serif">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f1f1f"/></marker></defs>
+<rect width="1500" height="900" fill="#ffffff"/>
+<text x="40" y="52" font-size="28" font-weight="700" fill="#1f1f1f">Move-out &amp; settlement, level 2: endLease</text>
+<text x="40" y="82" font-size="16" fill="#3a3a3a">One database transaction, then the realtime clean-up. If any step throws, nothing before it is kept.</text>
+<g font-size="14" fill="#3a3a3a"><line x1="1110" y1="36" x2="1170" y2="36" stroke="#1f1f1f" stroke-width="2.4" marker-end="url(#arrow)"/><text x="1182" y="41">next step</text><rect x="1290" y="24" width="24" height="16" rx="7" fill="#BFE3FD"/><text x="1324" y="38">step</text><rect x="1390" y="24" width="24" height="16" rx="3" fill="#FFF1B8"/><text x="1424" y="38">guard</text><rect x="1290" y="54" width="24" height="16" rx="3" fill="#C9F2D6"/><text x="1324" y="67">after commit</text></g>
+<rect x="30" y="110" width="1440" height="600" rx="20" fill="none" stroke="#9a8fb0" stroke-width="2" stroke-dasharray="6 6"/>
+<text x="46" y="136" font-size="16" font-weight="700" fill="#6b6880">one transaction: prisma.$tx(ctx), row-level security on</text>
+<g fill="none" stroke="#1f1f1f" stroke-width="2.4">
+<path d="M460,230 H518" marker-end="url(#arrow)"/>
+<path d="M920,230 H978" marker-end="url(#arrow)"/>
+<path d="M1180,290 V325 H260 V358" marker-end="url(#arrow)"/>
+<path d="M460,420 H518" marker-end="url(#arrow)"/>
+<path d="M920,420 H978" marker-end="url(#arrow)"/>
+<path d="M1180,480 V515 H260 V548" marker-end="url(#arrow)"/>
+<path d="M460,610 H518" marker-end="url(#arrow)"/>
+<path d="M720,672 V728" marker-end="url(#arrow)"/>
+<path d="M920,795 H978" marker-end="url(#arrow)"/>
+</g>
+<rect x="60" y="170" width="400" height="120" rx="30" fill="#FFF1B8"/>
+<text x="260" y="206" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">1 Lock and check</text>
+<text x="260" y="234" font-size="14" fill="#3a3a3a" text-anchor="middle">SELECT ... FOR UPDATE on the lease</text>
+<text x="260" y="256" font-size="14" fill="#3a3a3a" text-anchor="middle">other org: 404, not landlord: 403</text>
+<rect x="520" y="170" width="400" height="120" rx="30" fill="#BFE3FD"/>
+<text x="720" y="206" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">2 buildPlan (reads only)</text>
+<text x="720" y="234" font-size="14" fill="#3a3a3a" text-anchor="middle">deposit, credit, unpaid bills</text>
+<text x="720" y="256" font-size="14" fill="#3a3a3a" text-anchor="middle">refuse: not live 409, bad reading 400</text>
+<rect x="980" y="170" width="400" height="120" rx="30" fill="#BFE3FD"/>
+<text x="1180" y="206" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">3 Final bill</text>
+<text x="1180" y="234" font-size="14" fill="#3a3a3a" text-anchor="middle">create, or rewrite the draft, issued</text>
+<text x="1180" y="256" font-size="14" fill="#3a3a3a" text-anchor="middle">none if the month is already billed</text>
+<rect x="60" y="360" width="400" height="120" rx="30" fill="#BFE3FD"/>
+<text x="260" y="396" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">4 Deposit ledger</text>
+<text x="260" y="424" font-size="14" fill="#3a3a3a" text-anchor="middle">applied_to_dues = min(held, dues)</text>
+<text x="260" y="446" font-size="14" fill="#3a3a3a" text-anchor="middle">refunded = the rest of the deposit</text>
+<rect x="520" y="360" width="400" height="120" rx="30" fill="#BFE3FD"/>
+<text x="720" y="396" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">5 PDF placeholder</text>
+<text x="720" y="424" font-size="14" fill="#3a3a3a" text-anchor="middle">files row, size 0, kind</text>
+<text x="720" y="446" font-size="14" fill="#3a3a3a" text-anchor="middle">settlement_pdf</text>
+<rect x="980" y="360" width="400" height="120" rx="30" fill="#BFE3FD"/>
+<text x="1180" y="396" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">6 Lease row</text>
+<text x="1180" y="424" font-size="14" fill="#3a3a3a" text-anchor="middle">ended or ended_with_dues, end_date</text>
+<text x="1180" y="446" font-size="14" fill="#3a3a3a" text-anchor="middle">move_out_reading, settlement_json</text>
+<rect x="60" y="550" width="400" height="120" rx="30" fill="#BFE3FD"/>
+<text x="260" y="586" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">7 Tenants</text>
+<text x="260" y="614" font-size="14" fill="#3a3a3a" text-anchor="middle">membership removed unless another</text>
+<text x="260" y="636" font-size="14" fill="#3a3a3a" text-anchor="middle">live lease in this organisation</text>
+<rect x="520" y="550" width="400" height="120" rx="30" fill="#BFE3FD"/>
+<text x="720" y="586" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">8 Outbox rows</text>
+<text x="720" y="614" font-size="14" fill="#3a3a3a" text-anchor="middle">lease.ended and pdf.render</text>
+<text x="720" y="636" font-size="14" fill="#3a3a3a" text-anchor="middle">written with the end, same commit</text>
+<rect x="980" y="730" width="400" height="130" rx="30" fill="#C9F2D6"/>
+<text x="1180" y="766" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">leaveBuildingRooms</text>
+<text x="1180" y="794" font-size="14" fill="#3a3a3a" text-anchor="middle">leaveOrgRoom for removed members</text>
+<text x="1180" y="816" font-size="14" fill="#3a3a3a" text-anchor="middle">sockets leave building and request rooms</text>
+<rect x="520" y="730" width="400" height="130" rx="30" fill="#C9F2D6"/>
+<text x="720" y="766" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">Commit</text>
+<text x="720" y="794" font-size="14" fill="#3a3a3a" text-anchor="middle">only now the realtime clean-up runs</text>
+<text x="720" y="816" font-size="14" fill="#3a3a3a" text-anchor="middle">a rolled-back end leaves rooms alone</text>
+</svg>

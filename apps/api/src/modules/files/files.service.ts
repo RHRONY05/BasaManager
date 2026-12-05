@@ -397,6 +397,19 @@ export class FilesService {
               });
               if (receiptFile) {
                 allowed = true;
+              } else if (file.kind === 'settlement_pdf') {
+                // The end-lease transaction stores the file id inside leases.settlement_json.
+                const settledLease = await tx.lease.findFirst({
+                  where: {
+                    orgId: params.orgId,
+                    id: { in: leaseIds },
+                    settlementJson: { path: ['fileId'], equals: file.id },
+                  },
+                  select: { id: true },
+                });
+                if (settledLease) {
+                  allowed = true;
+                }
               } else if (file.kind === 'document') {
                 const docFile = await tx.document.findFirst({
                   where: {
@@ -431,7 +444,10 @@ export class FilesService {
         }
       }
 
-      if (file.kind === 'statement_pdf' && (file.sizeBytes === 0 || file.sha256 === '')) {
+      if (
+        (file.kind === 'statement_pdf' || file.kind === 'settlement_pdf') &&
+        (file.sizeBytes === 0 || file.sha256 === '')
+      ) {
         return { status: 'rendering' as const };
       }
 

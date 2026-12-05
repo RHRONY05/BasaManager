@@ -132,6 +132,19 @@ export const changePasswordRequestSchema = z
 
 export type ChangePasswordRequest = z.infer<typeof changePasswordRequestSchema>;
 
+export const deleteAccountRequestSchema = z
+  .object({
+    password: z.string().min(1, 'Password is required'),
+    confirmation: z.literal('DELETE', { error: 'Type DELETE to confirm' }),
+  })
+  .meta({ id: 'DeleteAccountRequest' });
+
+export type DeleteAccountRequest = z.infer<typeof deleteAccountRequestSchema>;
+
+export const deleteAccountResponseSchema = dataEnvelope(z.object({ deleted: z.literal(true) })).meta({
+  id: 'DeleteAccountResponse',
+});
+
 export const sessionDeviceSchema = z
   .object({
     id: uuidSchema,

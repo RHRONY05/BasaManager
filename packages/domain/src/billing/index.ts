@@ -363,3 +363,99 @@ export function computeSettlement(params: {
     leaseStatus,
   };
 }
+
+export interface MoveOutBillLine {
+  kind: 'rent' | 'fixed_charge' | 'electricity';
+  label: string;
+  amountPoisha: number;
+}
+
+export interface MoveOutSettlementInput {
+  /** 'YYYY-MM-01': the month of the final bill (the month of moveOutDate). */
+  periodMonth: string;
+  /** 'YYYY-MM-DD' Asia/Dhaka, inclusive last day. Must fall inside periodMonth. */
+  moveOutDate: string;
+  /** Only when the lease itself started inside periodMonth. */
+  moveInDate?: string;
+  monthlyRentPoisha: number;
+  fixedCharges: ReadonlyArray<{ name: string; amountPoisha: number }>;
+  /** Final-month electricity, already computed. Never prorated. Default 0. */
+  electricityPoisha?: number;
+  depositPoisha: number;
+  /** Balances of the already-issued unpaid bills (NOT the final bill). */
+  unpaidBalancesPoisha: readonly number[];
+  creditPoisha: number;
+}
+
+export interface MoveOutSettlement {
+  finalBill: { lines: MoveOutBillLine[]; totalPoisha: number };
+  totalDuesPoisha: number;
+  settlementPoisha: number;
+  refundPoisha: number;
+  amountOwedPoisha: number;
+  outcome: 'refund' | 'tenant_owes' | 'even';
+  leaseStatus: 'ended' | 'ended_with_dues';
+}
+
+function assertPoisha(value: number, name: string): void {
+  if (!Number.isInteger(value) || value < 0) {
+    throw new DomainError('VALIDATION_FAILED', `${name} must be a non-negative integer (poisha)`);
+  }
+}
+
+/**
+ * Rule 7 composed with Rule 2b: the prorated final bill of the move-out month (rent and every fixed charge are
+ * prorated to the days lived, electricity is added as-is) plus the settlement
+ * `deposit - (unpaid balances + final bill) + credit`.
+ */
+export function computeMoveOutSettlement(input: MoveOutSettlementInput): MoveOutSettlement {
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(input.moveOutDate) ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(input.periodMonth) ||
+    input.moveOutDate.slice(0, 7) !== input.periodMonth.slice(0, 7)
+  ) {
+    throw new DomainError('VALIDATION_FAILED', 'moveOutDate must be a date inside the period month');
+  }
+  assertPoisha(input.monthlyRentPoisha, 'monthlyRentPoisha');
+  assertPoisha(input.depositPoisha, 'depositPoisha');
+  assertPoisha(input.creditPoisha, 'creditPoisha');
+  const electricity = input.electricityPoisha ?? 0;
+  assertPoisha(electricity, 'electricityPoisha');
+  for (const b of input.unpaidBalancesPoisha) assertPoisha(b, 'unpaidBalancesPoisha');
+  for (const c of input.fixedCharges) assertPoisha(c.amountPoisha, 'fixedCharges.amountPoisha');
+
+  const proration = {
+    periodMonth: input.periodMonth,
+    moveInDate: input.moveInDate,
+    moveOutDate: input.moveOutDate,
+  };
+  const lines: MoveOutBillLine[] = [
+    { kind: 'rent', label: 'Rent', amountPoisha: prorate(input.monthlyRentPoisha, proration) },
+    ...input.fixedCharges.map((c) => ({
+      kind: 'fixed_charge' as const,
+      label: c.name,
+      amountPoisha: prorate(c.amountPoisha, proration),
+    })),
+  ];
+  if (electricity > 0) {
+    lines.push({ kind: 'electricity', label: 'Electricity', amountPoisha: electricity });
+  }
+  const finalTotal = lines.reduce((sum, l) => sum + l.amountPoisha, 0);
+
+  const base = computeSettlement({
+    depositPoisha: input.depositPoisha,
+    unpaidBalancesPoisha: [...input.unpaidBalancesPoisha, finalTotal],
+    creditPoisha: input.creditPoisha,
+  });
+  const totalDuesPoisha = input.unpaidBalancesPoisha.reduce((s, b) => s + b, 0) + finalTotal;
+
+  return {
+    finalBill: { lines, totalPoisha: finalTotal },
+    totalDuesPoisha,
+    settlementPoisha: base.settlementPoisha,
+    refundPoisha: Math.max(base.settlementPoisha, 0),
+    amountOwedPoisha: Math.max(-base.settlementPoisha, 0),
+    outcome: base.outcome,
+    leaseStatus: base.leaseStatus,
+  };
+}

@@ -496,7 +496,9 @@
     "pushDisabling": "Turning off…",
     "pushEnabled": "Push notifications enabled on this device.",
     "pushDisabled": "Push notifications turned off on this device.",
-    "pushUnsupported": "Push notifications are not supported in this browser."
+    "pushUnsupported": "Push notifications are not supported in this browser.",
+    "deleteWrongPassword": "That password is incorrect.",
+    "deletedMessage": "Your account has been deleted. Your name, email and phone were removed."
   },
   "leases": {
     "title": "Leases",
@@ -1201,5 +1203,42 @@
     "description": "Access to this organisation has been temporarily suspended by a platform administrator.",
     "descriptionWithOrg": "Access to {{orgName}} has been temporarily suspended by a platform administrator.",
     "switchOrgLabel": "Switch to another organisation"
+  },
+  "moveOut": {
+    "giveNotice": "Give notice",
+    "endLease": "End lease",
+    "noticeTitle": "Give notice",
+    "noticeDesc": "Choose the date the tenant plans to move out.",
+    "noticeConfirm": "Give notice",
+    "noticeSaving": "Saving…",
+    "noticeGivenBanner": "Notice given. Planned move-out: {{date}}.",
+    "moveOutDate": "Move-out date",
+    "moveOutReading": "Meter reading at move-out",
+    "moveOutReadingHint": "Required for units with their own electricity meter.",
+    "endTitle": "End lease",
+    "endDesc": "Check the settlement, then confirm to end the lease.",
+    "endConfirm": "End lease",
+    "ending": "Ending…",
+    "endedTitle": "Lease ended",
+    "endedDesc": "The final bill and the settlement are saved.",
+    "finalBill": "Final bill",
+    "finalBillTotal": "Final bill total",
+    "noFinalBill": "No final bill: the month was already billed.",
+    "unpaidBills": "Earlier unpaid bills",
+    "totals": "Settlement",
+    "totalDues": "Total dues",
+    "depositHeld": "Deposit held",
+    "credit": "Credit",
+    "refund": "Refund to tenant",
+    "tenantOwes": "Tenant still owes",
+    "even": "Nothing to refund or collect",
+    "settlementTitle": "Move-out settlement",
+    "downloadPdf": "Download settlement PDF",
+    "pdfRendering": "Preparing the settlement PDF…",
+    "pdfError": "Could not load the settlement PDF.",
+    "validation": {
+      "dateFuture": "Pick a move-out date of today or later.",
+      "reading": "Enter the reading as a whole number."
+    }
   }
 }

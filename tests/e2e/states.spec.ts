@@ -10,6 +10,7 @@ import {
   uniqueEmail,
   withOwnerDb,
 } from '../helpers/e2e-auth';
+import { createLeaseWorld } from '../helpers/e2e-lease';
 
 /** Signs a fresh user of `role` in (the role pages are behind real auth since V5). A new org per call. */
 async function signInAs(page: Page, role: 'landlord' | 'caretaker' | 'tenant'): Promise<void> {
@@ -611,5 +612,56 @@ test.describe('UI States Specs', () => {
     await page.getByRole('button', { name: 'Notice Tower', exact: true }).click();
     await expect(page.getByText('Filter Test Notice', { exact: true })).toBeVisible();
     await expect(page.locator('[aria-busy="true"]').first()).toBeVisible();
+  });
+});
+
+test.describe('V15 move-out states under a slow network', () => {
+  test('lease detail shows its skeleton at once; the end-lease preview shows a skeleton, then the breakdown', async ({
+    page,
+  }) => {
+    await clearRateLimits();
+    const world = await createLeaseWorld({ depositPoisha: 2400000, unpaidBills: [['2027-01-01', 200000]] });
+    await uiLogin(page, world.landlord.email, world.landlord.password, /\/l$/);
+
+    await page.route('**/api/leases/**', async (route) => {
+      await new Promise((r) => setTimeout(r, 1500));
+      await route.continue();
+    });
+
+    await startClsObserver(page);
+    await page.goto(`/l/leases/${world.leaseId}`);
+    await expect(page.locator('main [data-skeleton], [data-skeleton]').first()).toBeVisible({
+      timeout: 1000,
+    });
+    await expect(page.getByTestId('end-lease-btn')).toBeVisible({ timeout: 6000 });
+
+    await page.getByTestId('end-lease-btn').click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible({ timeout: 300 });
+    await expect(dialog.locator('[data-skeleton]').first()).toBeVisible({ timeout: 300 });
+    await expect(dialog.getByTestId('end-lease-confirm')).toBeDisabled();
+    await dialog.getByLabel('Move-out date').fill('2027-02-15');
+    await expect(dialog.getByTestId('settlement-breakdown')).toBeVisible({ timeout: 6000 });
+    await expect(dialog.getByTestId('end-lease-confirm')).toBeEnabled();
+  });
+
+  test('the settlement preview error is shown inline with the confirm button disabled', async ({ page }) => {
+    await clearRateLimits();
+    const world = await createLeaseWorld();
+    await uiLogin(page, world.landlord.email, world.landlord.password, /\/l$/);
+    await page.route('**/api/leases/*/settlement-preview*', (route) =>
+      route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          error: { code: 'INTERNAL', message: 'Something went wrong', requestId: 'req-test' },
+        }),
+      }),
+    );
+    await page.goto(`/l/leases/${world.leaseId}`);
+    await page.getByTestId('end-lease-btn').click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('alert')).toBeVisible({ timeout: 5000 });
+    await expect(dialog.getByTestId('end-lease-confirm')).toBeDisabled();
   });
 });
