@@ -8,11 +8,11 @@
 ## Now
 | | |
 |---|---|
-| **Phase** | **Goal 4 in progress.** V11 Notifications (PR #33, `c6824bd`) and V12 Maintenance (PR #34, `39b5724`, staging green) merged. Lead: Claude Code (orchestrator); builder: Gemini Hydrogen via `agy`. |
-| **Next task** | V13 Notices & Documents (`feat/V13`, worktree `D:/Projects/bm-wt/V13`: built, merging main), then the Goal 4 bug hunt. |
+| **Phase** | **Goal 4 complete (2026-12-05).** V11 (`c6824bd`), V12 (`39b5724`), V13 (`6b3a63a`) and the Goal 4 bug-hunt fixes (PR #46, `c8a81de`) merged; staging green on `c8a81de`. |
+| **Next task** | Goal 5 (V14–V17): `/goal Complete goal 5 from .agent/GOAL.md`. |
 | **Blocked on** | — |
 | **Production URL** | — (will be https://basamanager.rhrony05.me; staging at https://staging.basamanager.rhrony05.me) |
-| **Last updated** | 2026-12-05 by Claude Code (lead): PR #33 reviewed twice by Opus (CHANGES, then APPROVE), all findings fixed by Hydrogen, CI 8/8, squash merged. |
+| **Last updated** | 2026-12-05 by Claude Code (lead): Goal 4 finished: V13 merged, bug hunt #36–#45 fixed in PR #46 (8 closed, #37/#40 remainder in V15). |
 
 ## Resume here (written at the 2026-11-08 pause)
 **First item:** ✅ done 2026-11-08: VM `vm-basamanager` started (public IP 172.198.71.173, SSH with the deploy key works). The ssh user cannot run `docker ps` (permission denied on the socket), so staging container state is unchecked; devops should check with sudo when finishing #3. **2026-11-09: devops finished all 25 V3 review items (head `fed9bc2`, CI green, blocker proved on staging, runs 42507019561 / 42507429890). Next item: devops fixes the 2026-11-09 Opus re-review of #3 (CHANGES REQUESTED, https://github.com/RHRONY05/BasaManager/pull/3#pullrequestreview-5819099087): (1) BLOCKER: install openssl in the `base` stage of `infra/docker/api.Dockerfile` and `worker.Dockerfile` (migrate fails "Can't write to @prisma/engines" on every new image); prove with a clean build + green migrate on staging. (2) Re-run both rollback drills (migrate/early failure and smoke failure) with the new scripts and record them. (3) Correct PROGRESS and `docs/operations/rollback.md`: runs 42507019561/42507429890 failed at migrate, not at a forced hook. (4) Add a CI step that builds the api image and runs migrate. (5) Nits: deploy.yml:160-161, rollback.sh:566, sentry.test.ts:215-217, provision-secrets.sh:26. Then Opus re-review, squash merge, lead tags `v0.1.0`, checks prod `/api/health`, runs `weekly` once. Environment branch policies are still unset (deployment_branch_policy null on staging and production): set via `gh api` if the token allows, else keep as an owner Human step.**
@@ -1134,4 +1134,14 @@ Commits / PR: #34
 Problems / surprises: Hydrogen rounds took 2–7 h each and stop when a shell command is denied (tell it "you cannot run commands"); layout audit treats `[data-single-line]` as a 44 px tap target, so it cannot mark small labels (lead removed the attribute; audit unchanged — owner decision if the audit should separate the two). Two UI-state checks (5, 6) in states.spec are `test.skip` placeholders since before V12.
 Open for the bug hunt: board shows empty state when there are no active requests and the closed query fails (desktop), and on the mobile Closed chip; tenant building-room join failed before V13 because the buildings query lacked X-Org-Id (check V11 building-room events); /api/files routes missing from OpenAPI.
 Next: V13 merge of main, checks, PR, Opus review.
+
+### 2026-12-05 — Claude Code (lead) — V13, Goal 4 bug hunt, Goal 4 done
+Did: V13 built (Hydrogen backend xhigh after one round stopped on a denied shell command; web; docs), test designer's 48 tests unchanged and green. Tenant notices were not live because the buildings query lacked `X-Org-Id`, so tenants never joined building rooms (fixed). Merged main (V12) into feat/V13: 16 conflicts resolved by a Claude debugger, which also fixed the building detail page at 320/768 px. Opus review APPROVE (3 should: Cloudinary thumbnail delete swallowed errors; 04 and 03 out of date) + 9 nits, all fixed; squash `6b3a63a`; staging ok.
+Bug hunt (Claude Sonnet): 10 issues #36–#45 (realtime room leaks to tenants and other buildings' caretakers, no upload limit, list ordering, hidden errors, stale rooms, auto-close not live, no socket Origin check, wall clock, OpenAPI gap, skipped UI-state checks). Lead decisions in `.agent/briefs/goal4-bughunt.md` (server-joined staff rooms `org:<id>:landlord` / `building:<id>:staff`). Fixed by two Claude debuggers in parallel (Hydrogen skipped for speed); Opus review APPROVE twice. CI then exposed a V11 bug: `POST /notifications/:id/read` returned 500 for every org-tagged notification (RLS `own_rows` WITH CHECK needed `app.org_id`), hidden by the optimistic badge; fixed by migration `20261205000000_notifications_update_any_org`, Opus approved. Squash `c8a81de`; staging ok.
+Tests: unit 1003 ✅ int 652 ✅ e2e 2264 ✅ (0 skipped) docs ✅ CodeQL ✅
+Commits / PR: #35, #46 (issues #36, #38, #39, #41–#45 closed; #37, #40 open for their V15 parts)
+Problems / surprises: Hydrogen rounds took 2–7 h and stop when any shell command is denied; Claude debuggers did the late fixes in minutes. A merge was refused because a `[skip ci]` records commit on main left the PR behind (strict checks): put records in the PR branch instead. A debug API server (port 4100, PID 41472) started by a subagent could not be stopped by it; left for the owner. The bug-hunt worktree folder could not be deleted (Permission denied, probably held by that process).
+Open: V11 acceptance on staging (bill delivered in-app + email + push within 30 s in desktop Chrome) not checked by hand; the `weekly` workflow failed on 2026-11-23 and 2026-11-30 (DevOps); layout audit treats `[data-single-line]` as a 44 px tap target (owner decision whether to separate the two).
+Next: Goal 5.
+
 

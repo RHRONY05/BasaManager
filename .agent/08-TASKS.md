@@ -129,6 +129,7 @@ V0 Preflight ─▶ V1 Monorepo + CI ─▶ V2 Design ─▶ V3 Infra walking sk
 - [ ] **V16 Hardening**
   - Opus reviewer full security review (OWASP Top 10 checklist in `concepts/security-checklist.md`), dependency audit, CSP tightened, rate limits verified, headers (securityheaders.com grade A on staging).
   - `isolation.spec.ts`, `a11y.spec.ts`, `visual.spec.ts`, `pwa.spec.ts`; k6 load on staging; local prod-build Lighthouse (targets in 09); restore drill run manually once.
+  - From the Goal 4 bug hunt review (PR #46, nit): restrict `bm_app` to `UPDATE (read_at)` on `notifications` (check no other column is updated by the API first).
   - **AC:** no high/critical findings open; load and Lighthouse targets met (or each miss explained in PROGRESS.md).
 
 - [ ] **V17 Release, docs completion, handoff**
