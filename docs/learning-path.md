@@ -81,7 +81,7 @@ is new to you and almost every later page assumes it.
 - [ ] [Notification pipeline (outbox)](/concepts/notification-pipeline-outbox) (stub, V11)
 - [ ] [Web Push from zero](/concepts/web-push-from-zero) (stub, V11)
 - [ ] [Notifications](/features/notifications) (stub, V11)
-- [ ] [Maintenance](/features/maintenance) (stub, V12)
+- [ ] [Maintenance](/features/maintenance) (V12)
 - [ ] [Notices](/features/notices) (V13)
 - [ ] [Documents](/features/documents) (V13)
 

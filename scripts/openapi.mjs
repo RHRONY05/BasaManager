@@ -77,6 +77,15 @@ const {
   pushSubscriptionResponseSchema,
   deletePushSubscriptionRequestSchema,
   deletePushSubscriptionResponseSchema,
+  createMaintenanceRequestSchema,
+  listMaintenanceQuerySchema,
+  assignMaintenanceSchema,
+  maintenanceStatusChangeSchema,
+  maintenanceCommentSchema,
+  maintenanceRequestEnvelopeSchema,
+  maintenanceDetailEnvelopeSchema,
+  maintenanceEventEnvelopeSchema,
+  maintenanceRequestsListEnvelopeSchema,
   listNoticesQuerySchema,
   noticesListResponseSchema,
   createNoticeRequestSchema,
@@ -736,6 +745,117 @@ registry.registerPath({
     200: { description: 'Push subscription deleted.', content: json(deletePushSubscriptionResponseSchema) },
     400: errorResponse('Validation failed'),
     401: errorResponse('Unauthenticated'),
+  },
+});
+
+// ── Maintenance ──────────────────────────────────────────────────────────────
+
+registry.registerPath({
+  method: 'post',
+  path: '/api/maintenance',
+  tags: ['Maintenance'],
+  summary: 'Create a maintenance request (Tenant only)',
+  request: {
+    body: { content: json(createMaintenanceRequestSchema) },
+  },
+  responses: {
+    201: { description: 'Maintenance request created.', content: json(maintenanceRequestEnvelopeSchema) },
+    400: errorResponse('Validation failed'),
+    401: errorResponse('Unauthenticated'),
+    403: errorResponse('Forbidden'),
+    404: errorResponse('Lease or photo file not found'),
+  },
+});
+
+registry.registerPath({
+  method: 'get',
+  path: '/api/maintenance',
+  tags: ['Maintenance'],
+  summary: 'List maintenance requests scoped by role',
+  request: {
+    query: listMaintenanceQuerySchema,
+  },
+  responses: {
+    200: {
+      description: 'Paginated maintenance requests list.',
+      content: json(maintenanceRequestsListEnvelopeSchema),
+    },
+    400: errorResponse('Validation failed'),
+    401: errorResponse('Unauthenticated'),
+    403: errorResponse('Forbidden'),
+  },
+});
+
+registry.registerPath({
+  method: 'get',
+  path: '/api/maintenance/{id}',
+  tags: ['Maintenance'],
+  summary: 'Get maintenance request details with timeline',
+  request: {
+    params: idParam,
+  },
+  responses: {
+    200: { description: 'Maintenance request details.', content: json(maintenanceDetailEnvelopeSchema) },
+    400: errorResponse('Validation failed'),
+    401: errorResponse('Unauthenticated'),
+    403: errorResponse('Forbidden'),
+    404: errorResponse('Maintenance request not found'),
+  },
+});
+
+registry.registerPath({
+  method: 'post',
+  path: '/api/maintenance/{id}/assign',
+  tags: ['Maintenance'],
+  summary: 'Assign a caretaker to a maintenance request (Landlord or Caretaker)',
+  request: {
+    params: idParam,
+    body: { content: json(assignMaintenanceSchema) },
+  },
+  responses: {
+    200: { description: 'Maintenance request assigned.', content: json(maintenanceRequestEnvelopeSchema) },
+    400: errorResponse('Validation failed'),
+    401: errorResponse('Unauthenticated'),
+    403: errorResponse('Forbidden'),
+    404: errorResponse('Maintenance request or caretaker not found'),
+    409: errorResponse('Invalid transition'),
+  },
+});
+
+registry.registerPath({
+  method: 'post',
+  path: '/api/maintenance/{id}/status',
+  tags: ['Maintenance'],
+  summary: 'Transition maintenance request status',
+  request: {
+    params: idParam,
+    body: { content: json(maintenanceStatusChangeSchema) },
+  },
+  responses: {
+    200: { description: 'Maintenance status updated.', content: json(maintenanceRequestEnvelopeSchema) },
+    400: errorResponse('Validation failed'),
+    401: errorResponse('Unauthenticated'),
+    403: errorResponse('Forbidden'),
+    404: errorResponse('Maintenance request not found'),
+    409: errorResponse('Invalid transition'),
+  },
+});
+
+registry.registerPath({
+  method: 'post',
+  path: '/api/maintenance/{id}/comments',
+  tags: ['Maintenance'],
+  summary: 'Add a comment to a maintenance request',
+  request: {
+    params: idParam,
+    body: { content: json(maintenanceCommentSchema) },
+  },
+  responses: {
+    201: { description: 'Comment added.', content: json(maintenanceEventEnvelopeSchema) },
+    400: errorResponse('Validation failed'),
+    401: errorResponse('Unauthenticated'),
+    403: errorResponse('Forbidden'),
+    404: errorResponse('Maintenance request or file not found'),
   },
 });
 

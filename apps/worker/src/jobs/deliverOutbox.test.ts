@@ -837,4 +837,95 @@ describe('deliverOutbox', () => {
       where: { id: 'outbox-refresh-lock', status: 'processing', lockedAt: rowLock },
     });
   });
+
+  it('sets per-role maintenance links (/c/maintenance vs /l/maintenance)', async () => {
+    const createdRow = makeOutboxRow({
+      id: 'outbox-maint-created',
+      type: 'maintenance.created',
+      payload: {
+        requestId: 'req-1',
+        buildingId: 'bldg-1',
+        title: 'Leaking pipe',
+        unitLabel: '1A',
+        link: '/l/maintenance?request=req-1',
+      },
+    });
+    const updatedRow = makeOutboxRow({
+      id: 'outbox-maint-updated',
+      type: 'maintenance.updated',
+      payload: {
+        requestId: 'req-1',
+        buildingId: 'bldg-1',
+        title: 'Leaking pipe',
+        unitLabel: '1A',
+        status: 'open',
+        link: '/l/maintenance?request=req-1',
+        recipientUserIds: ['user-care-1', 'user-landlord-1'],
+      },
+    });
+
+    const { ctx, notificationsCreated } = makeMockContext([createdRow, updatedRow], {
+      maintenanceRequest: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: 'req-1',
+          buildingId: 'bldg-1',
+          title: 'Leaking pipe',
+          status: 'open',
+          createdBy: 'user-tenant-1',
+          unit: { label: '1A' },
+          assignee: null,
+        }),
+      },
+      membership: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            userId: 'user-landlord-1',
+            role: 'landlord',
+            user: {
+              id: 'user-landlord-1',
+              email: 'landlord@example.com',
+              fullName: 'Landlord',
+              deletedAt: null,
+            },
+          },
+          {
+            userId: 'user-care-1',
+            role: 'caretaker',
+            user: {
+              id: 'user-care-1',
+              email: 'caretaker@example.com',
+              fullName: 'Caretaker',
+              deletedAt: null,
+            },
+          },
+        ]),
+        findFirst: vi.fn().mockResolvedValue(null),
+      },
+      user: {
+        findMany: vi.fn().mockResolvedValue([
+          { id: 'user-care-1', email: 'caretaker@example.com', fullName: 'Caretaker' },
+          { id: 'user-landlord-1', email: 'landlord@example.com', fullName: 'Landlord' },
+        ]),
+      },
+      pushSubscription: { findMany: vi.fn().mockResolvedValue([]) },
+    });
+
+    const stats = await runDeliverOutbox(ctx, {
+      emailSender: null,
+      pushSender: null,
+      emitter: null,
+      now: () => new Date('2026-12-05T10:00:00Z'),
+    });
+
+    expect(stats.delivered).toBe(2);
+    expect(notificationsCreated).toHaveLength(4);
+    expect(notificationsCreated.filter((n) => n.userId === 'user-care-1').map((n) => n.link)).toEqual([
+      '/c/maintenance?request=req-1',
+      '/c/maintenance?request=req-1',
+    ]);
+    expect(notificationsCreated.filter((n) => n.userId === 'user-landlord-1').map((n) => n.link)).toEqual([
+      '/l/maintenance?request=req-1',
+      '/l/maintenance?request=req-1',
+    ]);
+  });
 });

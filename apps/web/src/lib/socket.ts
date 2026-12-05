@@ -21,13 +21,14 @@ export interface NoticePostedPayload {
   noticeId: string;
 }
 
-export interface RoomActionAck {
-  ok: boolean;
-  error?: string;
+export interface MaintenanceUpdatedPayload {
+  requestId: string;
+  status: string;
+  eventId?: string;
 }
 
-export interface RoomTargetPayload {
-  type: 'building' | 'request';
+export interface RoomSubscriptionPayload {
+  type: 'request' | 'building';
   id: string;
 }
 
@@ -36,12 +37,13 @@ export interface ServerToClientEvents {
   'bill:updated': (payload: BillUpdatedPayload) => void;
   'payment:updated': (payload: PaymentUpdatedPayload) => void;
   'notice:posted': (payload: NoticePostedPayload) => void;
+  'maintenance:updated': (payload: MaintenanceUpdatedPayload) => void;
   'session:revoked': () => void;
 }
 
 export interface ClientToServerEvents {
-  'room:join': (payload: RoomTargetPayload, ack?: (res: RoomActionAck) => void) => void;
-  'room:leave': (payload: RoomTargetPayload, ack?: (res: RoomActionAck) => void) => void;
+  'room:join': (payload: RoomSubscriptionPayload) => void;
+  'room:leave': (payload: RoomSubscriptionPayload) => void;
 }
 
 export type AppSocket = Socket<ServerToClientEvents, ClientToServerEvents>;

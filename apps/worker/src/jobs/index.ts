@@ -4,6 +4,7 @@ import { applyLateFeesJob } from './applyLateFees.js';
 import { issueRemindersJob } from './issueReminders.js';
 import { renderReceiptsJob } from './renderReceipts.js';
 import { recheckPaymentIntentsJob } from './recheckPaymentIntents.js';
+import { autoCloseRequestsJob } from './autoCloseRequests.js';
 import { deliverOutboxJob } from './deliverOutbox.js';
 import { retentionJob } from './retention.js';
 import type { Db } from '@bm/api/config/db';
@@ -46,6 +47,7 @@ export { applyLateFeesJob } from './applyLateFees.js';
 export { issueRemindersJob } from './issueReminders.js';
 export { renderReceiptsJob } from './renderReceipts.js';
 export { recheckPaymentIntentsJob } from './recheckPaymentIntents.js';
+export { autoCloseRequestsJob } from './autoCloseRequests.js';
 export { deliverOutboxJob } from './deliverOutbox.js';
 export { retentionJob } from './retention.js';
 
@@ -59,6 +61,7 @@ export const jobs: Job[] = [
   issueRemindersJob,
   renderReceiptsJob,
   recheckPaymentIntentsJob,
+  autoCloseRequestsJob,
   deliverOutboxJob,
   retentionJob,
 ];

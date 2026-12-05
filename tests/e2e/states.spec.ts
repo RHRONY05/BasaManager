@@ -133,7 +133,10 @@ test.describe('UI States Specs', () => {
     { href: '/t/notices', name: 'Notices' },
     { href: '/t/account', name: 'Account' },
   ];
-  const TENANT_EXTRA_LINKS = [{ href: '/t/lease', name: 'Lease' }];
+  const TENANT_EXTRA_LINKS = [
+    { href: '/t/lease', name: 'Lease' },
+    { href: '/t/requests/new', name: 'New request' },
+  ];
 
   test('every routed role page is reached by a nav link checked below', () => {
     const covered = new Set([
@@ -402,7 +405,9 @@ test.describe('UI States Specs', () => {
     });
 
     await startClsObserver(page);
-    const viewAllLink = page.getByRole('link', { name: 'View all' });
+    const viewAllLink = page
+      .getByTestId('notification-bell-popover')
+      .getByRole('link', { name: 'View all', exact: true });
     await viewAllLink.click();
 
     await expect(page).toHaveURL(/\/notifications$/, { timeout: 300 });
@@ -412,7 +417,43 @@ test.describe('UI States Specs', () => {
     expect(cls).toBeLessThan(0.05);
   });
 
-  test('check 9: notices building filter keeps previous results dimmed with aria-busy', async ({ page }) => {
+  test('check 9: tenant maintenance new request & filter keepPreviousData under slow API', async ({
+    page,
+  }) => {
+    await signInAs(page, 'tenant');
+    await page.goto('/t/requests');
+    await page.locator('h1').waitFor({ state: 'visible' });
+    await expect(page.getByText(/No maintenance requests/i)).toBeVisible();
+
+    // Delay API responses
+    await page.route('**/api/**', async (route) => {
+      await new Promise((r) => setTimeout(r, 1500));
+      await route.continue();
+    });
+
+    // Filtering keeps previous content visible with aria-busy="true" under slow API
+    await page.getByRole('button', { name: 'Resolved' }).click();
+    await expect(page.locator('[aria-busy="true"]').first()).toBeVisible({ timeout: 300 });
+    await expect(page.getByText(/No maintenance requests/i)).toBeVisible();
+
+    // Navigate to /t/requests/new and check instant render (skeleton or cached empty lease card) + low CLS
+    await startClsObserver(page);
+    await page.locator('a[href="/t/requests/new"]').filter({ visible: true }).first().click();
+    await expect(page).toHaveURL(/\/t\/requests\/new$/, { timeout: 300 });
+    await expect(page.locator('h1')).toHaveText(/New request/i, { timeout: 300 });
+    await expect(
+      page
+        .locator(
+          'main [data-skeleton], [data-testid="request-new-form"], [data-testid="request-new-empty-lease"]',
+        )
+        .first(),
+    ).toBeVisible({ timeout: 300 });
+    await expect(page.getByText(/No active lease found/i)).toBeVisible({ timeout: 4000 });
+    const cls = await getClsScore(page);
+    expect(cls).toBeLessThan(0.05);
+  });
+
+  test('check 10: notices building filter keeps previous results dimmed with aria-busy', async ({ page }) => {
     await signInAs(page, 'landlord');
     const meRes = await page.request.get('/api/me');
     const meData = await meRes.json();

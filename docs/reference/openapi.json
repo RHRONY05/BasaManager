@@ -514,6 +514,219 @@
         "properties": { "endpoint": { "type": "string", "maxLength": 2048, "format": "uri" } },
         "required": ["endpoint"]
       },
+      "MaintenanceRequestResponse": {
+        "type": "object",
+        "properties": { "data": { "$ref": "#/components/schemas/MaintenanceRequest" } },
+        "required": ["data"]
+      },
+      "MaintenanceRequest": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "buildingId": { "type": "string", "format": "uuid" },
+          "buildingName": { "type": "string" },
+          "unitId": { "type": "string", "format": "uuid" },
+          "unitLabel": { "type": "string" },
+          "leaseId": { "type": "string", "format": "uuid" },
+          "createdBy": { "$ref": "#/components/schemas/MaintenanceActor" },
+          "category": {
+            "type": "string",
+            "enum": ["plumbing", "electrical", "gas", "lift", "cleaning", "security", "other"]
+          },
+          "priority": { "type": "string", "enum": ["low", "normal", "urgent"] },
+          "title": { "type": "string" },
+          "description": { "type": "string" },
+          "status": { "type": "string", "enum": ["open", "assigned", "in_progress", "resolved", "closed"] },
+          "assignee": {
+            "type": ["object", "null"],
+            "properties": {
+              "membershipId": { "type": "string", "format": "uuid" },
+              "fullName": { "type": "string" }
+            },
+            "required": ["membershipId", "fullName"]
+          },
+          "resolvedAt": { "type": ["string", "null"] },
+          "closedAt": { "type": ["string", "null"] },
+          "reopenCount": { "type": "integer", "minimum": 0 },
+          "createdAt": { "type": "string" },
+          "updatedAt": { "type": "string" },
+          "photoFileIds": { "type": "array", "items": { "type": "string", "format": "uuid" } },
+          "canReopenUntil": { "type": ["string", "null"] }
+        },
+        "required": [
+          "id",
+          "buildingId",
+          "buildingName",
+          "unitId",
+          "unitLabel",
+          "leaseId",
+          "createdBy",
+          "category",
+          "priority",
+          "title",
+          "description",
+          "status",
+          "assignee",
+          "resolvedAt",
+          "closedAt",
+          "reopenCount",
+          "createdAt",
+          "updatedAt",
+          "photoFileIds",
+          "canReopenUntil"
+        ]
+      },
+      "MaintenanceActor": {
+        "type": "object",
+        "properties": { "id": { "type": "string", "format": "uuid" }, "fullName": { "type": "string" } },
+        "required": ["id", "fullName"]
+      },
+      "CreateMaintenanceRequest": {
+        "type": "object",
+        "properties": {
+          "leaseId": { "type": "string", "format": "uuid" },
+          "category": {
+            "type": "string",
+            "enum": ["plumbing", "electrical", "gas", "lift", "cleaning", "security", "other"]
+          },
+          "priority": { "type": "string", "enum": ["low", "normal", "urgent"], "default": "normal" },
+          "title": { "type": "string", "minLength": 3, "maxLength": 120 },
+          "description": { "type": "string", "minLength": 1, "maxLength": 2000 },
+          "photoFileIds": {
+            "type": "array",
+            "items": { "type": "string", "format": "uuid" },
+            "maxItems": 3,
+            "default": []
+          }
+        },
+        "required": ["leaseId", "category", "title", "description"]
+      },
+      "MaintenanceListResponse": {
+        "type": "object",
+        "properties": {
+          "data": { "type": "array", "items": { "$ref": "#/components/schemas/MaintenanceRequest" } },
+          "page": { "$ref": "#/components/schemas/Page" }
+        },
+        "required": ["data", "page"]
+      },
+      "MaintenanceDetailResponse": {
+        "type": "object",
+        "properties": { "data": { "$ref": "#/components/schemas/MaintenanceDetail" } },
+        "required": ["data"]
+      },
+      "MaintenanceDetail": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "buildingId": { "type": "string", "format": "uuid" },
+          "buildingName": { "type": "string" },
+          "unitId": { "type": "string", "format": "uuid" },
+          "unitLabel": { "type": "string" },
+          "leaseId": { "type": "string", "format": "uuid" },
+          "createdBy": { "$ref": "#/components/schemas/MaintenanceActor" },
+          "category": {
+            "type": "string",
+            "enum": ["plumbing", "electrical", "gas", "lift", "cleaning", "security", "other"]
+          },
+          "priority": { "type": "string", "enum": ["low", "normal", "urgent"] },
+          "title": { "type": "string" },
+          "description": { "type": "string" },
+          "status": { "type": "string", "enum": ["open", "assigned", "in_progress", "resolved", "closed"] },
+          "assignee": {
+            "type": ["object", "null"],
+            "properties": {
+              "membershipId": { "type": "string", "format": "uuid" },
+              "fullName": { "type": "string" }
+            },
+            "required": ["membershipId", "fullName"]
+          },
+          "resolvedAt": { "type": ["string", "null"] },
+          "closedAt": { "type": ["string", "null"] },
+          "reopenCount": { "type": "integer", "minimum": 0 },
+          "createdAt": { "type": "string" },
+          "updatedAt": { "type": "string" },
+          "photoFileIds": { "type": "array", "items": { "type": "string", "format": "uuid" } },
+          "canReopenUntil": { "type": ["string", "null"] },
+          "events": { "type": "array", "items": { "$ref": "#/components/schemas/MaintenanceEvent" } },
+          "allowedActions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": ["assign", "start", "resolve", "close", "reopen", "comment"]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "buildingId",
+          "buildingName",
+          "unitId",
+          "unitLabel",
+          "leaseId",
+          "createdBy",
+          "category",
+          "priority",
+          "title",
+          "description",
+          "status",
+          "assignee",
+          "resolvedAt",
+          "closedAt",
+          "reopenCount",
+          "createdAt",
+          "updatedAt",
+          "photoFileIds",
+          "canReopenUntil",
+          "events",
+          "allowedActions"
+        ]
+      },
+      "MaintenanceEvent": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "kind": { "type": "string", "enum": ["created", "status", "assigned", "comment", "photo"] },
+          "actor": { "$ref": "#/components/schemas/MaintenanceActor" },
+          "fromStatus": {
+            "type": ["string", "null"],
+            "enum": ["open", "assigned", "in_progress", "resolved", "closed", null]
+          },
+          "toStatus": {
+            "type": ["string", "null"],
+            "enum": ["open", "assigned", "in_progress", "resolved", "closed", null]
+          },
+          "body": { "type": ["string", "null"] },
+          "fileId": { "type": ["string", "null"], "format": "uuid" },
+          "createdAt": { "type": "string" }
+        },
+        "required": ["id", "kind", "actor", "fromStatus", "toStatus", "body", "fileId", "createdAt"]
+      },
+      "AssignMaintenanceRequest": {
+        "type": "object",
+        "properties": { "membershipId": { "type": "string", "format": "uuid" } },
+        "required": ["membershipId"]
+      },
+      "MaintenanceStatusChange": {
+        "type": "object",
+        "properties": {
+          "to": { "type": "string", "enum": ["in_progress", "resolved", "closed", "open"] },
+          "note": { "type": "string", "maxLength": 1000 }
+        },
+        "required": ["to"]
+      },
+      "MaintenanceEventResponse": {
+        "type": "object",
+        "properties": { "data": { "$ref": "#/components/schemas/MaintenanceEvent" } },
+        "required": ["data"]
+      },
+      "MaintenanceCommentRequest": {
+        "type": "object",
+        "properties": {
+          "body": { "type": "string", "minLength": 1, "maxLength": 2000 },
+          "fileId": { "type": "string", "format": "uuid" }
+        },
+        "required": ["body"]
+      },
       "NoticesListResponse": {
         "type": "object",
         "properties": {
@@ -591,7 +804,9 @@
       },
       "DocumentsListResponse": {
         "type": "object",
-        "properties": { "data": { "type": "array", "items": { "$ref": "#/components/schemas/DocumentDto" } } },
+        "properties": {
+          "data": { "type": "array", "items": { "$ref": "#/components/schemas/DocumentDto" } }
+        },
         "required": ["data"]
       },
       "DocumentDto": {
@@ -2513,6 +2728,264 @@
           },
           "401": {
             "description": "Unauthenticated",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          }
+        }
+      }
+    },
+    "/api/maintenance": {
+      "post": {
+        "tags": ["Maintenance"],
+        "summary": "Create a maintenance request (Tenant only)",
+        "requestBody": {
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/CreateMaintenanceRequest" } }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Maintenance request created.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/MaintenanceRequestResponse" } }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "404": {
+            "description": "Lease or photo file not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          }
+        }
+      },
+      "get": {
+        "tags": ["Maintenance"],
+        "summary": "List maintenance requests scoped by role",
+        "parameters": [
+          {
+            "schema": { "type": "string", "minLength": 1, "maxLength": 512 },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 25 },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": { "type": "string", "enum": ["open", "assigned", "in_progress", "resolved", "closed"] },
+            "required": false,
+            "name": "status",
+            "in": "query"
+          },
+          {
+            "schema": { "type": "string", "format": "uuid" },
+            "required": false,
+            "name": "buildingId",
+            "in": "query"
+          },
+          {
+            "schema": { "type": "string", "enum": ["low", "normal", "urgent"] },
+            "required": false,
+            "name": "priority",
+            "in": "query"
+          },
+          {
+            "schema": { "anyOf": [{ "type": "boolean" }, { "type": "string", "enum": ["true", "false"] }] },
+            "required": false,
+            "name": "assignedToMe",
+            "in": "query"
+          },
+          {
+            "schema": { "anyOf": [{ "type": "boolean" }, { "type": "string", "enum": ["true", "false"] }] },
+            "required": false,
+            "name": "active",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated maintenance requests list.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/MaintenanceListResponse" } }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          }
+        }
+      }
+    },
+    "/api/maintenance/{id}": {
+      "get": {
+        "tags": ["Maintenance"],
+        "summary": "Get maintenance request details with timeline",
+        "parameters": [
+          { "schema": { "type": "string", "format": "uuid" }, "required": true, "name": "id", "in": "path" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Maintenance request details.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/MaintenanceDetailResponse" } }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "404": {
+            "description": "Maintenance request not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          }
+        }
+      }
+    },
+    "/api/maintenance/{id}/assign": {
+      "post": {
+        "tags": ["Maintenance"],
+        "summary": "Assign a caretaker to a maintenance request (Landlord or Caretaker)",
+        "parameters": [
+          { "schema": { "type": "string", "format": "uuid" }, "required": true, "name": "id", "in": "path" }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/AssignMaintenanceRequest" } }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Maintenance request assigned.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/MaintenanceRequestResponse" } }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "404": {
+            "description": "Maintenance request or caretaker not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "409": {
+            "description": "Invalid transition",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          }
+        }
+      }
+    },
+    "/api/maintenance/{id}/status": {
+      "post": {
+        "tags": ["Maintenance"],
+        "summary": "Transition maintenance request status",
+        "parameters": [
+          { "schema": { "type": "string", "format": "uuid" }, "required": true, "name": "id", "in": "path" }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/MaintenanceStatusChange" } }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Maintenance status updated.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/MaintenanceRequestResponse" } }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "404": {
+            "description": "Maintenance request not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "409": {
+            "description": "Invalid transition",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          }
+        }
+      }
+    },
+    "/api/maintenance/{id}/comments": {
+      "post": {
+        "tags": ["Maintenance"],
+        "summary": "Add a comment to a maintenance request",
+        "parameters": [
+          { "schema": { "type": "string", "format": "uuid" }, "required": true, "name": "id", "in": "path" }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/MaintenanceCommentRequest" } }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Comment added.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/MaintenanceEventResponse" } }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "404": {
+            "description": "Maintenance request or file not found",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
           }
         }

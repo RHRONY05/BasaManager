@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
   Home,
@@ -9,10 +10,14 @@ import {
   CreditCard,
   BellRing,
   Smartphone,
+  Wrench,
+  Plus,
 } from 'lucide-react';
+import { useRealtimeRooms } from '../../app/RealtimeProvider.js';
 import { useActiveLease } from '../../lib/api/leases.js';
 import { useBills, useDues } from '../../lib/api/billing.js';
 import { useNotices } from '../../lib/api/notices.js';
+import { useMaintenanceRequests } from '../../lib/api/maintenance.js';
 import { useSubscribePush } from '../../lib/api/notifications.js';
 import { usePublicConfig } from '../../lib/api/publicConfig.js';
 import {
@@ -22,6 +27,7 @@ import {
   subscribeToPush,
 } from '../../lib/push.js';
 import { NoticeCard } from '../../components/domain/NoticeCard.js';
+import { RequestCard } from '../../components/domain/RequestCard.js';
 import { Skeleton } from '../../components/ui/Skeleton.js';
 import { ErrorState } from '../../components/ui/ErrorState.js';
 import { useToast } from '../../components/ui/Toast.js';
@@ -32,6 +38,7 @@ const PUSH_DISMISSED_KEY = 'bm:push-optin-dismissed';
 
 export default function HomePage() {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const { showToast } = useToast();
   const { data: publicConfig } = usePublicConfig();
   const subscribePush = useSubscribePush();
@@ -53,6 +60,21 @@ export default function HomePage() {
   const { data: noticesData } = useNotices({ limit: 5 });
   const notices = noticesData?.pages.flatMap((p) => p.data) ?? [];
   const featuredNotice = notices.find((n) => n.pinned) ?? notices[0] ?? null;
+  const {
+    data: requestsData,
+    isPending: requestsPending,
+    isError: requestsError,
+    error: requestsErr,
+    refetch: refetchRequests,
+  } = useMaintenanceRequests({ active: true, limit: 3 }, { enabled: Boolean(lease) });
+
+  const openRequests = useMemo(() => requestsData?.pages.flatMap((p) => p.data) ?? [], [requestsData]);
+
+  const requestRooms = useMemo(
+    () => openRequests.map((r) => ({ type: 'request' as const, id: r.id })),
+    [openRequests],
+  );
+  useRealtimeRooms(requestRooms);
 
   const isIosSafari = isIosSafariNotStandalone();
   const pushSupported = isPushSupported();
@@ -312,6 +334,46 @@ export default function HomePage() {
               </div>
             </section>
           )}
+
+          {/* Open Maintenance Requests */}
+          <section className="space-y-3" aria-labelledby="tenant-open-requests-h">
+            <div className="row-between">
+              <h2 id="tenant-open-requests-h" className="text-base font-bold text-fg flex items-center gap-2">
+                <Wrench className="h-4 w-4 text-accent" aria-hidden="true" />
+                <span>{t('maintenance.tenantHomeOpenRequests')}</span>
+              </h2>
+              <PrefetchLink to="/t/requests" className="btn btn--link shrink-0">
+                {t('maintenance.viewAllRequests')}
+              </PrefetchLink>
+            </div>
+
+            {requestsPending ? (
+              <div data-skeleton aria-busy="true" className="list">
+                <Skeleton className="h-16 w-full" />
+              </div>
+            ) : requestsError ? (
+              <ErrorState message={requestsErr?.message} onRetry={() => void refetchRequests()} />
+            ) : openRequests.length === 0 ? (
+              <div className="card card--tight flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <span className="text-sm text-fg-muted">{t('maintenance.noOpenRequests')}</span>
+                <PrefetchLink to="/t/requests/new" className="btn btn--secondary shrink-0">
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  <span>{t('maintenance.reportProblem')}</span>
+                </PrefetchLink>
+              </div>
+            ) : (
+              <div className="list" aria-label={t('maintenance.tenantHomeOpenRequests')}>
+                {openRequests.slice(0, 3).map((req) => (
+                  <RequestCard
+                    key={req.id}
+                    request={req}
+                    variant="row"
+                    onSelect={(id) => navigate(`/t/requests/${id}`)}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
         </div>
       ) : (
         <div className="card p-6 text-center space-y-2">

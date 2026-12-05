@@ -1,19 +1,23 @@
 import { useState } from 'react';
-import { useParams } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight, User, Plus, Mail, RefreshCw, FileText } from 'lucide-react';
 import { useAuth } from '../../app/auth/AuthContext';
 import { useLease, useResendInvite } from '../../lib/api/leases';
 import { useLeaseDocuments } from '../../lib/api/documents';
 import { DocumentList } from '../../components/domain/DocumentList';
+import { useMaintenanceRequests } from '../../lib/api/maintenance';
+import { RequestCard } from '../../components/domain/RequestCard';
 import { RecordDepositDialog } from './RecordDepositDialog';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { ErrorState } from '../../components/ui/ErrorState';
+import { EmptyState } from '../../components/ui/EmptyState';
 import { PrefetchLink } from '../../lib/router/PrefetchLink';
 import { formatMoney } from '../../lib/format';
 
 export default function LeaseDetailPage() {
   const { id = '' } = useParams<{ id: string }>();
+  const navigate = useNavigate();
   const { t } = useTranslation();
   const { role } = useAuth();
 
@@ -21,9 +25,22 @@ export default function LeaseDetailPage() {
   const { data: documents } = useLeaseDocuments(id, role !== 'caretaker');
   const resendMutation = useResendInvite(id);
 
-  const [activeTab, setActiveTab] = useState<'overview' | 'documents' | 'history'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'documents' | 'requests' | 'history'>('overview');
   const [isDepositDialogOpen, setIsDepositDialogOpen] = useState(false);
   const [resendSuccess, setResendSuccess] = useState(false);
+
+  const {
+    data: maintenanceData,
+    isPending: requestsPending,
+    isError: requestsError,
+    error: requestsErr,
+    refetch: refetchRequests,
+  } = useMaintenanceRequests(
+    { buildingId: lease?.unit?.buildingId, limit: 100 },
+    { enabled: Boolean(lease?.unit?.buildingId) && activeTab === 'requests' },
+  );
+
+  const leaseRequests = (maintenanceData?.pages.flatMap((p) => p.data) ?? []).filter((r) => r.leaseId === id);
 
   if (isError) {
     return <ErrorState message={error?.message ?? t('status.error')} onRetry={() => void refetch()} />;
@@ -193,6 +210,15 @@ export default function LeaseDetailPage() {
             {documents && <span className="tab__count">{documents.length}</span>}
           </button>
         )}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'requests'}
+          onClick={() => setActiveTab('requests')}
+          className="tab"
+        >
+          <span>{t('leases.requestsTab')}</span>
+        </button>
         <button
           type="button"
           role="tab"
@@ -372,6 +398,31 @@ export default function LeaseDetailPage() {
           canUpload
           canDelete={role === 'landlord'}
         />
+      ) : activeTab === 'requests' ? (
+        /* Requests Tab */
+        <div className="space-y-4">
+          {requestsPending ? (
+            <div data-skeleton aria-busy="true" className="list">
+              <Skeleton className="h-16 w-full" />
+              <Skeleton className="h-16 w-full" />
+            </div>
+          ) : requestsError ? (
+            <ErrorState message={requestsErr?.message} onRetry={() => void refetchRequests()} />
+          ) : leaseRequests.length === 0 ? (
+            <EmptyState title={t('leases.noRequestsForLease')} />
+          ) : (
+            <div className="list" aria-label={t('leases.requestsTab')}>
+              {leaseRequests.map((req) => (
+                <RequestCard
+                  key={req.id}
+                  request={req}
+                  variant="row"
+                  onSelect={(reqId) => navigate(`/l/maintenance?request=${encodeURIComponent(reqId)}`)}
+                />
+              ))}
+            </div>
+          )}
+        </div>
       ) : (
         /* History Tab */
         <div className="card min-w-0">

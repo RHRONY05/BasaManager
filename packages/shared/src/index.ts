@@ -11,6 +11,7 @@ export * from './api/files';
 export * from './api/notifications';
 export * from './api/notices';
 export * from './api/documents';
+export * from './api/maintenance';
 export * from './notifications';
 export * from './enums';
 export * from './ids';

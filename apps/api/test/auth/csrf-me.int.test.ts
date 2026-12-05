@@ -127,8 +127,8 @@ describe('auth: CSRF, /me, memberships, X-Org-Id (02 Auth model, 04 Auth & accou
       const u = await insertUser({ fullName: 'Dual Role' });
       const orgA = await makeOrg({ name: 'Org A' });
       const orgB = await makeOrg({ name: 'Org B' });
-      await makeMembership(orgA.id, u.id, 'tenant');
-      await makeMembership(orgB.id, u.id, 'landlord');
+      const mA = await makeMembership(orgA.id, u.id, 'tenant');
+      const mB = await makeMembership(orgB.id, u.id, 'landlord');
       const agent = await loginAs(newAgent(ctx), u.email, u.password);
       const res = await agent.get('/api/me');
       expect(res.status).toBe(200);
@@ -140,8 +140,8 @@ describe('auth: CSRF, /me, memberships, X-Org-Id (02 Auth model, 04 Auth & accou
       expect(res.body.data.memberships).toHaveLength(2);
       expect(res.body.data.memberships).toEqual(
         expect.arrayContaining([
-          { orgId: orgA.id, orgName: 'Org A', role: 'tenant', status: 'active' },
-          { orgId: orgB.id, orgName: 'Org B', role: 'landlord', status: 'active' },
+          { membershipId: mA, orgId: orgA.id, orgName: 'Org A', role: 'tenant', status: 'active' },
+          { membershipId: mB, orgId: orgB.id, orgName: 'Org B', role: 'landlord', status: 'active' },
         ]),
       );
     });

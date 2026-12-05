@@ -1,0 +1,153 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1700 900" width="1700" height="900" font-family="'Segoe UI', Inter, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1f1f1f"/>
+    </marker>
+  </defs>
+
+  <rect width="1700" height="900" fill="#ffffff"/>
+
+  <!-- Title & Subtitle -->
+  <text x="40" y="52" font-size="28" font-weight="700" fill="#1f1f1f">Status Change Path, level 2: Lock, Transition, Outbox &amp; Socket Emit</text>
+  <text x="40" y="82" font-size="16" fill="#3a3a3a">Inside MaintenanceService.changeStatus() and assignRequest(): FOR UPDATE row lock, domain transition, append-only event, outbox, commit, and emit.</text>
+
+  <!-- Legend -->
+  <g font-size="15" fill="#3a3a3a">
+    <line x1="1100" y1="36" x2="1160" y2="36" stroke="#1f1f1f" stroke-width="2.4" marker-end="url(#arrow)"/>
+    <text x="1172" y="41">call / next step</text>
+    <line x1="1100" y1="64" x2="1160" y2="64" stroke="#1f1f1f" stroke-width="2.4" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <text x="1172" y="69">write / commit / async</text>
+    <rect x="1335" y="24" width="24" height="18" rx="3" fill="#FEC8C3"/><text x="1367" y="39">request</text>
+    <rect x="1450" y="24" width="24" height="18" rx="7" fill="#BFE3FD"/><text x="1482" y="39">our code</text>
+    <rect x="1570" y="24" width="24" height="18" rx="3" fill="#FFF1B8"/><text x="1602" y="39">domain / err</text>
+    <circle cx="1347" cy="64" r="9" fill="#E3CCFD"/><text x="1367" y="69">Postgres</text>
+    <rect x="1450" y="55" width="24" height="18" rx="3" fill="#C9F2D6"/><text x="1482" y="69">output</text>
+  </g>
+
+  <!-- Transaction Group Box -->
+  <rect x="280" y="160" width="1080" height="495" rx="18" fill="none" stroke="#9a8fb0" stroke-width="2" stroke-dasharray="6 6"/>
+  <text x="302" y="190" font-size="15" font-weight="700" fill="#6b6880">db.$tx({ orgId, userId, role }) — Single PostgreSQL Transaction</text>
+
+  <!-- Arrows (drawn first) -->
+  <g fill="none" stroke="#1f1f1f" stroke-width="2.4">
+    <!-- HTTP Request -> 1. Lock & Scope -->
+    <path d="M240,302 H301" marker-end="url(#arrow)"/>
+    <!-- 1 -> 2 -->
+    <path d="M540,302 H586" marker-end="url(#arrow)"/>
+    <!-- 2 -> 3 -->
+    <path d="M825,302 H871" marker-end="url(#arrow)"/>
+    <!-- 3 -> 4 -->
+    <path d="M1100,302 H1141" marker-end="url(#arrow)"/>
+    <!-- 4 -> 5 Post-Commit Emit -->
+    <path d="M1340,302 H1406" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <!-- 5 -> Connected Browsers -->
+    <path d="M1535,385 V456" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+
+    <!-- 1. Lock -> Error / Rollback (590, 520) -->
+    <path d="M470,385 V508 Q470,520 482,520 H586" marker-end="url(#arrow)"/>
+    <!-- 2. Domain -> Error / Rollback (707, 460) -->
+    <path d="M707,385 V456" marker-end="url(#arrow)"/>
+
+    <!-- 3. Update + Event -> Postgres (cx=1050, cy=520, r=68 -> top=452) -->
+    <path d="M1050,385 V448" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <!-- 4. Queue Outbox -> Postgres right (cx=1050+68=1118, y=520) -->
+    <path d="M1220,385 V508 Q1220,520 1208,520 H1122" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <!-- Postgres bottom (1050, 588) -> 1. Lock (360, 385) -->
+    <path d="M1050,588 V618 Q1050,630 1038,630 H372 Q360,630 360,618 V389" marker-end="url(#arrow)"/>
+
+    <!-- 4. Queue Outbox -> Worker Outbox Delivery (y=690) -->
+    <path d="M1290,385 V686" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+  </g>
+
+  <!-- HTTP Request -->
+  <rect x="35" y="230" width="205" height="145" rx="6" fill="#FEC8C3"/>
+  <text x="137" y="268" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">API Request</text>
+  <text x="137" y="296" font-size="13" fill="#3a3a3a" text-anchor="middle">POST /:id/status or /assign</text>
+  <text x="137" y="318" font-size="13" fill="#3a3a3a" text-anchor="middle">CSRF + requireUser</text>
+  <text x="137" y="340" font-size="13" fill="#3a3a3a" text-anchor="middle">requireMembership + Zod</text>
+
+  <!-- 1. Lock & Scope -->
+  <rect x="305" y="220" width="235" height="165" rx="14" fill="#BFE3FD"/>
+  <text x="422" y="254" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">1. Lock &amp; Scope</text>
+  <text x="422" y="282" font-size="13" fill="#3a3a3a" text-anchor="middle">lockAndFetchRequest()</text>
+  <text x="422" y="304" font-size="13" fill="#3a3a3a" text-anchor="middle">SELECT ... FOR UPDATE</text>
+  <text x="422" y="326" font-size="13" fill="#3a3a3a" text-anchor="middle">assertRequestVisible()</text>
+  <text x="422" y="348" font-size="13" fill="#3a3a3a" text-anchor="middle">Building / lease check</text>
+
+  <!-- 2. Domain Check -->
+  <rect x="590" y="220" width="235" height="165" rx="6" fill="#FFF1B8"/>
+  <text x="707" y="254" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">2. Domain Check</text>
+  <text x="707" y="282" font-size="13" fill="#3a3a3a" text-anchor="middle">domainTransition() / assign()</text>
+  <text x="707" y="304" font-size="13" fill="#3a3a3a" text-anchor="middle">Uses clock.now()</text>
+  <text x="707" y="326" font-size="13" fill="#3a3a3a" text-anchor="middle">Reopen: now &lt; resolvedAt + 7d</text>
+  <text x="707" y="348" font-size="13" fill="#3a3a3a" text-anchor="middle">Assign: active building caretaker</text>
+
+  <!-- 3. Update + Event -->
+  <rect x="875" y="220" width="225" height="165" rx="14" fill="#BFE3FD"/>
+  <text x="987" y="254" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">3. Update + Event</text>
+  <text x="987" y="282" font-size="13" fill="#3a3a3a" text-anchor="middle">maintenanceRequest.update()</text>
+  <text x="987" y="304" font-size="13" fill="#3a3a3a" text-anchor="middle">Set resolvedAt / closedAt</text>
+  <text x="987" y="326" font-size="13" fill="#3a3a3a" text-anchor="middle">or increment reopenCount</text>
+  <text x="987" y="348" font-size="13" fill="#3a3a3a" text-anchor="middle">maintenanceEvent.create()</text>
+
+  <!-- 4. Queue Outbox -->
+  <rect x="1145" y="220" width="195" height="165" rx="14" fill="#BFE3FD"/>
+  <text x="1242" y="254" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">4. Queue Outbox</text>
+  <text x="1242" y="282" font-size="13" fill="#3a3a3a" text-anchor="middle">resolveOutboxRecipients()</text>
+  <text x="1242" y="304" font-size="13" fill="#3a3a3a" text-anchor="middle">Staff -&gt; tenant(s)</text>
+  <text x="1242" y="326" font-size="13" fill="#3a3a3a" text-anchor="middle">Tenant -&gt; landlord+assignee</text>
+  <text x="1242" y="348" font-size="13" fill="#3a3a3a" text-anchor="middle">outboxMessage.createMany()</text>
+
+  <!-- Error / Rollback -->
+  <rect x="590" y="460" width="235" height="120" rx="6" fill="#FFF1B8"/>
+  <text x="707" y="494" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">Rollback &amp; Error</text>
+  <text x="707" y="522" font-size="13" fill="#3a3a3a" text-anchor="middle">404 NOT_FOUND (hidden/missing)</text>
+  <text x="707" y="544" font-size="13" fill="#3a3a3a" text-anchor="middle">409 INVALID_TRANSITION</text>
+  <text x="707" y="566" font-size="12" fill="#3a3a3a" text-anchor="middle">No event, no outbox, no socket emit</text>
+
+  <!-- Postgres Circle -->
+  <circle cx="1050" cy="520" r="68" fill="#E3CCFD"/>
+  <text x="1050" y="508" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">Postgres</text>
+  <text x="1050" y="530" font-size="12" fill="#3a3a3a" text-anchor="middle">requests · events</text>
+  <text x="1050" y="548" font-size="12" fill="#3a3a3a" text-anchor="middle">outbox (RLS)</text>
+
+  <!-- 5. Post-Commit Emit -->
+  <rect x="1410" y="220" width="250" height="165" rx="14" fill="#BFE3FD"/>
+  <text x="1535" y="254" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">5. Post-Commit Emit</text>
+  <text x="1535" y="282" font-size="13" fill="#3a3a3a" text-anchor="middle">emitMaintenanceUpdated()</text>
+  <text x="1535" y="304" font-size="13" fill="#3a3a3a" text-anchor="middle">Runs only after $tx commit</text>
+  <text x="1535" y="326" font-size="13" fill="#3a3a3a" text-anchor="middle">to('request:' + requestId)</text>
+  <text x="1535" y="348" font-size="13" fill="#3a3a3a" text-anchor="middle">to('building:' + buildingId)</text>
+
+  <!-- Connected Browsers -->
+  <rect x="1410" y="460" width="250" height="125" rx="6" fill="#C9F2D6"/>
+  <text x="1535" y="496" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">Connected Browsers</text>
+  <text x="1535" y="524" font-size="13" fill="#3a3a3a" text-anchor="middle">RealtimeProvider receives event</text>
+  <text x="1535" y="546" font-size="13" fill="#3a3a3a" text-anchor="middle">Invalidates list &amp; detail queries</text>
+  <text x="1535" y="568" font-size="13" fill="#3a3a3a" text-anchor="middle">Highlights updated card/timeline</text>
+
+  <!-- Worker Outbox Delivery -->
+  <rect x="1140" y="690" width="280" height="115" rx="6" fill="#C9F2D6"/>
+  <text x="1280" y="726" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">Worker Outbox Delivery</text>
+  <text x="1280" y="754" font-size="13" fill="#3a3a3a" text-anchor="middle">deliverOutbox (every 15s)</text>
+  <text x="1280" y="776" font-size="13" fill="#3a3a3a" text-anchor="middle">In-app bell, Email, Web Push</text>
+
+  <!-- Arrow Labels -->
+  <g font-size="13" fill="#1f1f1f" text-anchor="middle">
+    <text x="270" y="290" font-weight="700">input</text>
+    <text x="563" y="290" font-weight="700">row</text>
+    <text x="848" y="290" font-weight="700">ok</text>
+    <text x="1120" y="290" font-weight="700">next</text>
+    <text x="1373" y="290" font-weight="700">commit</text>
+    <text x="1548" y="428" text-anchor="start" font-weight="700">maintenance:updated</text>
+    <text x="528" y="508" font-weight="700">404 / 403</text>
+    <text x="719" y="424" text-anchor="start" font-weight="700">409 rollback</text>
+    <text x="1038" y="424" text-anchor="end" font-weight="700">UPDATE + INSERT</text>
+    <text x="1210" y="508" text-anchor="end" font-weight="700">createMany</text>
+    <text x="705" y="620" font-weight="700">SELECT ... FOR UPDATE (serializes concurrent moves)</text>
+    <text x="1302" y="630" text-anchor="start" font-weight="700">async 15s</text>
+  </g>
+
+  <!-- Footer Note -->
+  <text x="40" y="860" font-size="15" fill="#555">Note: If two requests race on the same row, FOR UPDATE blocks the second until commit; the second then re-evaluates domainTransition() against the new status and returns 409.</text>
+</svg>
