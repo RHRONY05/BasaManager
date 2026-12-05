@@ -399,14 +399,21 @@ export class CloudinaryStorageDriver implements StorageDriver {
       throw new Error(`Cloudinary delete failed for ${publicId}: ${String(result.result)}`);
     }
     if (resourceType === 'image') {
-      try {
-        await cloudinary.uploader.destroy(`${publicId}_thumb`, {
-          resource_type: 'image',
-          type: 'authenticated',
-          invalidate: true,
-        });
-      } catch {
-        // Thumbnail deletion failure ignored
+      const thumbResult = await cloudinary.uploader.destroy(`${publicId}_thumb`, {
+        resource_type: 'image',
+        type: 'authenticated',
+        invalidate: true,
+      });
+      if (
+        typeof thumbResult === 'object' &&
+        thumbResult !== null &&
+        'result' in thumbResult &&
+        thumbResult.result !== 'ok' &&
+        thumbResult.result !== 'not found'
+      ) {
+        throw new Error(
+          `Cloudinary thumbnail delete failed for ${publicId}_thumb: ${String(thumbResult.result)}`,
+        );
       }
     }
   }

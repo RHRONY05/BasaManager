@@ -67,7 +67,7 @@ Inside `NoticesService.createNotice` ([`notices.service.ts`](https://github.com/
 1. **Single-Row Transactional Enqueue**: `createNotice` inserts the `Notice` row and calls `tx.outboxMessage.createMany` with `{ orgId, type: 'notice.posted', payload: { noticeId, buildingId, buildingName, title, body } }` inside `db.$tx`.
 2. **Immediate Socket Refresh**: After `$tx` commits, `emitNoticePosted(dto.buildingId, dto.id)` sends `notice:posted` to `building:<buildingId>`. On the frontend, [`RealtimeProvider.tsx`](https://github.com/RHRONY05/BasaManager/blob/main/apps/web/src/app/RealtimeProvider.tsx) auto-joins `building:<id>` rooms for every building returned by `GET /api/buildings` and invalidates `['notices']` when `notice:posted` arrives.
 3. **Worker Building Expansion**: `runDeliverOutbox` claims pending rows every 15 seconds via `FOR UPDATE SKIP LOCKED`. For `case 'notice.posted'`, `resolveDeliveryPlan` verifies the notice in `effectiveOrgId` (`tx.notice.findFirst`), queries `tx.lease.findMany({ where: { orgId: effectiveOrgId, status: { in: ['active', 'notice'] }, unit: { buildingId } } })`, keeps tenants with `membership.status === 'active'` and `user.deletedAt === null`, and deduplicates by `userId` (`dedupeRecipients`).
-4. **Channel Fan-Out**: For each recipient, `resolvePreferences` evaluates `notice.posted` across `in_app`, `email`, and `push`. In-app `notifications` rows (link `/t/notices`, body truncated to 160 chars) commit first with a compare-and-set `_delivery` checkpoint, then `notification:new` and `notice:posted` emit via Redis Emitter, then React Email (`GenericNotificationEmail`, badge `'Building Notice'`) sends over SMTP, and Web Push runs best-effort.
+4. **Channel Fan-Out**: For each recipient, `resolvePreferences` evaluates `notice.posted` across `in_app`, `email`, and `push`. In-app `notifications` rows (link `/t/notices`, body truncated to 160 chars) commit first with a compare-and-set `_delivery` checkpoint, then `notification:new` emits via Redis Emitter (the worker no longer emits `notice:posted`; only the API does after commit), then React Email (`GenericNotificationEmail`, badge `'Building Notice'`) sends over SMTP, and Web Push runs best-effort.
 
 ## 6. Sequence diagrams
 
@@ -99,7 +99,7 @@ sequenceDiagram
   W->>DB: Claim outbox row (FOR UPDATE SKIP LOCKED)
   W->>DB: Query leases (status IN active, notice) in building -> dedupe active tenants
   W->>DB: CAS _delivery + INSERT INTO notifications (link '/t/notices')
-  W->>IO: Redis Emitter -> notification:new (user:<id>) & notice:posted (building:<id>)
+  W->>IO: Redis Emitter -> notification:new (user:<id>)
   W->>W: Send GenericNotificationEmail (SMTP) + VAPID Web Push per user prefs
   W->>DB: CAS UPDATE outbox SET status = 'done'
 ```

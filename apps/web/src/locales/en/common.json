@@ -248,6 +248,8 @@
     "notifications": "Notifications"
   },
   "buildings": {
+    "sectionsLabel": "Building sections",
+    "filterUnitsLabel": "Filter units",
     "title": "Buildings",
     "addBuilding": "Add building",
     "editBuilding": "Edit building",

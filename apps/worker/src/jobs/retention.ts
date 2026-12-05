@@ -138,10 +138,13 @@ export async function runRetention(ctx: JobContext): Promise<{ documentsDeleted:
         where: {
           deletedAt: { not: null },
           objectDeletedAt: null,
+          org: { status: 'active' },
         },
+        orderBy: { deletedAt: 'asc' },
         select: {
           id: true,
           orgId: true,
+          kind: true,
           publicId: true,
           resourceType: true,
         },
@@ -154,10 +157,14 @@ export async function runRetention(ctx: JobContext): Promise<{ documentsDeleted:
     try {
       await storage.delete(file.publicId, resourceType);
       await ctx.prisma.$tx({ orgId: file.orgId, userId: WORKER_SYSTEM_USER_ID, role: null }, async (tx) => {
-        await tx.file.updateMany({
-          where: { id: file.id, orgId: file.orgId, objectDeletedAt: null },
-          data: { objectDeletedAt: currentDate },
-        });
+        if (file.kind === 'document') {
+          await tx.file.deleteMany({ where: { id: file.id, orgId: file.orgId } });
+        } else {
+          await tx.file.updateMany({
+            where: { id: file.id, orgId: file.orgId, objectDeletedAt: null },
+            data: { objectDeletedAt: currentDate },
+          });
+        }
       });
       objectsRetried++;
     } catch (err: unknown) {

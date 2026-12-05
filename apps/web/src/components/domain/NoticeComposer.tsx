@@ -69,7 +69,8 @@ export function NoticeComposer({
     const trimmedDate = expiresDate.trim();
     const expiresIso = trimmedDate ? dateInputToDhakaIso(trimmedDate) : null;
 
-    if (expiresIso) {
+    const expiryChanged = !notice || trimmedDate !== toDhakaDateInput(notice.expiresAt);
+    if (expiresIso && expiryChanged) {
       const parsed = new Date(expiresIso);
       if (Number.isNaN(parsed.getTime()) || parsed.getTime() <= Date.now()) {
         setFieldErrors({ expiresAt: t('notices.validation.expiryFuture') });
@@ -82,7 +83,7 @@ export function NoticeComposer({
         title: title.trim(),
         body: body.trim(),
         pinned,
-        expiresAt: expiresIso,
+        ...(expiryChanged ? { expiresAt: expiresIso } : {}),
       };
       const parsed = updateNoticeRequestSchema.safeParse(payload);
       if (!parsed.success) {

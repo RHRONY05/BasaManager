@@ -148,4 +148,47 @@ describe('retention job (documents part)', () => {
       }),
     });
   });
+  it('uses the Dhaka date for the 365-day cutoff on a UTC evening (2026-12-05T19:00Z is 2026-12-06 in Dhaka)', async () => {
+    const fixedNow = new Date('2026-12-05T19:00:00Z');
+    vi.spyOn(storage, 'delete').mockResolvedValue(undefined);
+    mockTx.document.findMany.mockResolvedValue([]);
+    mockTx.file.findMany.mockResolvedValue([]);
+
+    await runRetention({ prisma: mockPrisma, redis: mockRedis, logger: mockLogger, now: () => fixedNow });
+
+    const where = mockTx.document.findMany.mock.calls[0]![0].where as {
+      lease: { endDate: { lt: Date } };
+    };
+    const cutoff = where.lease.endDate.lt;
+    expect(cutoff.toISOString()).toBe('2025-12-06T00:00:00.000Z');
+    // Lease ended more than 365 days ago by Dhaka date: deleted. Ended exactly 365 days ago: kept.
+    expect(new Date('2025-12-05T00:00:00.000Z') < cutoff).toBe(true);
+    expect(new Date('2025-12-06T00:00:00.000Z') < cutoff).toBe(false);
+  });
+
+  it('retry batch is oldest-first, active orgs only, and hard-deletes document-kind rows', async () => {
+    const fixedNow = new Date('2026-12-05T10:00:00+06:00');
+    vi.spyOn(storage, 'delete').mockResolvedValue(undefined);
+    mockTx.document.findMany.mockResolvedValue([]);
+    mockTx.file.findMany.mockResolvedValue([
+      {
+        id: TOMBSTONE_FILE_ID,
+        orgId: ORG_ID,
+        kind: 'document',
+        publicId: `basamanager/test/org/${ORG_ID}/document/${TOMBSTONE_FILE_ID}`,
+        resourceType: 'raw',
+      },
+    ]);
+
+    await runRetention({ prisma: mockPrisma, redis: mockRedis, logger: mockLogger, now: () => fixedNow });
+
+    expect(mockTx.file.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ org: { status: 'active' } }),
+        orderBy: { deletedAt: 'asc' },
+      }),
+    );
+    expect(mockTx.file.deleteMany).toHaveBeenCalledWith({ where: { id: TOMBSTONE_FILE_ID, orgId: ORG_ID } });
+    expect(mockTx.file.updateMany).not.toHaveBeenCalled();
+  });
 });

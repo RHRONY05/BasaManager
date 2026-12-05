@@ -158,5 +158,11 @@ describe('Storage configuration & LocalStorageDriver', () => {
     await expect(driver.delete('basamanager/test/org/1/document/f3', 'raw')).rejects.toThrow(
       'Cloudinary delete failed',
     );
+
+    destroySpy.mockReset();
+    destroySpy.mockResolvedValueOnce({ result: 'ok' }).mockResolvedValueOnce({ result: 'error' });
+    await expect(driver.delete('basamanager/test/org/1/document/f4', 'image')).rejects.toThrow(
+      'Cloudinary thumbnail delete failed',
+    );
   });
 });

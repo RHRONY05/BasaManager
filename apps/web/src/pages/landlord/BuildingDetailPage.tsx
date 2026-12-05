@@ -274,7 +274,7 @@ export default function BuildingDetailPage() {
       </div>
 
       {/* Tabs */}
-      <div className="tabs" role="tablist" aria-label="Building sections" data-scroll-x>
+      <div className="tabs" role="tablist" aria-label={t('buildings.sectionsLabel')} data-scroll-x>
         <button
           type="button"
           role="tab"
@@ -318,7 +318,7 @@ export default function BuildingDetailPage() {
       {activeTab === 'units' && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="chips" role="group" aria-label="Filter units">
+            <div className="chips" role="group" aria-label={t('buildings.filterUnitsLabel')}>
               <button
                 type="button"
                 onClick={() => setUnitFilter('all')}

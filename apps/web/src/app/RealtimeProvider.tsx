@@ -10,9 +10,9 @@ import {
 } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import type { Building } from '@bm/shared/api/buildings';
 import { useAuth } from './auth/AuthContext';
-import { apiFetch, runSingleFlightRefresh } from '../lib/api/client';
+import { runSingleFlightRefresh } from '../lib/api/client';
+import { buildingsQueryOptions } from '../lib/api/buildings';
 import { keys } from '../lib/api/keys';
 import {
   connectSocket,
@@ -270,11 +270,7 @@ export function RealtimeProvider({ children }: RealtimeProviderProps) {
 
   const orgId = activeOrg?.orgId ?? null;
   const { data: buildings } = useQuery({
-    queryKey: keys.buildings(),
-    queryFn: () =>
-      apiFetch<Building[]>('/api/buildings', {
-        headers: orgId ? { 'X-Org-Id': orgId } : undefined,
-      }),
+    ...buildingsQueryOptions(orgId),
     enabled: status === 'signedIn' && Boolean(orgId) && role !== 'admin',
   });
 

@@ -249,19 +249,30 @@ export class DocumentsService {
 
     const target = deletedTarget;
     if (target) {
+      let storageDeleted = false;
       try {
         await storage.delete(target.publicId, target.resourceType);
-        await this.prisma.$tx(ctx, async (tx) => {
-          await tx.file.deleteMany({
-            where: { id: target.fileId, orgId },
-          });
-        });
+        storageDeleted = true;
       } catch (err: unknown) {
         // Keep the tombstoned files row (deletedAt set, objectDeletedAt null) so retention retries storage delete.
         this.logger?.warn(
           { err, fileId: target.fileId, orgId },
           'Document storage object delete failed; queued for retention retry',
         );
+      }
+      if (storageDeleted) {
+        try {
+          await this.prisma.$tx(ctx, async (tx) => {
+            await tx.file.deleteMany({
+              where: { id: target.fileId, orgId },
+            });
+          });
+        } catch (err: unknown) {
+          this.logger?.warn(
+            { err, fileId: target.fileId, orgId },
+            'Document file row delete failed after storage delete; retention will clean up',
+          );
+        }
       }
     }
 
