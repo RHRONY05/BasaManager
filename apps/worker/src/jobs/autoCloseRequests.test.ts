@@ -95,7 +95,7 @@ describe('autoCloseRequests', () => {
 
     const stats = await runAutoCloseRequests(createCtx());
 
-    expect(stats).toEqual({ evaluated: 1, closed: 1 });
+    expect(stats).toEqual({ evaluated: 1, closed: 1, failed: 0 });
     expect(mockTx.maintenanceRequest.update).toHaveBeenCalledWith({
       where: { id: 'req-1' },
       data: {
@@ -133,7 +133,7 @@ describe('autoCloseRequests', () => {
       data: {
         job: 'autoCloseRequests',
         status: 'ok',
-        details: { evaluated: 1, closed: 1 },
+        details: { evaluated: 1, closed: 1, failed: 0 },
       },
     });
   });
@@ -169,10 +169,47 @@ describe('autoCloseRequests', () => {
 
     const stats = await runAutoCloseRequests(createCtx());
 
-    expect(stats).toEqual({ evaluated: 3, closed: 0 });
+    expect(stats).toEqual({ evaluated: 3, closed: 0, failed: 0 });
     expect(mockTx.maintenanceRequest.update).not.toHaveBeenCalled();
     expect(mockTx.maintenanceEvent.create).not.toHaveBeenCalled();
     expect(mockTx.outboxMessage.createMany).not.toHaveBeenCalled();
+  });
+
+  it('records failed job_run status and details.failed when a request errors', async () => {
+    const resolvedAt = new Date(NOW.getTime() - 7 * DAY);
+    mockTx.maintenanceRequest.findMany.mockResolvedValue([
+      { id: 'req-fail', orgId: 'org-1' },
+      { id: 'req-ok', orgId: 'org-1' },
+    ]);
+    mockTx.maintenanceRequest.findFirst
+      .mockRejectedValueOnce(new Error('DB deadlock'))
+      .mockResolvedValueOnce({
+        id: 'req-ok',
+        orgId: 'org-1',
+        buildingId: 'bldg-1',
+        leaseId: 'lease-1',
+        createdBy: 'user-tenant',
+        title: 'Leaking tap',
+        status: 'resolved',
+        resolvedAt,
+        org: { status: 'active' },
+        unit: { label: '1A' },
+        lease: {
+          tenants: [{ membership: { status: 'active', userId: 'user-tenant' } }],
+        },
+      });
+
+    const stats = await runAutoCloseRequests(createCtx());
+
+    expect(stats).toEqual({ evaluated: 2, closed: 1, failed: 1 });
+    expect(mockLogger.error).toHaveBeenCalledOnce();
+    expect(mockTx.jobRun.create).toHaveBeenCalledWith({
+      data: {
+        job: 'autoCloseRequests',
+        status: 'failed',
+        details: { evaluated: 2, closed: 1, failed: 1 },
+      },
+    });
   });
 
   it('acquires and releases Redis job lock when running autoCloseRequestsJob', async () => {

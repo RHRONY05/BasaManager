@@ -777,11 +777,23 @@ test.describe('V12 Maintenance pages layout (stress states)', () => {
   }> = [
     {
       name: 'landlord maintenance board and list',
-      widths: [...AUTH_WIDTHS, 1440],
+      widths: [...AUTH_WIDTHS, 768, 1440],
       setup: async (page: Page, q: string) => {
         await uiLogin(page, llUser.email, llUser.password);
         await page.goto(`/l/maintenance${q}`);
         await page.locator('h1').waitFor();
+        // The default "Active" view hides resolved requests; open the Resolved tab so the date label is audited.
+        // Locale-independent: the 5th chip is Resolved (en-XA pseudo-localises the label). Chips exist on mobile only.
+        const resolvedChip = page.locator('.chips button').nth(4);
+        await resolvedChip.waitFor({ state: 'attached' });
+        if (await resolvedChip.isVisible()) await resolvedChip.click();
+        await page
+          .locator(
+            `[data-testid="request-row-${resolvedReqId}"], [data-testid="request-card-${resolvedReqId}"]`,
+          )
+          .filter({ visible: true })
+          .first()
+          .waitFor();
       },
     },
     {

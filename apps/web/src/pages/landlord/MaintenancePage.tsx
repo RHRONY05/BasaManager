@@ -2,7 +2,12 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Archive, ArrowLeft, ChevronDown, CircleCheck, SendHorizontal, Wrench, X } from 'lucide-react';
-import type { MaintenanceDetailResponse, MaintenancePriority, MaintenanceStatus } from '@bm/shared';
+import type {
+  MaintenanceDetailResponse,
+  MaintenancePriority,
+  MaintenanceRequestResponse,
+  MaintenanceStatus,
+} from '@bm/shared';
 import { useAuth } from '../../app/auth/AuthContext';
 import { useLastMaintenanceUpdate, useRealtimeRoom, useRealtimeRooms } from '../../app/RealtimeProvider';
 import { useBuildings } from '../../lib/api/buildings';
@@ -60,7 +65,7 @@ function MaintenanceDrawer({
       null,
     [activeOrg, memberships],
   );
-  const ownMembershipId = currentOrgMembership?.membershipId ?? currentOrgMembership?.id ?? null;
+  const ownMembershipId = currentOrgMembership?.membershipId ?? null;
 
   useRealtimeRoom('request', requestId);
 
@@ -175,7 +180,14 @@ function MaintenanceDrawer({
             <div className="row flex-wrap">
               <RequestStatusBadge status={d.status} />
               <PriorityTag priority={d.priority} />
-              <AgeTag createdAt={d.createdAt} status={d.status} long />
+              <AgeTag
+                createdAt={d.createdAt}
+                resolvedAt={d.resolvedAt}
+                closedAt={d.closedAt}
+                updatedAt={d.updatedAt}
+                status={d.status}
+                long
+              />
             </div>
           </div>
           <button
@@ -472,37 +484,68 @@ export default function MaintenancePage() {
   const lastUpdate = useLastMaintenanceUpdate();
   const highlightedId = lastUpdate?.requestId ?? null;
 
-  const queryFilters = useMemo(
+  const sharedFilters = useMemo(
     () => ({
       buildingId: buildingId || undefined,
       priority: priority || undefined,
       assignedToMe: !isLandlord && assigneeFilter === 'me' ? true : undefined,
-      limit: 100,
     }),
     [buildingId, priority, isLandlord, assigneeFilter],
   );
 
-  const {
-    data,
-    isPending,
-    isFetching,
-    isError,
-    error,
-    hasNextPage,
-    isFetchingNextPage,
-    fetchNextPage,
-    refetch,
-  } = useMaintenanceRequests(queryFilters);
+  const activeQuery = useMaintenanceRequests({
+    ...sharedFilters,
+    active: true,
+    limit: 100,
+  });
 
-  const allRequests = useMemo(() => data?.pages.flatMap((p) => p.data) ?? [], [data]);
+  const closedQuery = useMaintenanceRequests({
+    ...sharedFilters,
+    status: 'closed',
+    limit: 5,
+  });
+
+  const activeRequests = useMemo(
+    () => activeQuery.data?.pages.flatMap((p) => p.data) ?? [],
+    [activeQuery.data],
+  );
+  const closedRequests = useMemo(
+    () => closedQuery.data?.pages.flatMap((p) => p.data) ?? [],
+    [closedQuery.data],
+  );
+
+  const filterByAssignee = (list: MaintenanceRequestResponse[]) => {
+    if (!isLandlord || !assigneeFilter) return list;
+    if (assigneeFilter === 'unassigned') {
+      return list.filter((r) => !r.assignee);
+    }
+    return list.filter((r) => r.assignee?.membershipId === assigneeFilter);
+  };
 
   const filteredRequests = useMemo(() => {
-    if (!isLandlord || !assigneeFilter) return allRequests;
-    if (assigneeFilter === 'unassigned') {
-      return allRequests.filter((r) => !r.assignee);
+    const byId = new Map<string, MaintenanceRequestResponse>();
+    for (const r of filterByAssignee(activeRequests)) {
+      byId.set(r.id, r);
     }
-    return allRequests.filter((r) => r.assignee?.membershipId === assigneeFilter);
-  }, [allRequests, isLandlord, assigneeFilter]);
+    for (const r of filterByAssignee(closedRequests)) {
+      if (!byId.has(r.id)) {
+        byId.set(r.id, r);
+      }
+    }
+    return Array.from(byId.values());
+  }, [activeRequests, closedRequests, isLandlord, assigneeFilter]);
+
+  const isPending = activeQuery.isPending && closedQuery.isPending;
+  const isFetching = activeQuery.isFetching || closedQuery.isFetching;
+  const isError = activeQuery.isError && closedQuery.isError;
+  const error = activeQuery.error ?? closedQuery.error;
+  const hasNextPage = mobileStatus === 'closed' ? closedQuery.hasNextPage : activeQuery.hasNextPage;
+  const isFetchingNextPage =
+    mobileStatus === 'closed' ? closedQuery.isFetchingNextPage : activeQuery.isFetchingNextPage;
+  const fetchNextPage = mobileStatus === 'closed' ? closedQuery.fetchNextPage : activeQuery.fetchNextPage;
+  const refetch = async () => {
+    await Promise.all([activeQuery.refetch(), closedQuery.refetch()]);
+  };
 
   const mobileCounts = useMemo(() => {
     const counts: Record<MobileStatusFilter, number> = {
@@ -541,7 +584,10 @@ export default function MaintenancePage() {
           <div className="page-head__text">
             <h1 className="t-title text-fg">{t('headings.maintenance')}</h1>
             <p className="secondary t-sm">
-              {t('maintenance.subtitle', { count: openCount, buildings: buildings.length })}
+              {t('maintenance.subtitle', {
+                count: openCount,
+                buildingsLabel: t('maintenance.buildingCount', { count: buildings.length }),
+              })}
             </p>
           </div>
 
@@ -604,9 +650,9 @@ export default function MaintenancePage() {
           </div>
         </section>
 
-        {isPending && !data ? (
+        {isPending && !activeQuery.data && !closedQuery.data ? (
           <div data-skeleton aria-busy="true" className="space-y-4">
-            <div className="hidden md:grid grid-cols-5 gap-3">
+            <div className="hidden md:grid grid-cols-2 xl:grid-cols-5 gap-3">
               {Array.from({ length: 5 }).map((_, i) => (
                 <div key={i} className="board__col">
                   <Skeleton className="h-6 w-24" />
@@ -676,20 +722,25 @@ export default function MaintenancePage() {
                 selectedId={selectedRequestId}
                 highlightedId={highlightedId}
                 onSelect={(id) => setSelectedRequestId(id)}
+                hasMoreClosed={Boolean(closedQuery.hasNextPage)}
+                isLoadingMoreClosed={closedQuery.isFetchingNextPage}
+                onLoadMoreClosed={() => void closedQuery.fetchNextPage()}
               />
             </div>
 
             {hasNextPage && (
-              <button
-                type="button"
-                onClick={() => void fetchNextPage()}
-                disabled={isFetchingNextPage}
-                aria-busy={isFetchingNextPage}
-                className="btn btn--secondary btn--block"
-              >
-                {isFetchingNextPage && <span className="spinner" aria-hidden="true" />}
-                <span>{t('maintenance.loadMore')}</span>
-              </button>
+              <div className="md:hidden">
+                <button
+                  type="button"
+                  onClick={() => void fetchNextPage()}
+                  disabled={isFetchingNextPage}
+                  aria-busy={isFetchingNextPage}
+                  className="btn btn--secondary btn--block"
+                >
+                  {isFetchingNextPage && <span className="spinner" aria-hidden="true" />}
+                  <span>{t('maintenance.loadMore')}</span>
+                </button>
+              </div>
             )}
           </div>
         )}

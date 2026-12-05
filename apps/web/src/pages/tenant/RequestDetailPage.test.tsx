@@ -76,6 +76,7 @@ describe('RequestDetailPage', () => {
       },
       memberships: [
         {
+          membershipId: '33333333-3333-4333-8333-333333333333',
           orgId: '88888888-8888-4888-8888-888888888888',
           orgName: 'Chowdhury Properties',
           role: 'tenant',
@@ -83,6 +84,7 @@ describe('RequestDetailPage', () => {
         },
       ],
       activeOrg: {
+        membershipId: '33333333-3333-4333-8333-333333333333',
         orgId: '88888888-8888-4888-8888-888888888888',
         orgName: 'Chowdhury Properties',
         role: 'tenant',
@@ -170,5 +172,40 @@ describe('RequestDetailPage', () => {
       );
       expect(screen.queryByRole('button', { name: /yes, close request/i })).not.toBeInTheDocument();
     });
+  });
+
+  it('attributes auto-close timeline event to system actor instead of tenant', async () => {
+    vi.spyOn(ClientModule, 'apiFetch').mockImplementation(async (url) => {
+      if (url === `/api/maintenance/${reqId}`) {
+        return {
+          ...resolvedDetail,
+          status: 'closed',
+          closedAt: '2026-11-15T10:00:00.000Z',
+          allowedActions: [],
+          events: [
+            ...resolvedDetail.events,
+            {
+              id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+              kind: 'status',
+              actor: { id: '66666666-6666-4666-8666-666666666666', fullName: 'Nusrat Jahan' },
+              fromStatus: 'resolved',
+              toStatus: 'closed',
+              body: 'Closed automatically after 7 days',
+              fileId: null,
+              createdAt: '2026-11-15T10:00:00.000Z',
+            },
+          ],
+        };
+      }
+      return {};
+    });
+
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByText('Closed automatically after 7 days')).toBeInTheDocument();
+    });
+
+    expect(screen.getByText(/BasaManager/)).toBeInTheDocument();
   });
 });

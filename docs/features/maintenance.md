@@ -64,9 +64,9 @@ Requests flow through five coordinated subsystems:
 
 Inside `MaintenanceService.changeStatus()` and `assignRequest()` ([`maintenance.service.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/api/src/modules/maintenance/maintenance.service.ts)):
 
-1. **Lock & Scope (`lockAndFetchRequest`)**: Executes `SELECT id FROM maintenance_requests WHERE org_id = ... AND id = ... FOR UPDATE`, hydrates the row, and runs `assertRequestVisible` (landlord = whole org, caretaker = assigned `caretaker_buildings`, tenant = `lease_tenants` on `req.leaseId`). Any miss or scope denial throws `404 NOT_FOUND`.
+1. **Lock & Scope (`lockAndFetchRequest`)**: Performs a plain read of `{ id, buildingId, leaseId }` and runs `assertRequestVisible` (landlord = whole org, caretaker = assigned `caretaker_buildings`, tenant = `lease_tenants` on `req.leaseId`) **before** locking; any miss or scope denial throws `404 NOT_FOUND` without taking a row lock. Once visible, executes `SELECT id FROM maintenance_requests WHERE org_id = ... AND id = ... FOR UPDATE` and hydrates the row.
 2. **Domain Check**: Evaluates `domainTransition(req.status, input.to, { actor, now: clock.now(), resolvedAt: req.resolvedAt })` (or `domainAssign` + building-caretaker membership lookup for `/assign`). Invalid transitions throw `409 INVALID_TRANSITION` and roll back the transaction cleanly.
-3. **Update + Append Event**: Updates `maintenance_requests` (`resolvedAt = now` on `resolved`, `closedAt = now` on `closed`, `resolvedAt = null` + `reopenCount + 1` on `open`) and appends an immutable `maintenance_events` row (`kind: 'status'` or `'assigned'`).
+3. **Update + Append Event**: Updates `maintenance_requests` (`resolvedAt = now` on `resolved`, `closedAt = now` on `closed`, `resolvedAt = null` + `assignedTo = null` + `reopenCount + 1` on `open`) and appends an immutable `maintenance_events` row (`kind: 'status'` or `'assigned'`).
 4. **Queue Outbox**: Resolves target recipients (`resolveOutboxRecipients`: staff actions notify active lease tenants; tenant actions notify the org's active landlord + active assignee) and writes `maintenance.updated` via `tx.outboxMessage.createMany(...)`.
 5. **Commit & Emit**: Only after `$tx` commits does the API call `emitMaintenanceUpdated({ requestId, buildingId, status, eventId })`, preventing phantom WebSocket updates on rolled-back transactions.
 
@@ -87,7 +87,7 @@ stateDiagram-v2
 
   resolved --> closed : Landlord, Caretaker, or Tenant (close, stamps closedAt)
   resolved --> closed : Worker autoCloseRequests (7+ days after resolvedAt)
-  resolved --> open : Tenant reopens (within 7d of resolvedAt, clears resolvedAt, reopenCount++)
+  resolved --> open : Tenant reopens (within 7d of resolvedAt, clears resolvedAt & assignedTo, reopenCount++)
 
   closed --> [*] : Terminal (no transitions, no comments)
 ```
@@ -148,8 +148,8 @@ sequenceDiagram
   IO-->>T: joined room request:<id>
 
   C->>API: POST /api/maintenance/:id/status { to: 'in_progress', note }
-  API->>DB: BEGIN $tx -> SELECT ... FROM maintenance_requests FOR UPDATE
-  API->>API: assertRequestVisible() + domainTransition('assigned', 'in_progress')
+  API->>DB: BEGIN $tx -> plain read + assertRequestVisible() -> SELECT ... FOR UPDATE
+  API->>API: domainTransition('assigned', 'in_progress')
   API->>DB: UPDATE maintenance_requests SET status='in_progress'
   API->>DB: INSERT INTO maintenance_events (kind='status', from='assigned', to='in_progress')
   API->>DB: tx.outboxMessage.createMany({ type: 'maintenance.updated', recipientUserIds })
@@ -192,7 +192,7 @@ sequenceDiagram
 
 - [`packages/domain/src/maintenance/index.ts`](https://github.com/RHRONY05/BasaManager/blob/main/packages/domain/src/maintenance/index.ts): Pure state machine (`REOPEN_WINDOW_DAYS = 7`, `AUTO_CLOSE_DAYS = 7`, `reopenDeadline`, `transition`, `assign`, `allowedActions`, `shouldAutoClose`). Takes `now: Date` explicitly; never reads `Date.now()`.
 - [`packages/shared/src/enums.ts`](https://github.com/RHRONY05/BasaManager/blob/main/packages/shared/src/enums.ts): Shared Zod enums `maintenanceCategorySchema`, `maintenancePrioritySchema`, `maintenanceStatusSchema`, and `maintenanceEventKindSchema` mirrored to Prisma enums.
-- [`packages/shared/src/api/maintenance.ts`](https://github.com/RHRONY05/BasaManager/blob/main/packages/shared/src/api/maintenance.ts): Request and response schemas (`createMaintenanceRequestSchema`, `listMaintenanceQuerySchema`, `assignMaintenanceSchema`, `maintenanceTargetStatusSchema`, `maintenanceStatusChangeSchema`, `maintenanceCommentSchema`, `maintenanceRequestResponseSchema`, `maintenanceDetailResponseSchema`, `maintenanceEventResponseSchema`).
+- [`packages/shared/src/api/maintenance.ts`](https://github.com/RHRONY05/BasaManager/blob/main/packages/shared/src/api/maintenance.ts): Request and response schemas (`createMaintenanceRequestSchema`, `listMaintenanceQuerySchema` with `status`, `active`, `buildingId`, `priority`, `assignedToMe`, `assignMaintenanceSchema`, `maintenanceTargetStatusSchema`, `maintenanceStatusChangeSchema`, `maintenanceCommentSchema`, `maintenanceRequestResponseSchema`, `maintenanceDetailResponseSchema`, `maintenanceEventResponseSchema`).
 
 ### Express API, files & Socket.io
 
@@ -201,20 +201,20 @@ sequenceDiagram
 - [`apps/api/src/modules/maintenance/maintenance.controller.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/api/src/modules/maintenance/maintenance.controller.ts): Extracts `req.org` and `req.user` into `MaintenanceContext` and delegates HTTP handlers to `MaintenanceService`.
 - [`apps/api/src/modules/maintenance/maintenance.service.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/api/src/modules/maintenance/maintenance.service.ts):
   - `validatePhotoFiles`: Sorts UUIDs, locks `files` rows `FOR UPDATE`, enforces `kind = 'maintenance_photo'`, `uploadedBy = ctx.userId`, `deletedAt = null`, and ensures no `maintenance_events` row already references the file.
-  - `assertRequestVisible` & `lockAndFetchRequest`: Locks the request row `FOR UPDATE` and restricts tenants to their `lease_tenants` rows and caretakers to their `caretaker_buildings` assignments (`404 NOT_FOUND` on denial).
+  - `assertRequestVisible` & `lockAndFetchRequest`: Plain read + visibility check (`404 NOT_FOUND` for tenants outside `lease_tenants` and caretakers outside `caretaker_buildings`) before locking the request row `FOR UPDATE`.
   - `createRequest`: Verifies active/notice lease membership, creates `maintenance_requests` (`open`), appends `created` and `photo` events, inserts `maintenance.created` into `outbox`, and emits `maintenance:updated` post-commit.
-  - `listRequests`: Filters by visibility and `status` / `buildingId` / `priority` / `assignedToMe`, orders by `priority desc, createdAt asc, id asc`, and paginates deterministically with UUID cursor tie-breaking (`buildCursorWhere`).
+  - `listRequests`: Filters by visibility and `status` / `active` (`active=true` matches `open`, `assigned`, `in_progress`, `resolved`; `status` wins if both are passed) / `buildingId` / `priority` / `assignedToMe`, orders by `priority desc, createdAt asc, id asc`, and paginates deterministically with UUID cursor tie-breaking (`buildCursorWhere`).
   - `getRequest`: Fetches chronological `events` and computes caller-specific `allowedActions` via `allowedActions(...)`.
   - `assignRequest`: Verifies target is an active `caretaker` assigned to `req.buildingId`, runs `domainAssign`, updates `status` + `assignedTo`, appends `assigned` event, queues `maintenance.updated`, and emits `maintenance:updated`.
-  - `changeStatus`: Runs `domainTransition`, updates timestamps/counters (`resolvedAt`, `closedAt`, `reopenCount`), appends `status` event, queues `maintenance.updated` to the opposite party (`resolveOutboxRecipients`), and emits `maintenance:updated`.
+  - `changeStatus`: Runs `domainTransition`, updates timestamps/counters (`resolvedAt`, `closedAt`, and on reopen `resolvedAt = null`, `assignedTo = null`, `reopenCount + 1`), appends `status` event, queues `maintenance.updated` to the opposite party (`resolveOutboxRecipients`), and emits `maintenance:updated`.
   - `addComment`: Blocks `closed` requests (`409 INVALID_TRANSITION`), validates optional `fileId`, appends `comment` event, touches `updatedAt`, queues `maintenance.updated`, and emits `maintenance:updated`.
 - [`apps/api/src/modules/files/files.service.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/api/src/modules/files/files.service.ts): Handles `maintenance_photo` uploads (`detectMime`, `processImage` 2000 px + 400 px thumbnail) and enforces building/lease scoping in `getFileSignedUrl` before issuing 300-second signed URLs.
 - [`apps/api/src/realtime/io.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/api/src/realtime/io.ts) & [`apps/api/src/realtime/emit.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/api/src/realtime/emit.ts): `canJoinRoom` authorizes `request:<id>` and `building:<id>` subscriptions in `db.$tx`; `emitMaintenanceUpdated` broadcasts `maintenance:updated` to both rooms.
 
 ### Background worker & email templates
 
-- [`apps/worker/src/jobs/autoCloseRequests.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/worker/src/jobs/autoCloseRequests.ts) & [`apps/worker/src/jobs/index.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/worker/src/jobs/index.ts): Registers `autoCloseRequestsJob` (`0 1 * * *` Asia/Dhaka, 120s Redis lock `lock:job:autoCloseRequests`). Queries `resolved` candidates older than 7 days in active orgs, locks each row `FOR UPDATE`, re-checks `shouldAutoClose`, sets `closed` + `closedAt`, appends a `status` event (`'Closed automatically after 7 days'`), queues `maintenance.updated` to active lease tenants, and records a `job_runs` row.
-- [`apps/worker/src/jobs/deliverOutbox.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/worker/src/jobs/deliverOutbox.ts) & [`apps/worker/src/emails/render.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/worker/src/emails/render.ts): Resolves `maintenance.created` (landlord + building caretakers) and `maintenance.updated` recipients and renders React Email templates.
+- [`apps/worker/src/jobs/autoCloseRequests.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/worker/src/jobs/autoCloseRequests.ts) & [`apps/worker/src/jobs/index.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/worker/src/jobs/index.ts): Registers `autoCloseRequestsJob` (`0 1 * * *` Asia/Dhaka, 120s Redis lock `lock:job:autoCloseRequests`). Queries `resolved` candidates older than 7 days in active orgs, locks each row `FOR UPDATE`, re-checks `shouldAutoClose`, sets `closed` + `closedAt`, appends a `status` event (`'Closed automatically after 7 days'`), queues `maintenance.updated` to active lease tenants, and records a `job_runs` row (`status: failed > 0 ? 'failed' : 'ok'`, `details.failed`).
+- [`apps/worker/src/jobs/deliverOutbox.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/worker/src/jobs/deliverOutbox.ts) & [`apps/worker/src/emails/render.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/worker/src/emails/render.ts): Resolves `maintenance.created` (landlord + building caretakers) and `maintenance.updated` recipients, setting per-recipient staff links by active membership role (`/c/maintenance?request=<id>` for caretakers, `/l/maintenance?request=<id>` for landlords, `/t/requests/<id>` for tenants) across both `resolveStaffForBuilding` and `recipientUserIds` paths, and renders React Email templates.
 
 ### Frontend PWA
 
@@ -240,7 +240,7 @@ sequenceDiagram
 
 1. **Create**: Tenant uploads up to 3 images (`kind = 'maintenance_photo'`) to `/api/files`, then posts `photoFileIds` to `POST /api/maintenance`. `MaintenanceService.createRequest` locks the `files` rows, inserts the `open` request, appends `created` and `photo` events, and inserts `maintenance.created` into `outbox`.
 2. **Assign & Reassign**: Staff assigns an active caretaker of that building (`POST /api/maintenance/:id/assign`), moving `open → assigned` (or preserving `assigned` / `in_progress` on reassignment) and appending an `assigned` event.
-3. **Progress, Resolve, Reopen & Auto-Close**: Staff advance `assigned → in_progress → resolved` (stamping `resolvedAt`) and `resolved → closed` (stamping `closedAt`). Within `< 7 days` of `resolvedAt`, the tenant may reopen (`resolved → open`, clearing `resolvedAt` and incrementing `reopenCount`) or close (`resolved → closed`). At `>= 7 days`, `autoCloseRequests` closes the request and records `Closed automatically after 7 days`.
+3. **Progress, Resolve, Reopen & Auto-Close**: Staff advance `assigned → in_progress → resolved` (stamping `resolvedAt`) and `resolved → closed` (stamping `closedAt`). Within `< 7 days` of `resolvedAt`, the tenant may reopen (`resolved → open`, clearing `resolvedAt` and `assignedTo` and incrementing `reopenCount`) or close (`resolved → closed`). At `>= 7 days`, `autoCloseRequests` closes the request and records `Closed automatically after 7 days`.
 4. **Comment**: Any non-closed request accepts comments (`POST /api/maintenance/:id/comments`) with optional single `fileId` attachment, touching `updatedAt` without changing `status`.
 5. **No Delete**: There is no `DELETE /api/maintenance/:id` route, `maintenance_requests` rows are kept permanently, and `bm_app`/`bm_worker` have no `DELETE` privilege on `maintenance_events`.
 6. **Lease End & Account Deletion**: Per `.agent/03-DATABASE.md`, when a lease ends or a tenant/caretaker is removed from an org, maintenance requests, timeline events, and `maintenance_photo` attachments stay intact for the landlord's property history (ended-lease tenants lose `building:<id>` room access, while existing `lease_tenants` links preserve read-only history). When a user deletes their account (A8, V15), `users` is anonymised to `Former user #<short id>` while `maintenance_requests`, `maintenance_events`, and attached photos remain intact for the landlord.

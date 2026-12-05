@@ -18,9 +18,20 @@ export interface MaintenanceBoardProps {
   selectedId: string | null;
   highlightedId?: string | null;
   onSelect: (id: string) => void;
+  hasMoreClosed?: boolean;
+  isLoadingMoreClosed?: boolean;
+  onLoadMoreClosed?: () => void;
 }
 
-export function MaintenanceBoard({ requests, selectedId, highlightedId, onSelect }: MaintenanceBoardProps) {
+export function MaintenanceBoard({
+  requests,
+  selectedId,
+  highlightedId,
+  onSelect,
+  hasMoreClosed = false,
+  isLoadingMoreClosed = false,
+  onLoadMoreClosed,
+}: MaintenanceBoardProps) {
   const { t } = useTranslation();
   const [showAllClosed, setShowAllClosed] = useState(false);
 
@@ -71,9 +82,25 @@ export function MaintenanceBoard({ requests, selectedId, highlightedId, onSelect
               />
             ))}
 
-            {hiddenCount > 0 && (
-              <button type="button" onClick={() => setShowAllClosed(true)} className="btn btn--ghost btn--sm">
-                {t('maintenance.showMoreCount', { count: hiddenCount })}
+            {status === 'closed' && (hiddenCount > 0 || hasMoreClosed) && (
+              <button
+                type="button"
+                disabled={isLoadingMoreClosed}
+                aria-busy={isLoadingMoreClosed}
+                onClick={() => {
+                  setShowAllClosed(true);
+                  if (hiddenCount === 0 && hasMoreClosed) {
+                    onLoadMoreClosed?.();
+                  }
+                }}
+                className="btn btn--ghost btn--sm"
+              >
+                {isLoadingMoreClosed && <span className="spinner" aria-hidden="true" />}
+                <span>
+                  {hiddenCount > 0
+                    ? t('maintenance.showMoreCount', { count: hiddenCount })
+                    : t('maintenance.showMore')}
+                </span>
               </button>
             )}
           </section>

@@ -266,6 +266,18 @@ export class MaintenanceService {
     ctx: MaintenanceContext,
     requestId: string,
   ): Promise<RequestWithInclude> {
+    // Plain read + visibility check before taking a row lock so denied callers never acquire FOR UPDATE.
+    const preview = await tx.maintenanceRequest.findFirst({
+      where: { id: requestId, orgId: ctx.orgId },
+      select: { id: true, buildingId: true, leaseId: true },
+    });
+
+    if (!preview) {
+      throw ApiError.notFound('Maintenance request not found');
+    }
+
+    await this.assertRequestVisible(tx, ctx, preview);
+
     const locked = await tx.$queryRaw<Array<{ id: string }>>`
       SELECT id FROM maintenance_requests
       WHERE org_id = ${ctx.orgId}::uuid AND id = ${requestId}::uuid
@@ -285,7 +297,6 @@ export class MaintenanceService {
       throw ApiError.notFound('Maintenance request not found');
     }
 
-    await this.assertRequestVisible(tx, ctx, req);
     return req;
   }
 
@@ -502,6 +513,8 @@ export class MaintenanceService {
 
       if (query.status) {
         visibilityWhere.status = query.status;
+      } else if (query.active === true) {
+        visibilityWhere.status = { in: ['open', 'assigned', 'in_progress', 'resolved'] };
       }
       if (query.priority) {
         visibilityWhere.priority = query.priority;
@@ -717,7 +730,7 @@ export class MaintenanceService {
         );
       }
 
-      const updateData: Prisma.MaintenanceRequestUpdateInput = {
+      const updateData: Prisma.MaintenanceRequestUncheckedUpdateInput = {
         status: transitionResult.status,
         updatedAt: now,
       };
@@ -728,6 +741,7 @@ export class MaintenanceService {
         updateData.closedAt = now;
       } else if (transitionResult.status === 'open') {
         updateData.resolvedAt = null;
+        updateData.assignedTo = null;
         updateData.reopenCount = { increment: 1 };
       }
 

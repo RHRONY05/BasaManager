@@ -48,6 +48,18 @@ export function formatDate(date: string | Date | number): string {
 }
 
 /**
+ * Formats date into short '5 Dec' in Asia/Dhaka.
+ */
+export function formatShortDate(date: string | Date | number): string {
+  const d = typeof date === 'string' || typeof date === 'number' ? new Date(date) : date;
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Dhaka',
+    day: 'numeric',
+    month: 'short',
+  }).format(d);
+}
+
+/**
  * Formats month into 'November 2026' in Asia/Dhaka.
  */
 export function formatMonth(date: string | Date | number): string {

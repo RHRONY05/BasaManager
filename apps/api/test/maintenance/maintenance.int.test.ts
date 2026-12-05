@@ -889,4 +889,78 @@ describe('V12: maintenance requests', () => {
       expect(await count('maintenance_requests')).toBe(1);
     });
   });
+
+  // ── review fixes ───────────────────────────────────────────────────────────────────────────────
+  describe('review fixes: active filter, reopen clears assignee, and photo signed URL scoping', () => {
+    it('active=true excludes closed requests, and status wins over active', async () => {
+      const openId = await seed({ status: 'open' });
+      const assignedId = await seed({ status: 'assigned' });
+      const progId = await seed({ status: 'in_progress' });
+      const resolvedId = await seed({ status: 'resolved', resolvedAt: T0 });
+      const closedId = await seed({ status: 'closed' });
+
+      const activeRes = await list('?active=true');
+      expect(activeRes.status).toBe(200);
+      expect(ids(activeRes).sort()).toEqual([openId, assignedId, progId, resolvedId].sort());
+
+      const closedWins = await list('?active=true&status=closed');
+      expect(closedWins.status).toBe(200);
+      expect(ids(closedWins)).toEqual([closedId]);
+
+      const openWins = await list('?active=true&status=open');
+      expect(openWins.status).toBe(200);
+      expect(ids(openWins)).toEqual([openId]);
+    });
+
+    it('reopening clears assignee so previously assigned caretaker can re-assign themselves', async () => {
+      clock.set(T0);
+      const id = await seed({ status: 'resolved', resolvedAt: T0, assignedTo: careB1.membershipId });
+
+      const reopened = await move(id, 'open', tenant1, 'Issue came back');
+      expect(reopened.status).toBe(200);
+      expect(reopened.body.data).toMatchObject({ status: 'open', assignee: null, reopenCount: 1 });
+      expect(await row(id)).toMatchObject({ status: 'open', assigned_to: null, reopen_count: 1 });
+
+      const selfAssigned = await assign(id, careB1.membershipId, careB1);
+      expect(selfAssigned.status).toBe(200);
+      expect(selfAssigned.body.data).toMatchObject({
+        status: 'assigned',
+        assignee: { membershipId: careB1.membershipId },
+      });
+    });
+
+    it('GET /files/:id/url scopes maintenance_photo to lease tenants and building caretakers', async () => {
+      const coTenant = await actorIn(ctx, org.id, 'tenant');
+      await q(
+        `insert into lease_tenants (org_id, lease_id, membership_id, is_primary) values ($1,$2,$3,false)`,
+        [org.id, lease1, coTenant.membershipId],
+      );
+      const otherOrg = await makeOrg();
+      const otherOrgTenant = await actorIn(ctx, otherOrg.id, 'tenant');
+
+      const fileId = await photo(tenant1.userId);
+      const created = await create({ photoFileIds: [fileId] }, tenant1);
+      expect(created.status).toBe(201);
+
+      const coTenantUrl = await coTenant.agent.get(`/api/files/${fileId}/url`);
+      expect(coTenantUrl.status).toBe(200);
+      expect(typeof coTenantUrl.body.data.url).toBe('string');
+
+      const sameBldgOtherTenant = await tenant2.agent.get(`/api/files/${fileId}/url`);
+      expect(sameBldgOtherTenant.status).toBe(404);
+      expect(sameBldgOtherTenant.body.error.code).toBe(ErrorCode.NOT_FOUND);
+
+      const foreignOrgTenant = await otherOrgTenant.agent.get(`/api/files/${fileId}/url`);
+      expect(foreignOrgTenant.status).toBe(404);
+      expect(foreignOrgTenant.body.error.code).toBe(ErrorCode.NOT_FOUND);
+
+      const otherBldgCaretaker = await careB2.agent.get(`/api/files/${fileId}/url`);
+      expect(otherBldgCaretaker.status).toBe(404);
+      expect(otherBldgCaretaker.body.error.code).toBe(ErrorCode.NOT_FOUND);
+
+      const assignedCaretaker = await careB1.agent.get(`/api/files/${fileId}/url`);
+      expect(assignedCaretaker.status).toBe(200);
+      expect(typeof assignedCaretaker.body.data.url).toBe('string');
+    });
+  });
 });

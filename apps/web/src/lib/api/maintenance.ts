@@ -31,7 +31,9 @@ import { keys } from './keys';
 import { getFileSignedUrl } from './payments';
 import { useAuth } from '../../app/auth/AuthContext';
 
-export type MaintenanceListFilters = Partial<Omit<ListMaintenanceQuery, 'cursor'>>;
+export type MaintenanceListFilters = Partial<Omit<ListMaintenanceQuery, 'cursor'>> & {
+  active?: boolean;
+};
 
 async function fetchMaintenanceRequestsPage(params: {
   filters?: MaintenanceListFilters;
@@ -41,6 +43,9 @@ async function fetchMaintenanceRequestsPage(params: {
 }): Promise<MaintenanceRequestsListEnvelope> {
   const search = new URLSearchParams();
   if (params.filters?.status) search.set('status', params.filters.status);
+  if (params.filters?.active !== undefined) {
+    search.set('active', String(params.filters.active));
+  }
   if (params.filters?.buildingId) search.set('buildingId', params.filters.buildingId);
   if (params.filters?.priority) search.set('priority', params.filters.priority);
   if (params.filters?.assignedToMe !== undefined) {

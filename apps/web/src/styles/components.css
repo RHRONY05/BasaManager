@@ -1411,9 +1411,8 @@
     font-size: var(--text-xs);
     line-height: var(--leading-xs);
     color: var(--fg-muted);
-    white-space: normal;
-    overflow-wrap: break-word;
-    max-width: 100%;
+    white-space: nowrap;
+    flex-shrink: 0;
     font-variant-numeric: tabular-nums;
   }
   .age--old {
@@ -1683,10 +1682,15 @@
   /* Maintenance board & request cards */
   .board {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
     gap: var(--space-3);
     align-items: start;
     min-height: 560px;
+  }
+  @media (min-width: 1280px) {
+    .board {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
   }
   .board__col {
     display: grid;

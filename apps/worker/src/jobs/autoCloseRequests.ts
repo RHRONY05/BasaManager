@@ -5,7 +5,9 @@ import type { Job, JobContext } from './index.js';
 const WORKER_SYSTEM_USER_ID = '00000000-0000-4000-8000-000000000000';
 const AUTO_CLOSE_NOTE = 'Closed automatically after 7 days';
 
-export async function runAutoCloseRequests(ctx: JobContext): Promise<{ evaluated: number; closed: number }> {
+export async function runAutoCloseRequests(
+  ctx: JobContext,
+): Promise<{ evaluated: number; closed: number; failed: number }> {
   const currentDate = ctx.now ? ctx.now() : new Date();
   const cutoff = new Date(currentDate.getTime() - AUTO_CLOSE_DAYS * 24 * 60 * 60 * 1000);
 
@@ -27,6 +29,7 @@ export async function runAutoCloseRequests(ctx: JobContext): Promise<{ evaluated
   );
 
   let closedCount = 0;
+  let failedCount = 0;
 
   for (const candidate of candidates) {
     try {
@@ -118,6 +121,7 @@ export async function runAutoCloseRequests(ctx: JobContext): Promise<{ evaluated
         },
       );
     } catch (err) {
+      failedCount++;
       ctx.logger.error({ err, requestId: candidate.id }, 'Failed to auto-close maintenance request');
     }
   }
@@ -126,16 +130,17 @@ export async function runAutoCloseRequests(ctx: JobContext): Promise<{ evaluated
     await tx.jobRun.create({
       data: {
         job: 'autoCloseRequests',
-        status: 'ok',
+        status: failedCount > 0 ? 'failed' : 'ok',
         details: {
           evaluated: candidates.length,
           closed: closedCount,
+          failed: failedCount,
         },
       },
     });
   });
 
-  return { evaluated: candidates.length, closed: closedCount };
+  return { evaluated: candidates.length, closed: closedCount, failed: failedCount };
 }
 
 export const autoCloseRequestsJob: Job = {

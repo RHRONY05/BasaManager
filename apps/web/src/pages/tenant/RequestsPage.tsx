@@ -3,8 +3,7 @@ import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Plus } from 'lucide-react';
 import type { MaintenanceStatus } from '@bm/shared';
-import { useRealtimeRoom } from '../../app/RealtimeProvider';
-import { useActiveLease } from '../../lib/api/leases';
+import { useRealtimeRooms } from '../../app/RealtimeProvider';
 import { useMaintenanceRequests } from '../../lib/api/maintenance';
 import { RequestCard } from '../../components/domain/RequestCard';
 import { PrefetchLink } from '../../lib/router/PrefetchLink';
@@ -23,9 +22,6 @@ export default function RequestsPage() {
   useEffect(() => {
     void preloadRoute('/t/requests/new');
   }, []);
-
-  const { data: lease } = useActiveLease();
-  useRealtimeRoom('building', lease?.unit?.buildingId);
 
   const apiStatus: MaintenanceStatus | undefined =
     filter === 'resolved' || filter === 'closed' ? filter : undefined;
@@ -49,6 +45,9 @@ export default function RequestsPage() {
     }
     return all;
   }, [data, filter]);
+
+  const requestRooms = useMemo(() => items.map((r) => ({ type: 'request' as const, id: r.id })), [items]);
+  useRealtimeRooms(requestRooms);
 
   return (
     <div className="space-y-6 max-w-xl min-w-0">

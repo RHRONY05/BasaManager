@@ -2682,6 +2682,12 @@
             "required": false,
             "name": "assignedToMe",
             "in": "query"
+          },
+          {
+            "schema": { "anyOf": [{ "type": "boolean" }, { "type": "string", "enum": ["true", "false"] }] },
+            "required": false,
+            "name": "active",
+            "in": "query"
           }
         ],
         "responses": {

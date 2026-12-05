@@ -249,6 +249,28 @@ describe('MaintenanceService', () => {
       expect(page.items).toHaveLength(1);
       expect(page.nextCursor).toBe(REQ_ID);
     });
+
+    it('applies active=true filter unless status is also specified', async () => {
+      mockTx.maintenanceRequest.findMany.mockResolvedValue([]);
+
+      await service.listRequests(landlordCtx, { active: true });
+      expect(mockTx.maintenanceRequest.findMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            status: { in: ['open', 'assigned', 'in_progress', 'resolved'] },
+          }),
+        }),
+      );
+
+      await service.listRequests(landlordCtx, { active: true, status: 'closed' });
+      expect(mockTx.maintenanceRequest.findMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            status: 'closed',
+          }),
+        }),
+      );
+    });
   });
 
   describe('getRequest', () => {
@@ -352,10 +374,17 @@ describe('MaintenanceService', () => {
           data: expect.objectContaining({
             status: 'open',
             resolvedAt: null,
+            assignedTo: null,
             reopenCount: { increment: 1 },
           }),
         }),
       );
+
+      mockTx.caretakerBuilding.findFirst.mockResolvedValue(null);
+      await expect(service.changeStatus(caretakerCtx, REQ_ID, { to: 'in_progress' })).rejects.toMatchObject({
+        code: ErrorCode.NOT_FOUND,
+      });
+      expect(mockTx.$queryRaw).toHaveBeenCalledTimes(1);
 
       mockTx.maintenanceRequest.findFirst.mockResolvedValue(makeDbRow({ status: 'closed' }));
       await expect(service.changeStatus(tenantCtx, REQ_ID, { to: 'open' })).rejects.toBeInstanceOf(ApiError);

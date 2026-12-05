@@ -22,7 +22,7 @@ import type {
 } from '@bm/shared';
 import { useFileSignedUrl } from '../../lib/api/maintenance';
 import { getFileSignedUrl } from '../../lib/api/payments';
-import { formatDate } from '../../lib/format';
+import { formatShortDate } from '../../lib/format';
 import { useToast } from '../ui/Toast';
 
 export function getInitials(name: string): string {
@@ -108,10 +108,16 @@ export function PriorityTag({ priority }: { priority: MaintenancePriority }) {
 
 export function AgeTag({
   createdAt,
+  resolvedAt,
+  closedAt,
+  updatedAt,
   status,
   long = false,
 }: {
   createdAt: string;
+  resolvedAt?: string | null;
+  closedAt?: string | null;
+  updatedAt?: string;
   status: MaintenanceStatus;
   long?: boolean;
 }) {
@@ -119,9 +125,11 @@ export function AgeTag({
   const { diffHours, diffDays, isOld } = computeAgeInfo(createdAt, status);
 
   if (status === 'resolved' || status === 'closed') {
+    const targetDate =
+      status === 'resolved' ? (resolvedAt ?? updatedAt ?? createdAt) : (closedAt ?? updatedAt ?? createdAt);
     return (
       <span className="age">
-        <span>{formatDate(createdAt)}</span>
+        <span>{formatShortDate(targetDate)}</span>
       </span>
     );
   }
@@ -237,7 +245,11 @@ export function MaintenanceTimeline({
           metaParts.push(t('maintenance.photosCount', { count: photoCount }));
         }
         if (ev.kind === 'status' || ev.kind === 'assigned') {
-          metaParts.push(ev.actor.fullName);
+          const actorLabel =
+            ev.body === 'Closed automatically after 7 days'
+              ? t('maintenance.systemActor')
+              : ev.actor.fullName;
+          metaParts.push(actorLabel);
         }
 
         return (
@@ -305,12 +317,18 @@ export function RequestCard({
           <RequestStatusBadge status={request.status} />
         </span>
         <span className="req-row__meta">
-          <span className="list-row__meta truncate" title={rowMeta}>
+          <span className="list-row__meta truncate min-w-0" title={rowMeta}>
             {rowMeta}
           </span>
           <span className="row shrink-0">
             {request.priority === 'urgent' && <PriorityTag priority="urgent" />}
-            <AgeTag createdAt={request.createdAt} status={request.status} />
+            <AgeTag
+              createdAt={request.createdAt}
+              resolvedAt={request.resolvedAt}
+              closedAt={request.closedAt}
+              updatedAt={request.updatedAt}
+              status={request.status}
+            />
           </span>
         </span>
       </button>
@@ -328,14 +346,20 @@ export function RequestCard({
     >
       <span className="req-card__title text-fg">{request.title}</span>
       <span className="req-card__meta">
-        <span className="truncate" title={metaText}>
+        <span className="truncate min-w-0" title={metaText}>
           {metaText}
         </span>
-        <AgeTag createdAt={request.createdAt} status={request.status} />
+        <AgeTag
+          createdAt={request.createdAt}
+          resolvedAt={request.resolvedAt}
+          closedAt={request.closedAt}
+          updatedAt={request.updatedAt}
+          status={request.status}
+        />
       </span>
       {request.status === 'resolved' && request.canReopenUntil ? (
         <span className="t-xs muted">
-          {t('maintenance.autoClosesOn', { date: formatDate(request.canReopenUntil) })}
+          {t('maintenance.autoClosesOn', { date: formatShortDate(request.canReopenUntil) })}
         </span>
       ) : (
         <span className="row-between">

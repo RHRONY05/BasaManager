@@ -44,6 +44,7 @@ export const listMaintenanceQuerySchema = cursorQuerySchema.extend({
   buildingId: uuidSchema.optional(),
   priority: maintenancePrioritySchema.optional(),
   assignedToMe: booleanQuerySchema.optional(),
+  active: booleanQuerySchema.optional(),
 });
 export type ListMaintenanceQuery = z.infer<typeof listMaintenanceQuerySchema>;
 

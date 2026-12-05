@@ -26,6 +26,7 @@ describe('UsersService', () => {
           membership: {
             findMany: vi.fn().mockResolvedValue([
               {
+                id: 'mem-1',
                 orgId: 'org-1',
                 role: 'landlord',
                 status: 'active',
@@ -41,6 +42,7 @@ describe('UsersService', () => {
     const data = await service.getMe('u1');
     expect(data.user.email).toBe('u1@test.local');
     expect(data.memberships).toHaveLength(1);
+    expect(data.memberships[0]!.membershipId).toBe('mem-1');
     expect(data.memberships[0]!.orgName).toBe('Org 1');
   });
 

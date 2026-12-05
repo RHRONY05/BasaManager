@@ -9,6 +9,7 @@ import * as AuthModule from '../../app/auth/AuthContext';
 
 const buildingId = '22222222-2222-4222-8222-222222222222';
 const caretakerMembershipId = '33333333-3333-4333-8333-333333333333';
+const landlordMembershipId = '33333333-3333-4333-8333-333333333334';
 const reqOpenId = '11111111-1111-4111-8111-111111111111';
 const reqAssignedId = '11111111-1111-4111-8111-111111111112';
 
@@ -65,6 +66,7 @@ describe('MaintenancePage', () => {
       },
       memberships: [
         {
+          membershipId: landlordMembershipId,
           orgId: '88888888-8888-4888-8888-888888888888',
           orgName: 'Chowdhury Properties',
           role: 'landlord',
@@ -72,6 +74,7 @@ describe('MaintenancePage', () => {
         },
       ],
       activeOrg: {
+        membershipId: landlordMembershipId,
         orgId: '88888888-8888-4888-8888-888888888888',
         orgName: 'Chowdhury Properties',
         role: 'landlord',
@@ -126,21 +129,30 @@ describe('MaintenancePage', () => {
       return {};
     });
 
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce({
-        ok: false,
-        status: 500,
-        statusText: 'Server Error',
-        json: async () => ({
-          error: { code: 'INTERNAL', message: 'Failed to load requests', requestId: 'r-1' },
-        }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ data: [baseRequestOpen], page: { nextCursor: null } }),
-      });
-    vi.stubGlobal('fetch', fetchMock);
+    let shouldFail = true;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (url: string) => {
+        if (shouldFail) {
+          return {
+            ok: false,
+            status: 500,
+            statusText: 'Server Error',
+            json: async () => ({
+              error: { code: 'INTERNAL', message: 'Failed to load requests', requestId: 'r-1' },
+            }),
+          };
+        }
+        const isClosed = String(url).includes('status=closed');
+        return {
+          ok: true,
+          json: async () => ({
+            data: isClosed ? [] : [baseRequestOpen],
+            page: { nextCursor: null },
+          }),
+        };
+      }),
+    );
 
     renderPage();
 
@@ -148,6 +160,7 @@ describe('MaintenancePage', () => {
       expect(screen.getByRole('alert')).toHaveTextContent(/failed to load requests/i);
     });
 
+    shouldFail = false;
     fireEvent.click(screen.getByRole('button', { name: /retry/i }));
 
     await waitFor(() => {
@@ -224,9 +237,15 @@ describe('MaintenancePage', () => {
 
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({ data: [baseRequestOpen, baseRequestAssigned], page: { nextCursor: null } }),
+      vi.fn().mockImplementation(async (url: string) => {
+        const isClosed = String(url).includes('status=closed');
+        return {
+          ok: true,
+          json: async () => ({
+            data: isClosed ? [] : [baseRequestOpen, baseRequestAssigned],
+            page: { nextCursor: isClosed ? 'cursor-closed-2' : null },
+          }),
+        };
       }),
     );
 
@@ -235,6 +254,8 @@ describe('MaintenancePage', () => {
     await waitFor(() => {
       expect(screen.getByTestId(`request-card-${reqAssignedId}`)).toBeInTheDocument();
     });
+    expect(screen.getByText(/2 open across 1 building$/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /show more/i })).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId(`request-card-${reqAssignedId}`));
 
@@ -323,9 +344,15 @@ describe('MaintenancePage', () => {
     });
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({ data: [baseRequestOpen, baseRequestAssigned], page: { nextCursor: null } }),
+      vi.fn().mockImplementation(async (url: string) => {
+        const isClosed = String(url).includes('status=closed');
+        return {
+          ok: true,
+          json: async () => ({
+            data: isClosed ? [] : [baseRequestOpen, baseRequestAssigned],
+            page: { nextCursor: null },
+          }),
+        };
       }),
     );
 

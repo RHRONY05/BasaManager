@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
@@ -13,7 +13,7 @@ import {
   Wrench,
   Plus,
 } from 'lucide-react';
-import { useRealtimeRoom } from '../../app/RealtimeProvider.js';
+import { useRealtimeRooms } from '../../app/RealtimeProvider.js';
 import { useActiveLease } from '../../lib/api/leases.js';
 import { useBills, useDues } from '../../lib/api/billing.js';
 import { useMaintenanceRequests } from '../../lib/api/maintenance.js';
@@ -61,13 +61,15 @@ export default function HomePage() {
     isError: requestsError,
     error: requestsErr,
     refetch: refetchRequests,
-  } = useMaintenanceRequests({ limit: 5 }, { enabled: Boolean(lease) });
+  } = useMaintenanceRequests({ active: true, limit: 3 }, { enabled: Boolean(lease) });
 
-  useRealtimeRoom('building', lease?.unit?.buildingId);
+  const openRequests = useMemo(() => requestsData?.pages.flatMap((p) => p.data) ?? [], [requestsData]);
 
-  const openRequests = (requestsData?.pages.flatMap((p) => p.data) ?? []).filter(
-    (r) => r.status !== 'closed',
+  const requestRooms = useMemo(
+    () => openRequests.map((r) => ({ type: 'request' as const, id: r.id })),
+    [openRequests],
   );
+  useRealtimeRooms(requestRooms);
 
   const isIosSafari = isIosSafariNotStandalone();
   const pushSupported = isPushSupported();
