@@ -193,7 +193,7 @@ key `test:clock`). `POST /test/run-job` `{job}` runs a worker job synchronously.
 | `notice:posted` | `building:<id>` | `{noticeId}` |
 | `file:ready` | `user:<id>` | `{fileId, kind}` |
 | `session:revoked` | `user:<id>` / `family:<id>` | `{}` → client signs out (reuse detection targets `family:<id>`) |
-Staff (`landlord`/`caretaker`) sockets auto-join `org:<id>` on connect (and leave via `leaveOrgRoom` on removal); landlords also auto-join `org:<id>:landlord`, caretakers `building:<id>:staff` for each assigned building. When a caretaker is unassigned or a membership is removed, the server makes that user's sockets leave the affected rooms (lease end: V15, see 08-TASKS). The handshake is refused when an `Origin` header is present and differs from `APP_URL`'s origin. Client → server: `room:join` `{type:'request'|'building', id}` (authorised server-side), `room:leave`.
+Staff (`landlord`/`caretaker`) sockets auto-join `org:<id>` on connect (and leave via `leaveOrgRoom` on removal); landlords also auto-join `org:<id>:landlord`, caretakers `building:<id>:staff` for each assigned building. When a caretaker is unassigned or a membership is removed, the server makes that user's sockets leave the affected rooms (lease end: V15, see 08-TASKS). The handshake is refused when the `Origin` header differs from `APP_URL`'s origin, and on `staging`/`prod` also when it is missing (allowed missing only in `dev`/`test`). Client → server: `room:join` `{type:'request'|'building', id}` (authorised server-side), `room:leave`.
 
 ## Outbox event types
 `user.verify_email`, `user.password_reset`, `user.security_alert`, `invite.sent`, `bill.issued`,
