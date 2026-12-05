@@ -272,6 +272,25 @@ describe('V15 A8: DELETE /api/me (account deletion)', () => {
     expect((await userRow(co.userId)).deleted_at).toBeNull();
   });
 
+  it('when the second co-tenant deletes too, the lease NID documents and files are gone (review 1, decision 6)', async () => {
+    const co = await actorIn(ctx, org.id, 'tenant');
+    await q(
+      `insert into lease_tenants (org_id, lease_id, membership_id, is_primary) values ($1,$2,$3,false)`,
+      [org.id, leaseId, co.membershipId],
+    );
+    const front = await attach(landlord, leaseId, 'nid_front');
+    const back = await attach(landlord, leaseId, 'nid_back');
+    expect((await del(tenant)).status).toBe(200);
+    expect(await q(`select 1 from documents where id=$1`, [front.documentId])).toHaveLength(1);
+    // "sole tenant" = no other lease tenant whose user is not deleted: now the last one leaves
+    expect((await del(co)).status).toBe(200);
+    for (const f of [front, back]) {
+      expect(await q(`select 1 from documents where id=$1`, [f.documentId]), 'document').toHaveLength(0);
+      expect(await q(`select 1 from files where id=$1`, [f.fileId]), 'files row').toHaveLength(0);
+      expect(await storedObjectExists(f.publicId), 'stored object').toBe(false);
+    }
+  });
+
   it('a user in several organisations is removed from all of them', async () => {
     const orgB = await makeOrg();
     const bB = await makeBuilding(orgB.id);

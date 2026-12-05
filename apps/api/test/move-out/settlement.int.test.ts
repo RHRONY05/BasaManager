@@ -180,12 +180,15 @@ describe('V15 T3: settlement preview and end lease (Rule 7)', () => {
       expect(d.finalBill.totalPoisha).toBe(535700 + 28600 + 35700);
     });
 
-    it('a bill already issued for the move-out month is not billed twice: finalBill null, its balance is a due', async () => {
-      await issuedBill(w, '2027-02-01', 1500000);
+    it('a bill already issued for the move-out month is not billed twice: it is adjusted to the prorated amount (review 1, decision 3)', async () => {
+      const feb = await issuedBill(w, '2027-02-01', 1500000);
       const d = (await preview()).body.data;
-      expect(d.finalBill).toBeNull();
-      expect(d.totalDuesPoisha).toBe(1500000);
-      expect(d.settlementPoisha).toBe(900000);
+      // adjustment -964,300 brings 1,500,000 down to the prorated 535,700
+      expect(d.finalBill.totalPoisha).toBe(535700);
+      expect(d.unpaidBills).toEqual([]);
+      expect(d.totalDuesPoisha).toBe(535700);
+      expect(d.settlementPoisha).toBe(2400000 - 535700);
+      expect(feb).toEqual(expect.any(String));
     });
 
     describe('electricity (submeter unit)', () => {
@@ -359,13 +362,14 @@ describe('V15 T3: settlement preview and end lease (Rule 7)', () => {
       expect(res.body.data.settlement.finalBill.billId).toBe(draft);
     });
 
-    it('an already issued bill for the move-out month is kept and no second bill is created', async () => {
-      await issuedBill(w, '2027-02-01', 1500000);
+    it('an already issued bill for the move-out month is adjusted in place and no second bill is created (review 1, decision 3)', async () => {
+      const feb = await issuedBill(w, '2027-02-01', 1500000);
       const res = await end();
       expect(res.status).toBe(200);
-      expect(res.body.data.settlement.finalBill).toBeNull();
+      expect(res.body.data.settlement.finalBill.billId).toBe(feb);
+      expect(res.body.data.settlement.finalBill.totalPoisha).toBe(535700);
       expect(await q(`select 1 from bills where lease_id=$1`, [w.leaseId])).toHaveLength(1);
-      expect(res.body.data.settlement.settlementPoisha).toBe(900000);
+      expect(res.body.data.settlement.settlementPoisha).toBe(2400000 - 535700);
     });
 
     it('submeter unit: stores move_out_reading and bills the electricity; 400 and no change without it', async () => {
