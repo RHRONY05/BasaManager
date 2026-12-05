@@ -185,41 +185,46 @@ export default function BuildingDetailPage() {
     }
   };
 
+  const fullAddress = [building.address, building.area, building.city].filter(Boolean).join(', ');
+
   return (
     <div className="space-y-6 max-w-5xl min-w-0">
       {/* Breadcrumb */}
       <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-fg-muted">
-        <Link to="/l/buildings" className="hover:text-fg transition-colors">
+        <Link
+          to="/l/buildings"
+          className="hover:text-fg transition-colors inline-flex items-center min-h-tap sm:min-h-0"
+        >
           {t('headings.buildings')}
         </Link>
         <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-        <span aria-current="page" className="text-fg font-medium truncate">
+        <span aria-current="page" className="text-fg font-medium truncate" title={building.name}>
           {building.name}
         </span>
       </nav>
 
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+      <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
         <div className="space-y-1 min-w-0">
           <p className="text-xs uppercase tracking-wider text-fg-muted font-bold">
             {t('headings.buildingDetail')}
           </p>
-          <h1 className="text-2xl sm:text-3xl font-bold text-fg truncate">{building.name}</h1>
-          <p className="text-sm text-fg-muted flex items-center gap-1.5 truncate">
+          <h1 className="text-2xl sm:text-3xl font-bold text-fg truncate" title={building.name}>
+            {building.name}
+          </h1>
+          <p className="text-sm text-fg-muted flex items-center gap-1.5 min-w-0">
             <MapPin className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
-            <span>
-              {building.address}
-              {building.area ? `, ${building.area}` : ''}
-              {building.city ? `, ${building.city}` : ''}
+            <span className="truncate min-w-0" title={fullAddress}>
+              {fullAddress}
             </span>
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
           <button
             type="button"
             onClick={() => setIsEditDialogOpen(true)}
-            className="btn btn--secondary btn--sm"
+            className="btn btn--secondary btn--sm min-h-tap sm:min-h-0"
           >
             <Pencil className="h-4 w-4 mr-1.5" />
             {t('buildings.editBuilding')}
@@ -227,12 +232,16 @@ export default function BuildingDetailPage() {
           <button
             type="button"
             onClick={() => setIsAddLeaseOpen(true)}
-            className="btn btn--secondary btn--sm"
+            className="btn btn--secondary btn--sm min-h-tap sm:min-h-0"
           >
             <UserPlus className="h-4 w-4 mr-1.5" />
             {t('leases.createLease')}
           </button>
-          <button type="button" onClick={() => setIsAddUnitOpen(true)} className="btn btn--primary btn--sm">
+          <button
+            type="button"
+            onClick={() => setIsAddUnitOpen(true)}
+            className="btn btn--primary btn--sm min-h-tap sm:min-h-0"
+          >
             <Plus className="h-4 w-4 mr-1.5" />
             {t('units.addUnit')}
           </button>

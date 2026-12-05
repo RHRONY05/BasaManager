@@ -982,8 +982,8 @@ test.describe('V13 Notices & Documents layout (stress states)', () => {
         rows: [fileRow],
       } = await db.query(
         `insert into files (org_id, provider, public_id, resource_type, format, mime, size_bytes, sha256, kind, uploaded_by)
-         values ($1, 'local', 'basamanager/test/org/doc/stress', 'image', 'png', 'image/png', 2048, repeat('0', 64), 'document', $2) returning id`,
-        [orgId, landlordUserId],
+         values ($1, 'local', $3, 'image', 'png', 'image/png', 2048, repeat('0', 64), 'document', $2) returning id`,
+        [orgId, landlordUserId, `basamanager/test/org/${orgId}/doc/stress`],
       );
 
       await db.query(
@@ -1031,7 +1031,8 @@ test.describe('V13 Notices & Documents layout (stress states)', () => {
         await uiLogin(page, llUser.email, llUser.password);
         await page.goto(`/l/leases/${leaseId}${q}`);
         await page.locator('h1').waitFor();
-        await page.getByRole('tab', { name: /Documents/i }).click();
+        // Locale-independent: Documents is the 2nd tab (en-XA pseudo-localises the label).
+        await page.getByRole('tab').nth(1).click();
         await page.locator('[data-testid^="document-row-"]').first().waitFor();
       },
     },
@@ -1050,7 +1051,8 @@ test.describe('V13 Notices & Documents layout (stress states)', () => {
         await uiLogin(page, llUser.email, llUser.password);
         await page.goto(`/l/buildings/${bldId}${q}`);
         await page.locator('h1').waitFor();
-        await page.getByRole('tab', { name: /Notices/i }).click();
+        // Locale-independent: Notices is the 3rd tab (units, billing, notices, map).
+        await page.getByRole('tab').nth(2).click();
         await page.locator('article.notice').first().waitFor();
       },
     },
