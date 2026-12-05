@@ -48,6 +48,7 @@ describe('RequireAuth', () => {
       activeOrg: null,
       role: null,
       switchOrg: vi.fn(),
+      switchToAdmin: vi.fn(),
       signOut: vi.fn(),
     });
 
@@ -78,6 +79,7 @@ describe('RequireAuth', () => {
       activeOrg: null,
       role: null,
       switchOrg: vi.fn(),
+      switchToAdmin: vi.fn(),
       signOut: vi.fn(),
     });
 
@@ -115,6 +117,7 @@ describe('RequireAuth', () => {
       activeOrg: null,
       role: 'landlord',
       switchOrg: vi.fn(),
+      switchToAdmin: vi.fn(),
       signOut: vi.fn(),
     });
 
@@ -152,6 +155,7 @@ describe('RequireRole', () => {
       activeOrg: null,
       role: 'tenant',
       switchOrg: vi.fn(),
+      switchToAdmin: vi.fn(),
       signOut: vi.fn(),
     });
 
@@ -191,6 +195,7 @@ describe('RedirectIfSignedIn', () => {
       activeOrg: null,
       role: 'landlord',
       switchOrg: vi.fn(),
+      switchToAdmin: vi.fn(),
       signOut: vi.fn(),
     });
 
@@ -228,6 +233,7 @@ describe('RedirectIfSignedIn', () => {
       activeOrg: null,
       role: 'landlord',
       switchOrg: vi.fn(),
+      switchToAdmin: vi.fn(),
       signOut: vi.fn(),
     });
 
@@ -267,6 +273,7 @@ describe('RequireRole platform admin & suspended org', () => {
       activeOrg: null,
       role: 'admin',
       switchOrg: vi.fn(),
+      switchToAdmin: vi.fn(),
       signOut: vi.fn(),
     });
 
@@ -318,6 +325,7 @@ describe('RequireRole platform admin & suspended org', () => {
       },
       role: 'landlord',
       switchOrg: vi.fn(),
+      switchToAdmin: vi.fn(),
       signOut: vi.fn(),
     });
 

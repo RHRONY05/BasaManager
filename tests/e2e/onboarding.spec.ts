@@ -37,7 +37,9 @@ test.describe('Landlord onboarding (V6)', () => {
     // Submit dialog
     await page.locator('.dialog button[type="submit"]').click();
 
-    // Card should now be visible
+    // Dialog closes; the building card lives on /l/buildings (the V14 dashboard shows KPIs, not building cards)
+    await expect(page.locator('.dialog')).toBeHidden();
+    await page.goto('/l/buildings');
     await expect(page.getByText('Shapla Tower')).toBeVisible();
 
     // 4. Navigate into Building Detail
@@ -70,7 +72,7 @@ test.describe('Landlord onboarding (V6)', () => {
 
     // 7. Check Dashboard returns out of zero-state
     await page.goto('/l');
-    await expect(page.getByText('Shapla Tower')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Landlord Dashboard' })).toBeVisible();
     await expect(page.getByText('0 of 1 occupied')).toBeVisible();
   });
 });

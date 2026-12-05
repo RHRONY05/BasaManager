@@ -5,6 +5,7 @@ import {
   createVerifiedLandlord,
   GOOD_PASSWORD,
   uiLogin,
+  uiSignOut,
   uniqueEmail,
   withOwnerDb,
 } from '../helpers/e2e-auth';
@@ -287,16 +288,14 @@ test.describe('Dashboards (V14)', () => {
     await expect(page.getByTestId('kpi-collected')).toContainText('100% of billed');
 
     // 2. Caretaker /c
-    await page.getByTestId('account-menu-button').filter({ visible: true }).first().click();
-    await page.getByRole('menuitem', { name: 'Sign out' }).click();
+    await uiSignOut(page);
     await uiLogin(page, caretakerEmail, GOOD_PASSWORD, /\/c$/);
     await expect(page.getByTestId('claims-count')).toHaveText('1');
     await expect(page.getByTestId('readings-count')).toHaveText('1');
     await expect(page.getByText('Kitchen gas smell')).toBeVisible();
 
     // 3. Tenant with overdue bill (/t)
-    await page.getByTestId('account-menu-button').filter({ visible: true }).first().click();
-    await page.getByRole('menuitem', { name: 'Sign out' }).click();
+    await uiSignOut(page);
     await uiLogin(page, tenantDueEmail, GOOD_PASSWORD, /\/t$/);
     await expect(page.getByTestId('tenant-due-total')).toHaveText('৳10,000');
     await expect(page.getByTestId('tenant-overdue-badge')).toBeVisible();
@@ -305,8 +304,7 @@ test.describe('Dashboards (V14)', () => {
     await expect(page.getByTestId('tenant-home-notice')).toContainText('Generator check Saturday');
 
     // 4. Tenant with zero dues (/t All paid)
-    await page.getByTestId('account-menu-button').filter({ visible: true }).first().click();
-    await page.getByRole('menuitem', { name: 'Sign out' }).click();
+    await uiSignOut(page);
     await uiLogin(page, tenantPaidEmail, GOOD_PASSWORD, /\/t$/);
     await expect(page.getByTestId('tenant-due-card')).toContainText('All Paid');
     await expect(page.getByTestId('tenant-pay-now')).not.toBeVisible();
@@ -315,8 +313,7 @@ test.describe('Dashboards (V14)', () => {
     await withOwnerDb(async (db) => {
       await db.query(`update organizations set status = 'suspended' where id = $1`, [orgId]);
     });
-    await page.getByTestId('account-menu-button').filter({ visible: true }).first().click();
-    await page.getByRole('menuitem', { name: 'Sign out' }).click();
+    await uiSignOut(page);
     await uiLogin(page, landlord.email, landlord.password, /\/l$/);
     await expect(page.getByRole('heading', { name: /This account is suspended/i })).toBeVisible();
     await expect(page.getByRole('button', { name: /Sign out/i })).toBeVisible();

@@ -206,6 +206,7 @@ describe('attachRealtime', () => {
       const caretakerAssignFind = vi
         .fn()
         .mockResolvedValueOnce({ buildingId: BLDG_ID })
+        .mockResolvedValueOnce({ buildingId: BLDG_ID }) // the post-join re-check
         .mockResolvedValueOnce(null);
       const txCaretaker = vi.fn(async (ctx: { orgId: string | null }, fn) => {
         if (ctx.orgId === null) {
@@ -304,6 +305,7 @@ describe('attachRealtime', () => {
           userId: USER_ID,
           status: 'active',
           role: { in: ['landlord', 'caretaker'] },
+          org: { status: 'active' },
         },
         select: { id: true, orgId: true, role: true },
       });
@@ -393,10 +395,12 @@ describe('attachRealtime', () => {
       const leaseTenantFindFirst = vi
         .fn()
         .mockResolvedValueOnce({ leaseId: LEASE_ID })
+        .mockResolvedValueOnce({ leaseId: LEASE_ID }) // the post-join re-check
         .mockResolvedValueOnce(null);
       const caretakerBuildingFindFirst = vi
         .fn()
         .mockResolvedValueOnce({ buildingId: BLDG_ID })
+        .mockResolvedValueOnce({ buildingId: BLDG_ID }) // the post-join re-check
         .mockResolvedValueOnce(null);
 
       // Tenant: allowed on own lease, denied on other lease
@@ -484,6 +488,55 @@ describe('attachRealtime', () => {
       const ackLandlordOk = vi.fn();
       await sLandlord.trigger('room:join', { type: 'request', id: REQ_ID }, ackLandlordOk);
       expect(ackLandlordOk).toHaveBeenCalledWith({ ok: true });
+    });
+
+    it('review S3: room:join only considers memberships of ACTIVE organisations', async () => {
+      const findMany = vi.fn().mockResolvedValue([]);
+      await attachRealtime(
+        {} as http.Server,
+        makeDeps(async (_ctx, fn) => fn({ membership: { findMany } })),
+      );
+      const s = makeSock();
+      s.data.userId = USER_ID;
+      state.onConn!(s);
+      const ack = vi.fn();
+      await s.trigger('room:join', { type: 'building', id: BLDG_ID }, ack);
+      expect(ack).toHaveBeenCalledWith({ ok: false, error: 'Forbidden' });
+      expect(s.join).not.toHaveBeenCalledWith(`building:${BLDG_ID}`);
+      expect(findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { userId: USER_ID, status: 'active', org: { status: 'active' } },
+        }),
+      );
+    });
+
+    it('review round 2: room:join leaves the room again when the org was suspended during the join', async () => {
+      let suspended = false;
+      const tx = vi.fn(async (ctx: { orgId: string | null }, fn) => {
+        if (ctx.orgId === null) {
+          return fn({
+            membership: {
+              findMany: vi
+                .fn()
+                .mockImplementation(async () =>
+                  suspended ? [] : [{ id: MEM_ID, orgId: ORG_ID, role: 'landlord' }],
+                ),
+            },
+          });
+        }
+        return fn({ building: { findFirst: vi.fn().mockResolvedValue({ id: BLDG_ID }) } });
+      });
+      await attachRealtime({} as http.Server, makeDeps(tx));
+      const s = makeSock();
+      s.data.userId = USER_ID;
+      state.onConn!(s);
+      s.join.mockImplementation(async (room: string) => {
+        if (room === `building:${BLDG_ID}`) suspended = true; // the suspension commits during the join
+      });
+      const ack = vi.fn();
+      await s.trigger('room:join', { type: 'building', id: BLDG_ID }, ack);
+      expect(s.leave).toHaveBeenCalledWith(`building:${BLDG_ID}`);
+      expect(ack).toHaveBeenCalledWith({ ok: false, error: 'Forbidden' });
     });
 
     it('leaves room on room:leave', async () => {

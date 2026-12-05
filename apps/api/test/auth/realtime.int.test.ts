@@ -23,6 +23,7 @@ import { makeOrg, makeBuilding, makeUnit, makeLease } from '../helpers/factories
 import { q } from '../helpers/pg';
 import { emitMaintenanceUpdated } from '../../src/realtime/emit';
 import { actorIn, landlordOf } from '../helpers/roles';
+import { makeAdmin } from '../admin/admin-helpers';
 
 describe('auth: socket handshake auth and session:revoked (04 Socket events)', () => {
   let ctx: TestCtx;
@@ -338,6 +339,57 @@ describe('auth: socket handshake auth and session:revoked (04 Socket events)', (
       expect(await membersOf(`building:${bA}:staff`, (ids) => ids.length === 0)).toEqual([]);
       expect(await membersOf(`building:${bB}:staff`, 1)).toEqual([sCare.id]);
       expect(await joinRoom(sCare, 'building', bA)).toEqual({ ok: false, error: 'Forbidden' });
+    });
+  });
+
+  describe('V14 review S3: a suspended organisation has no realtime rooms', () => {
+    async function suspendedWorld() {
+      const org = await makeOrg();
+      const bldg = await makeBuilding(org.id);
+      const unit = await makeUnit(org.id, bldg);
+      const landlord = await landlordOf(ctx, org);
+      const tenant = await actorIn(ctx, org.id, 'tenant');
+      const lease = await makeLease(org.id, unit, org.landlordUserId);
+      await q(
+        `insert into lease_tenants (org_id, lease_id, membership_id, is_primary) values ($1,$2,$3,true)`,
+        [org.id, lease, tenant.membershipId],
+      );
+      const { agent: admin } = await makeAdmin(ctx);
+      return { org, bldg, landlord, tenant, admin };
+    }
+
+    it('suspending evicts open sockets from the org, landlord and building rooms and refuses a rejoin', async () => {
+      const { org, bldg, landlord, tenant, admin } = await suspendedWorld();
+      const lSock = await open(cookie(landlord.agent, 'bm_at'));
+      const tSock = await open(cookie(tenant.agent, 'bm_at'));
+      await membersOf(`org:${org.id}:landlord`, 1);
+      expect(await joinRoom(lSock, 'building', bldg)).toEqual({ ok: true });
+      expect(await joinRoom(tSock, 'building', bldg)).toEqual({ ok: true });
+      expect(await membersOf(`building:${bldg}`, 2)).toHaveLength(2);
+
+      const res = await admin
+        .post(`/api/admin/orgs/${org.id}/suspend`)
+        .send({ reason: 'Unpaid subscription' });
+      expect(res.status).toBe(200);
+
+      expect(await membersOf(`org:${org.id}`, (ids) => ids.length === 0)).toEqual([]);
+      expect(await membersOf(`org:${org.id}:landlord`, (ids) => ids.length === 0)).toEqual([]);
+      expect(await membersOf(`building:${bldg}`, (ids) => ids.length === 0)).toEqual([]);
+      expect(await joinRoom(lSock, 'building', bldg)).toEqual({ ok: false, error: 'Forbidden' });
+      expect(await joinRoom(tSock, 'building', bldg)).toEqual({ ok: false, error: 'Forbidden' });
+      expect(lSock.connected).toBe(true); // still connected: the user's other orgs keep working
+    });
+
+    it('a member who connects while the org is suspended joins no org rooms', async () => {
+      const { org, bldg, landlord } = await suspendedWorld();
+      await q(`update organizations set status = 'suspended' where id = $1`, [org.id]);
+      const lSock = await open(cookie(landlord.agent, 'bm_at'));
+      await new Promise((r) => setTimeout(r, 200));
+      expect(await membersOf(`org:${org.id}`)).toEqual([]);
+      expect(await joinRoom(lSock, 'building', bldg)).toEqual({ ok: false, error: 'Forbidden' });
+      // reactivated: rejoin works again
+      await q(`update organizations set status = 'active' where id = $1`, [org.id]);
+      expect(await joinRoom(lSock, 'building', bldg)).toEqual({ ok: true });
     });
   });
 

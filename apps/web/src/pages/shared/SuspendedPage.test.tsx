@@ -40,6 +40,7 @@ describe('SuspendedPage', () => {
       },
       role: 'landlord',
       switchOrg: vi.fn(),
+      switchToAdmin: vi.fn(),
       signOut,
     });
 
@@ -94,6 +95,7 @@ describe('SuspendedPage', () => {
       },
       role: 'landlord',
       switchOrg: vi.fn(),
+      switchToAdmin: vi.fn(),
       signOut: vi.fn(),
     });
 

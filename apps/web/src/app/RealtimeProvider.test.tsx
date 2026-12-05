@@ -51,6 +51,7 @@ describe('RealtimeProvider socket auth reconnect', () => {
       activeOrg: null,
       role: 'tenant',
       switchOrg: vi.fn(),
+      switchToAdmin: vi.fn(),
       signOut: vi.fn().mockResolvedValue(undefined),
     });
   });
@@ -185,6 +186,7 @@ describe('RealtimeProvider socket auth reconnect', () => {
       },
       role: 'tenant',
       switchOrg: vi.fn(),
+      switchToAdmin: vi.fn(),
       signOut: vi.fn().mockResolvedValue(undefined),
     });
     const apiSpy = vi.spyOn(ClientModule, 'apiFetch').mockImplementation(async (url) => {
@@ -275,6 +277,7 @@ describe('RealtimeProvider socket auth reconnect', () => {
       },
       role: 'tenant',
       switchOrg: vi.fn(),
+      switchToAdmin: vi.fn(),
       signOut: vi.fn().mockResolvedValue(undefined),
     });
     vi.spyOn(ClientModule, 'apiFetch').mockImplementation(async (url) =>

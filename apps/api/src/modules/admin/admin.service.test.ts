@@ -78,7 +78,6 @@ describe('AdminService', () => {
           { id: ORG_ID, name: 'Gamma Estates', status: 'active', created_by: LANDLORD_ID },
         ]),
       organization: { update },
-      membership: { findFirst: vi.fn().mockResolvedValue({ userId: LANDLORD_ID }) },
       outboxMessage: { createMany },
     };
     const db = { $tx: vi.fn().mockImplementation(async (_ctx, fn) => fn(mockTx)) } as unknown as Db;
@@ -94,9 +93,11 @@ describe('AdminService', () => {
     expect(createMany).toHaveBeenCalledWith({
       data: [
         {
-          orgId: ORG_ID,
+          // admin context has no org: the row is org-less and names the target in the payload
+          orgId: null,
           type: 'org.suspended',
           payload: {
+            orgId: ORG_ID,
             reason: 'Unpaid subscription',
             orgName: 'Gamma Estates',
             recipientUserIds: [LANDLORD_ID],
@@ -243,5 +244,34 @@ describe('AdminService', () => {
       outboxPending: 2,
       outboxFailed: 1,
     });
+  });
+
+  it('every transaction the admin service opens is an org-less admin context (03-DATABASE admin context)', async () => {
+    const orgRow = [{ id: ORG_ID, name: 'Gamma Estates', status: 'active', created_by: LANDLORD_ID }];
+    const suspendedRow = [{ ...orgRow[0]!, status: 'suspended' }];
+    const calls: unknown[] = [];
+    const mk = (rows: unknown[]) =>
+      ({
+        $tx: vi.fn().mockImplementation(async (ctx, fn) => {
+          calls.push(ctx);
+          return fn({
+            $queryRaw: vi.fn().mockResolvedValue(rows),
+            organization: { update: vi.fn() },
+            outboxMessage: { createMany: vi.fn() },
+          });
+        }),
+      }) as unknown as Db;
+
+    await new AdminService(mk([])).listOrgs(ADMIN_ID, { limit: 5 });
+    await new AdminService(mk(orgRow)).suspendOrg(ADMIN_ID, ORG_ID, { reason: 'Terms violation' });
+    await new AdminService(mk(suspendedRow)).reactivateOrg(ADMIN_ID, ORG_ID);
+    await new AdminService(mk([{ orgs: 1, suspended_orgs: 0, pending: 0n, failed: 0n }]))
+      .getHealth(ADMIN_ID)
+      .catch(() => undefined);
+
+    expect(calls.length).toBeGreaterThanOrEqual(4);
+    for (const ctx of calls) {
+      expect(ctx).toEqual({ orgId: null, userId: ADMIN_ID, role: null, isAdmin: true });
+    }
   });
 });

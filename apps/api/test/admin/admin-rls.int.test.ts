@@ -86,10 +86,31 @@ describe('V14: admin cannot read financial rows (SQL level)', () => {
     expect(notAdmin.health).toEqual([]);
   });
 
+  it('admin_outbox_counts: no rows without the admin context, one row (pending, failed) with it', async () => {
+    await q(`insert into outbox (type, payload) values ('bill.issued', '{}'::jsonb)`);
+    const notAdmin = await asApp(
+      { orgId: null, userId: adminId, role: null, isAdmin: false },
+      async (c) => (await c.query(`select * from admin_outbox_counts`)).rows,
+    );
+    expect(notAdmin).toEqual([]);
+    const noContext = await asApp(
+      null,
+      async (c) => (await c.query(`select * from admin_outbox_counts`)).rows,
+    );
+    expect(noContext).toEqual([]);
+    const asAdmin = await asApp(
+      { orgId: null, userId: adminId, role: null, isAdmin: true },
+      async (c) => (await c.query(`select * from admin_outbox_counts`)).rows,
+    );
+    expect(asAdmin).toHaveLength(1);
+    expect(Object.keys(asAdmin[0]!).sort()).toEqual(['failed', 'pending']);
+    expect(Number(asAdmin[0]!.pending)).toBe(1);
+  });
+
   it('the views expose no money, payload, error or email columns', async () => {
     const cols = await q<{ table_name: string; column_name: string }>(
       `select table_name, column_name from information_schema.columns
-        where table_schema='public' and table_name in ('admin_org_overview','admin_health')`,
+        where table_schema='public' and table_name in ('admin_org_overview','admin_health','admin_outbox_counts')`,
     );
     for (const c of cols) {
       expect(c.column_name).not.toMatch(/poisha|amount|payload|error|email|phone|reference/);

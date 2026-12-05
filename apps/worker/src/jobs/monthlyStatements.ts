@@ -55,11 +55,14 @@ export async function runMonthlyStatements(ctx: JobContext): Promise<{ statement
           }
 
           const dedupeKey = `statement:${building.id}:${targetMonth}`;
+          // The file id exists before the mail row so the email can deep-link to the PDF the job is rendering.
+          const fileId = crypto.randomUUID();
           const monthlyMailPayload = JSON.stringify({
             month: targetMonth,
             buildingId: building.id,
             buildingName: building.name,
-            link: '/l/reports',
+            fileId,
+            link: `/l/reports?statement=${fileId}&org=${building.orgId}`,
             dedupeKey,
           });
 
@@ -80,7 +83,6 @@ export async function runMonthlyStatements(ctx: JobContext): Promise<{ statement
             return false;
           }
 
-          const fileId = crypto.randomUUID();
           const publicId = `basamanager/${appEnv}/org/${building.orgId}/statement_pdf/${fileId}`;
 
           await tx.file.create({

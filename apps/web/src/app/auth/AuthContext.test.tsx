@@ -405,4 +405,41 @@ describe('AuthProvider & useAuth', () => {
       expect(screen.getByTestId('role').textContent).toBe('admin');
     });
   });
+
+  it('a platform admin who also has a membership starts as admin, and works in the org once they pick it', async () => {
+    vi.spyOn(ClientModule, 'apiFetch').mockResolvedValue({
+      user: {
+        id: 'admin-1',
+        email: 'admin@demo.test',
+        fullName: 'Platform Admin',
+        emailVerified: true,
+        isPlatformAdmin: true,
+      },
+      memberships: [
+        { orgId: 'org-1', orgName: 'Own Org', role: 'landlord', status: 'active', orgStatus: 'active' },
+        { orgId: 'org-2', orgName: 'Second Org', role: 'caretaker', status: 'active', orgStatus: 'active' },
+      ],
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          <TestConsumer />
+        </AuthProvider>
+      </QueryClientProvider>,
+    );
+
+    await vi.waitFor(() => {
+      expect(screen.getByTestId('status').textContent).toBe('signedIn');
+      expect(screen.getByTestId('role').textContent).toBe('admin');
+    });
+
+    await act(async () => {
+      screen.getByTestId('btn-switch').click();
+    });
+    await vi.waitFor(() => {
+      expect(screen.getByTestId('org').textContent).toBe('Second Org');
+      expect(screen.getByTestId('role').textContent).toBe('caretaker');
+    });
+  });
 });

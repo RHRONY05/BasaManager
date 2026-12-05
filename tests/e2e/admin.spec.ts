@@ -5,6 +5,7 @@ import {
   createVerifiedLandlord,
   GOOD_PASSWORD,
   uiLogin,
+  uiSignOut,
   uniqueEmail,
   withOwnerDb,
 } from '../helpers/e2e-auth';
@@ -144,8 +145,7 @@ test.describe('Platform Admin (V14)', () => {
     ).toBeVisible();
 
     // 5. Verify landlord regains access after reactivation
-    await page.getByTestId('account-menu-button').filter({ visible: true }).first().click();
-    await page.getByRole('menuitem', { name: 'Sign out' }).click();
+    await uiSignOut(page);
     await uiLogin(page, landlord.email, GOOD_PASSWORD, /\/l$/);
     await expect(page.getByTestId('kpi-occupancy')).toBeVisible();
   });
