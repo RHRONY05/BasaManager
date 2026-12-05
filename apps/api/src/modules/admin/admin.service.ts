@@ -47,6 +47,11 @@ interface AdminHealthCountRow {
   suspended_orgs: number | bigint;
 }
 
+interface AdminOutboxCountsRow {
+  pending: number | bigint;
+  failed: number | bigint;
+}
+
 interface LockedOrgRow {
   id: string;
   name: string;
@@ -269,6 +274,11 @@ export class AdminService {
           FROM admin_org_overview
         `;
 
+        const outboxCountRows = await tx.$queryRaw<AdminOutboxCountsRow[]>`
+          SELECT pending, failed
+          FROM admin_outbox_counts
+        `;
+
         const jobRunRows = await tx.$queryRaw<AdminHealthViewRow[]>`
           SELECT kind, id, org_id, name, status, attempts, at, finished_at
           FROM admin_health
@@ -296,6 +306,7 @@ export class AdminService {
         }
 
         const countsRow = countRows[0];
+        const outboxCountsRow = outboxCountRows[0];
 
         return {
           jobRuns: jobRunRows.map(mapHealthItem),
@@ -305,11 +316,8 @@ export class AdminService {
           counts: {
             orgs: Number(countsRow?.orgs ?? 0),
             suspendedOrgs: Number(countsRow?.suspended_orgs ?? 0),
-            // BLOCKED ON DB MIGRATION: 20261108000300 revokes SELECT on `outbox` from bm_app and
-            // `admin_health` only exposes `status = 'failed'`. Pending outbox rows are unreachable without
-            // adding an outbox_pending view branch or admin-gated SECURITY DEFINER function.
-            outboxPending: 0,
-            outboxFailed: failedOutbox.length,
+            outboxPending: Number(outboxCountsRow?.pending ?? 0),
+            outboxFailed: Number(outboxCountsRow?.failed ?? failedOutbox.length),
           },
         };
       },

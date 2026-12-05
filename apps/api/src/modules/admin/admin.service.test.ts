@@ -170,6 +170,7 @@ describe('AdminService', () => {
     const queryRaw = vi
       .fn()
       .mockResolvedValueOnce([{ orgs: 3, suspended_orgs: 1 }])
+      .mockResolvedValueOnce([{ pending: 2n, failed: 1n }])
       .mockResolvedValueOnce([
         {
           kind: 'job_run',
@@ -229,7 +230,7 @@ describe('AdminService', () => {
     expect(health.counts).toEqual({
       orgs: 3,
       suspendedOrgs: 1,
-      outboxPending: 0,
+      outboxPending: 2,
       outboxFailed: 1,
     });
   });

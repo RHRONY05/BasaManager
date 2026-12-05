@@ -29,3 +29,9 @@ The landlord dashboard, caretaker Today, tenant Home, landlord Reports, admin Or
 
 ## When done, reply with
 1. Files created/changed. 2. Ambiguities. 3. Anything not finished. Do not commit.
+
+## Lead notes (after the backend landed, commit bf310df)
+- `/me` memberships now carry `orgStatus: 'active' | 'suspended'` (packages/shared `userMembershipSchema`). Fix the web test fixtures that no longer typecheck by adding `orgStatus: 'active'`: `src/app/RealtimeProvider.test.tsx`, `src/pages/landlord/MaintenancePage.test.tsx`, `src/pages/landlord/NoticesPage.test.tsx`, `src/pages/tenant/RequestDetailPage.test.tsx` (and any other). Use `orgStatus` to show the suspended page.
+- Statement rendering: the worker emits `file:ready` to `user:<id>` when a statement PDF is ready; you may listen for it in addition to polling.
+- Routes and shapes: read `packages/shared/src/api/{dashboards,reports,admin}.ts` and the controllers in `apps/api/src/modules/{dashboards,reports,admin}` (read only).
+- Seed: if the e2e AC needs fixed seed figures, read `apps/api/prisma/seed*` (read only) and compute the expected totals by hand in a comment; if the seed lacks bills for the dashboard, stop and say what is missing instead of editing the seed.
