@@ -30,7 +30,7 @@ describe('UsersService', () => {
                 orgId: 'org-1',
                 role: 'landlord',
                 status: 'active',
-                org: { name: 'Org 1' },
+                org: { name: 'Org 1', status: 'suspended' },
               },
             ]),
           },
@@ -44,6 +44,7 @@ describe('UsersService', () => {
     expect(data.memberships).toHaveLength(1);
     expect(data.memberships[0]!.membershipId).toBe('mem-1');
     expect(data.memberships[0]!.orgName).toBe('Org 1');
+    expect(data.memberships[0]!.orgStatus).toBe('suspended');
   });
 
   it('updates me fields', async () => {

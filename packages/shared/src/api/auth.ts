@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { uuidSchema, dataEnvelope } from './common';
-import { membershipRoleSchema, membershipStatusSchema } from '../enums';
+import { membershipRoleSchema, membershipStatusSchema, orgStatusSchema } from '../enums';
 
 // ── Auth Schemas ─────────────────────────────────────────────────────────────
 
@@ -96,6 +96,7 @@ export const userMembershipSchema = z
     membershipId: uuidSchema,
     orgId: uuidSchema,
     orgName: z.string(),
+    orgStatus: orgStatusSchema,
     role: membershipRoleSchema,
     status: membershipStatusSchema,
   })

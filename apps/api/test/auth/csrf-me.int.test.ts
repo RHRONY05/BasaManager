@@ -140,8 +140,22 @@ describe('auth: CSRF, /me, memberships, X-Org-Id (02 Auth model, 04 Auth & accou
       expect(res.body.data.memberships).toHaveLength(2);
       expect(res.body.data.memberships).toEqual(
         expect.arrayContaining([
-          { membershipId: mA, orgId: orgA.id, orgName: 'Org A', role: 'tenant', status: 'active' },
-          { membershipId: mB, orgId: orgB.id, orgName: 'Org B', role: 'landlord', status: 'active' },
+          {
+            membershipId: mA,
+            orgId: orgA.id,
+            orgName: 'Org A',
+            orgStatus: 'active',
+            role: 'tenant',
+            status: 'active',
+          },
+          {
+            membershipId: mB,
+            orgId: orgB.id,
+            orgName: 'Org B',
+            orgStatus: 'active',
+            role: 'landlord',
+            status: 'active',
+          },
         ]),
       );
     });

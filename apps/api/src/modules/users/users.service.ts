@@ -44,6 +44,7 @@ export class UsersService {
         membershipId: m.id,
         orgId: m.orgId,
         orgName: m.org.name,
+        orgStatus: m.org.status,
         role: m.role,
         status: m.status,
       })),

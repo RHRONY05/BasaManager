@@ -100,6 +100,18 @@ const {
   uploadFileEnvelopeSchema,
   signedUrlQuerySchema,
   signedUrlEnvelopeSchema,
+  landlordDashboardQuerySchema,
+  landlordDashboardResponseSchema,
+  caretakerDashboardResponseSchema,
+  tenantDashboardResponseSchema,
+  createStatementRequestSchema,
+  createStatementResponseSchema,
+  adminOrgsQuerySchema,
+  adminOrgsResponseSchema,
+  suspendOrgRequestSchema,
+  reactivateOrgRequestSchema,
+  adminOrgStatusResponseSchema,
+  adminHealthResponseSchema,
 } = shared;
 
 // Schemas with `.meta({ id })` in packages/shared become named components automatically.
@@ -1021,6 +1033,140 @@ registry.registerPath({
     401: errorResponse('Unauthenticated'),
     403: errorResponse('Forbidden'),
     404: errorResponse('File not found or not yours'),
+  },
+});
+
+// ── Dashboards & Reports ─────────────────────────────────────────────────────
+
+registry.registerPath({
+  method: 'get',
+  path: '/api/dashboard/landlord',
+  tags: ['Dashboards'],
+  summary: 'Landlord dashboard summary (monthly billed/collected, arrears, occupancy, open requests, 6m history)',
+  request: {
+    query: landlordDashboardQuerySchema,
+  },
+  responses: {
+    200: { description: 'Landlord dashboard summary.', content: json(landlordDashboardResponseSchema) },
+    400: errorResponse('Validation failed'),
+    401: errorResponse('Unauthenticated'),
+    403: errorResponse('Forbidden'),
+    404: errorResponse('Organization not found'),
+    423: errorResponse('Organization suspended (ORG_SUSPENDED)'),
+  },
+});
+
+registry.registerPath({
+  method: 'get',
+  path: '/api/dashboard/caretaker',
+  tags: ['Dashboards'],
+  summary: 'Caretaker dashboard summary scoped to assigned buildings',
+  responses: {
+    200: { description: 'Caretaker dashboard summary.', content: json(caretakerDashboardResponseSchema) },
+    401: errorResponse('Unauthenticated'),
+    403: errorResponse('Forbidden'),
+    404: errorResponse('Organization not found'),
+    423: errorResponse('Organization suspended (ORG_SUSPENDED)'),
+  },
+});
+
+registry.registerPath({
+  method: 'get',
+  path: '/api/dashboard/tenant',
+  tags: ['Dashboards'],
+  summary: 'Tenant dashboard summary scoped to own live leases',
+  responses: {
+    200: { description: 'Tenant dashboard summary.', content: json(tenantDashboardResponseSchema) },
+    401: errorResponse('Unauthenticated'),
+    403: errorResponse('Forbidden'),
+    404: errorResponse('Organization not found'),
+    423: errorResponse('Organization suspended (ORG_SUSPENDED)'),
+  },
+});
+
+registry.registerPath({
+  method: 'post',
+  path: '/api/reports/statements',
+  tags: ['Reports'],
+  summary: 'Queue PDF generation for a monthly building statement or lease date-range statement (Landlord only)',
+  request: {
+    body: { content: json(createStatementRequestSchema) },
+  },
+  responses: {
+    202: { description: 'Statement render queued.', content: json(createStatementResponseSchema) },
+    400: errorResponse('Validation failed'),
+    401: errorResponse('Unauthenticated'),
+    403: errorResponse('Forbidden'),
+    404: errorResponse('Building or lease not found'),
+    423: errorResponse('Organization suspended (ORG_SUSPENDED)'),
+  },
+});
+
+// ── Platform Admin ───────────────────────────────────────────────────────────
+
+registry.registerPath({
+  method: 'get',
+  path: '/api/admin/orgs',
+  tags: ['Admin'],
+  summary: 'List organizations with non-personal usage metrics (Platform Admin only)',
+  request: {
+    query: adminOrgsQuerySchema,
+  },
+  responses: {
+    200: { description: 'Paginated organization usage overview.', content: json(adminOrgsResponseSchema) },
+    400: errorResponse('Validation failed'),
+    401: errorResponse('Unauthenticated'),
+    403: errorResponse('Forbidden'),
+  },
+});
+
+registry.registerPath({
+  method: 'post',
+  path: '/api/admin/orgs/{id}/suspend',
+  tags: ['Admin'],
+  summary: 'Suspend an active organization and queue landlord notification (Platform Admin only)',
+  request: {
+    params: idParam,
+    body: { content: json(suspendOrgRequestSchema) },
+  },
+  responses: {
+    200: { description: 'Organization suspended.', content: json(adminOrgStatusResponseSchema) },
+    400: errorResponse('Validation failed'),
+    401: errorResponse('Unauthenticated'),
+    403: errorResponse('Forbidden'),
+    404: errorResponse('Organization not found'),
+    409: errorResponse('Invalid transition (INVALID_TRANSITION)'),
+  },
+});
+
+registry.registerPath({
+  method: 'post',
+  path: '/api/admin/orgs/{id}/reactivate',
+  tags: ['Admin'],
+  summary: 'Reactivate a suspended organization (Platform Admin only)',
+  request: {
+    params: idParam,
+    body: { content: json(reactivateOrgRequestSchema) },
+  },
+  responses: {
+    200: { description: 'Organization reactivated.', content: json(adminOrgStatusResponseSchema) },
+    400: errorResponse('Validation failed'),
+    401: errorResponse('Unauthenticated'),
+    403: errorResponse('Forbidden'),
+    404: errorResponse('Organization not found'),
+    409: errorResponse('Invalid transition (INVALID_TRANSITION)'),
+  },
+});
+
+registry.registerPath({
+  method: 'get',
+  path: '/api/admin/health',
+  tags: ['Admin'],
+  summary: 'System health overview across jobs, failed outbox, payment intents, and org counts (Platform Admin only)',
+  responses: {
+    200: { description: 'System health overview.', content: json(adminHealthResponseSchema) },
+    401: errorResponse('Unauthenticated'),
+    403: errorResponse('Forbidden'),
   },
 });
 
