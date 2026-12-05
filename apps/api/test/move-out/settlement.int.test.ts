@@ -68,14 +68,14 @@ describe('V15 T3: settlement preview and end lease (Rule 7)', () => {
         status: string;
         end_date: string | null;
         move_out_reading: number | null;
-        settlement_json: any;
+        settlement_json: { settlementPoisha: number };
       }>(
         `select status, to_char(end_date,'YYYY-MM-DD') as end_date, move_out_reading, settlement_json from leases where id=$1`,
         [id],
       )
     )[0]!;
   const outbox = (type: string, leaseId = w.leaseId) =>
-    q<{ org_id: string | null; payload: any }>(
+    q<{ org_id: string | null; payload: { kind?: string } }>(
       `select org_id, payload from outbox where type=$1 and payload->>'leaseId'=$2`,
       [type, leaseId],
     );

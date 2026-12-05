@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import type request from 'supertest';
 import { ErrorCode } from '@bm/shared/errors';
 import { q } from '../helpers/pg';
 import {
@@ -80,8 +81,8 @@ describe('V15 A8: DELETE /api/me (account deletion)', () => {
   });
 
   const del = (
-    a: { agent: { delete: (u: string) => any } },
-    body: unknown = { password: PASSWORD, confirmation: 'DELETE' },
+    a: { agent: { delete: (u: string) => request.Test } },
+    body: object = { password: PASSWORD, confirmation: 'DELETE' },
   ) => a.agent.delete('/api/me').send(body);
   const shortName = (id: string) => `Former user #${id.slice(0, 8)}`;
   const userRow = async (id: string) =>

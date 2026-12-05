@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
+import type request from 'supertest';
 import { ErrorCode } from '@bm/shared/errors';
 import { q } from '../helpers/pg';
-import { makeOrg, makeBuilding, makeUnit, makeLease } from '../helpers/factories';
+import { makeOrg, makeUnit, makeLease } from '../helpers/factories';
 import { buildTestApp, resetAll, newAgent, type TestCtx } from '../helpers/auth';
 import { landlordOf, actorIn } from '../helpers/roles';
 import { clock } from '../../src/lib/clock';
@@ -30,8 +31,11 @@ describe('V15 T3: give notice (POST /leases/:id/notice)', () => {
   });
   afterEach(() => clock.reset());
 
-  const notice = (a: { agent: { post: (u: string) => any } }, id: string, moveOutDate: unknown = MOVE_OUT) =>
-    a.agent.post(`/api/leases/${id}/notice`).send({ moveOutDate });
+  const notice = (
+    a: { agent: { post: (u: string) => request.Test } },
+    id: string,
+    moveOutDate: unknown = MOVE_OUT,
+  ) => a.agent.post(`/api/leases/${id}/notice`).send({ moveOutDate });
 
   const row = async (id = w.leaseId) =>
     (

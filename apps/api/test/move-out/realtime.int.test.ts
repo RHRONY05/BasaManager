@@ -120,15 +120,15 @@ describe('V15 #40: ending a lease removes the former tenant from building and re
     // socketsLeave travels through the Redis adapter, so it lands asynchronously
     const inBuilding = await membersOf(
       `building:${w.buildingId}`,
-      (ids) => !ids.includes(sTenant.id) && !ids.includes(sTenant2.id),
+      (ids) => !ids.includes(sTenant.id!) && !ids.includes(sTenant2.id!),
     );
-    expect(inBuilding).not.toContain(sTenant.id);
-    expect(inBuilding).not.toContain(sTenant2.id);
-    expect(inBuilding).toContain(sNeighbour.id);
-    expect(inBuilding).toContain(sCare.id);
+    expect(inBuilding).not.toContain(sTenant.id!);
+    expect(inBuilding).not.toContain(sTenant2.id!);
+    expect(inBuilding).toContain(sNeighbour.id!);
+    expect(inBuilding).not.toContain(sCare.id!); // staff sit in building:<id>:staff, not the tenant room
     expect(await membersOf(`request:${requestId}`, (ids) => ids.length === 0)).toEqual([]);
-    expect(await membersOf(`building:${w.buildingId}:staff`, (ids) => ids.includes(sCare.id))).toContain(
-      sCare.id,
+    expect(await membersOf(`building:${w.buildingId}:staff`, (ids) => ids.includes(sCare.id!))).toContain(
+      sCare.id!,
     );
 
     // behaviour: a notice posted after move-out reaches the neighbour and staff, not the former tenant
@@ -165,8 +165,8 @@ describe('V15 #40: ending a lease removes the former tenant from building and re
       (await w.landlord.agent.post(`/api/leases/${w.leaseId}/end`).send({ moveOutDate: MOVE_OUT })).status,
     ).toBe(200);
 
-    expect(await membersOf(`building:${w.buildingId}`, (ids) => !ids.includes(s.id))).not.toContain(s.id);
-    expect(await membersOf(`building:${bOther}`, (ids) => ids.includes(s.id))).toContain(s.id);
+    expect(await membersOf(`building:${w.buildingId}`, (ids) => !ids.includes(s.id!))).not.toContain(s.id!);
+    expect(await membersOf(`building:${bOther}`, (ids) => ids.includes(s.id!))).toContain(s.id!);
   });
 
   it('a rejected end (409) leaves the tenant sockets in their rooms', async () => {
@@ -175,6 +175,6 @@ describe('V15 #40: ending a lease removes the former tenant from building and re
     await q(`update leases set status='ended' where id=$1`, [w.leaseId]);
     const res = await w.landlord.agent.post(`/api/leases/${w.leaseId}/end`).send({ moveOutDate: MOVE_OUT });
     expect(res.status).toBe(409);
-    expect(await membersOf(`building:${w.buildingId}`, (ids) => ids.includes(s.id))).toContain(s.id);
+    expect(await membersOf(`building:${w.buildingId}`, (ids) => ids.includes(s.id!))).toContain(s.id!);
   });
 });
