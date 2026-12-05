@@ -130,6 +130,90 @@ describe('renderStatements job', () => {
     expect(emit).toHaveBeenCalledWith('file:ready', { fileId: FILE_ID, kind: 'statement_pdf' });
   });
 
+  it('renders a move-out settlement PDF from leases.settlement_json and emits file:ready with its kind', async () => {
+    const lockedAt = new Date('2027-02-05T06:00:00.000Z');
+    const LEASE_ID = 'f0000000-0000-4000-8000-000000000001';
+    const SETTLEMENT_FILE_ID = 'c0000000-0000-4000-8000-000000000009';
+    const outboxUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
+    const fileUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
+    const saveSpy = vi.spyOn(storage, 'save').mockResolvedValue(undefined);
+    const emit = vi.fn();
+    const to = vi.fn().mockReturnValue({ emit });
+    const renderPdf = vi.fn().mockResolvedValue(Buffer.from('%PDF-1.4\nsettlement'));
+
+    const db = {
+      $tx: vi.fn().mockImplementation(async (ctx: { orgId: string | null }, fn) => {
+        if (ctx.orgId === null) {
+          return fn({
+            $executeRaw: vi.fn().mockResolvedValue(0),
+            $queryRaw: vi.fn().mockResolvedValue([
+              {
+                id: OUTBOX_ID,
+                orgId: ORG_ID,
+                type: 'pdf.render',
+                payload: { fileId: SETTLEMENT_FILE_ID, kind: 'settlement', leaseId: LEASE_ID },
+                status: 'processing',
+                attempts: 0,
+                lockedAt,
+                createdAt: lockedAt,
+              },
+            ]),
+            outboxMessage: { updateMany: outboxUpdateMany },
+          });
+        }
+        return fn({
+          organization: { findFirst: vi.fn().mockResolvedValue({ name: 'Alpha Estates', status: 'active' }) },
+          file: {
+            findFirst: vi.fn().mockResolvedValue({
+              id: SETTLEMENT_FILE_ID,
+              publicId: `basamanager/test/org/${ORG_ID}/settlement_pdf/${SETTLEMENT_FILE_ID}`,
+              kind: 'settlement_pdf',
+              uploadedBy: USER_ID,
+            }),
+            updateMany: fileUpdateMany,
+          },
+          lease: {
+            findFirst: vi.fn().mockResolvedValue({
+              endDate: new Date('2027-02-10T00:00:00.000Z'),
+              unit: { label: 'A1', building: { name: 'Villa A' } },
+              tenants: [{ membership: { user: { fullName: 'Sadia' } } }],
+              settlementJson: {
+                moveOutDate: '2027-02-10',
+                finalBill: {
+                  billId: null,
+                  lines: [{ kind: 'rent', label: 'Rent', amountPoisha: 535_700 }],
+                  totalPoisha: 535_700,
+                },
+                unpaidBills: [{ billId: 'x', periodMonth: '2027-01-01', balancePoisha: 200_000 }],
+                totalDuesPoisha: 735_700,
+                depositHeldPoisha: 2_400_000,
+                creditPoisha: 0,
+                settlementPoisha: 1_664_300,
+                refundPoisha: 1_664_300,
+                amountOwedPoisha: 0,
+                outcome: 'refund',
+                leaseStatus: 'ended',
+                fileId: SETTLEMENT_FILE_ID,
+              },
+            }),
+          },
+        });
+      }),
+    } as unknown as Db;
+
+    const stats = await runRenderStatements(
+      { prisma: db, redis: {} as never, logger: pino({ level: 'silent' }), now: () => lockedAt },
+      { emitter: { to }, renderPdf },
+    );
+
+    expect(stats).toEqual({ claimed: 1, rendered: 1, skipped: 0, failed: 0 });
+    const html = renderPdf.mock.calls[0]![0] as string;
+    expect(html).toContain('Move-out Settlement');
+    expect(html).toContain('৳16,643.00');
+    expect(saveSpy).toHaveBeenCalledWith(expect.objectContaining({ fileId: SETTLEMENT_FILE_ID }));
+    expect(emit).toHaveBeenCalledWith('file:ready', { fileId: SETTLEMENT_FILE_ID, kind: 'settlement_pdf' });
+  });
+
   it('skips suspended orgs without rendering PDF', async () => {
     const lockedAt = new Date('2026-03-01T06:00:00.000Z');
     const renderPdf = vi.fn();

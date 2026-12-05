@@ -3,9 +3,12 @@ import { z } from 'zod';
 import { idParam, uuidSchema } from '@bm/shared/api/common';
 import {
   createLeaseSchema,
+  endLeaseSchema,
   getActiveLeaseQuerySchema,
+  giveNoticeSchema,
   listLeasesQuerySchema,
   recordDepositSchema,
+  settlementPreviewQuerySchema,
 } from '@bm/shared/api/leases';
 import type { Db } from '../../config/db';
 import type { Env } from '../../config/env';
@@ -16,6 +19,7 @@ import { createRequireUser } from '../../middleware/auth';
 import { createRequireMembership, requireRole } from '../../middleware/org';
 import { LeasesService } from './leases.service';
 import { LeasesController } from './leases.controller';
+import { MoveOutService } from './moveout.service';
 
 export interface LeasesRouteDeps {
   env: Env;
@@ -26,7 +30,8 @@ export interface LeasesRouteDeps {
 export function createLeasesRoutes(deps: LeasesRouteDeps): Router {
   const router = Router();
   const service = new LeasesService(deps.prisma);
-  const controller = new LeasesController(service);
+  const moveOut = new MoveOutService(deps.prisma, deps.env);
+  const controller = new LeasesController(service, moveOut);
   const rateLimiters = createRateLimiters(deps.redis);
   const requireUser = createRequireUser(deps.prisma, deps.env);
   const requireMembership = createRequireMembership(deps.prisma);
@@ -67,6 +72,20 @@ export function createLeasesRoutes(deps: LeasesRouteDeps): Router {
     validate({ params: idParam }),
     controller.resendInvite,
   );
+
+  // Move-out (V15). The services check the role after the lease lookup so another org's lease stays a 404.
+  // Give notice (L, or a tenant of the lease)
+  router.post('/:id/notice', validate({ params: idParam, body: giveNoticeSchema }), controller.giveNotice);
+
+  // Rule 7 numbers for a move-out date (L only, writes nothing)
+  router.get(
+    '/:id/settlement-preview',
+    validate({ params: idParam, query: settlementPreviewQuerySchema }),
+    controller.previewSettlement,
+  );
+
+  // End the lease: final bill, settlement, deposit, PDF (L only)
+  router.post('/:id/end', validate({ params: idParam, body: endLeaseSchema }), controller.endLease);
 
   // Cancel pending lease (L only)
   router.post(
