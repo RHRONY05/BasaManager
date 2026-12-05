@@ -58,6 +58,14 @@ export async function updateCaretakerBuildingRooms(
 }
 
 /**
+ * Emits `notice:posted` to every connected socket in the building room after a notice is committed.
+ */
+export function emitNoticePosted(buildingId: string, noticeId: string): void {
+  if (!ioInstance) return;
+  ioInstance.to(`building:${buildingId}`).emit('notice:posted', { noticeId });
+}
+
+/**
  * Removes all sockets of a user from an organisation room when their membership is revoked/removed.
  */
 export async function leaveOrgRoom(userId: string, orgId: string): Promise<void> {

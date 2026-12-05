@@ -17,6 +17,10 @@ export interface PaymentUpdatedPayload {
   status: string;
 }
 
+export interface NoticePostedPayload {
+  noticeId: string;
+}
+
 export interface MaintenanceUpdatedPayload {
   requestId: string;
   status: string;
@@ -32,6 +36,7 @@ export interface ServerToClientEvents {
   'notification:new': (payload: NotificationNewPayload) => void;
   'bill:updated': (payload: BillUpdatedPayload) => void;
   'payment:updated': (payload: PaymentUpdatedPayload) => void;
+  'notice:posted': (payload: NoticePostedPayload) => void;
   'maintenance:updated': (payload: MaintenanceUpdatedPayload) => void;
   'session:revoked': () => void;
 }

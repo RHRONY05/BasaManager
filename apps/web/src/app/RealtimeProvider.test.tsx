@@ -9,14 +9,20 @@ import * as SocketModule from '../lib/socket';
 function makeMockSocket() {
   const listeners = new Map<string, Array<(...args: unknown[]) => void>>();
   return {
+    connected: false,
     on: vi.fn((event: string, cb: (...args: unknown[]) => void) => {
       const list = listeners.get(event) ?? [];
       list.push(cb);
       listeners.set(event, list);
     }),
+    emit: vi.fn((_event: string, _payload: unknown, ack?: (res: { ok: boolean }) => void) => {
+      ack?.({ ok: true });
+    }),
     connect: vi.fn(),
     disconnect: vi.fn(),
     emitEvent(event: string, ...args: unknown[]) {
+      if (event === 'connect') this.connected = true;
+      if (event === 'disconnect') this.connected = false;
       for (const cb of listeners.get(event) ?? []) {
         cb(...args);
       }
@@ -152,5 +158,76 @@ describe('RealtimeProvider socket auth reconnect', () => {
       await Promise.resolve();
     });
     expect(refreshSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('joins building rooms on connect and invalidates notices on notice:posted', async () => {
+    const mockSocket = makeMockSocket();
+    vi.spyOn(SocketModule, 'connectSocket').mockResolvedValue(mockSocket as never);
+    vi.spyOn(AuthModule, 'useAuth').mockReturnValue({
+      status: 'signedIn',
+      user: {
+        id: 'u-1',
+        email: 'tenant@example.com',
+        fullName: 'Tenant',
+        phone: null,
+        emailVerified: true,
+      },
+      memberships: [],
+      activeOrg: {
+        membershipId: 'm-1',
+        orgId: 'org-1',
+        orgName: 'Org 1',
+        role: 'tenant',
+        status: 'active',
+      },
+      role: 'tenant',
+      switchOrg: vi.fn(),
+      signOut: vi.fn().mockResolvedValue(undefined),
+    });
+    const apiSpy = vi.spyOn(ClientModule, 'apiFetch').mockImplementation(async (url) => {
+      if (url === '/api/buildings') {
+        return [{ id: 'bld-1', name: 'Shanti Neer' }];
+      }
+      return [];
+    });
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <RealtimeProvider>
+          <div>child</div>
+        </RealtimeProvider>
+      </QueryClientProvider>,
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      mockSocket.emitEvent('connect');
+      await vi.advanceTimersByTimeAsync(10);
+    });
+
+    expect(apiSpy).toHaveBeenCalledWith('/api/buildings', {
+      headers: { 'X-Org-Id': 'org-1' },
+    });
+    expect(mockSocket.emit).toHaveBeenCalledWith('room:join', { type: 'building', id: 'bld-1' });
+
+    await act(async () => {
+      mockSocket.emitEvent('notice:posted', { noticeId: 'n-1' });
+      await Promise.resolve();
+    });
+
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['notices'] });
+
+    // Tenants sit in building rooms for notices, so a maintenance broadcast for a request they did not open is ignored.
+    invalidateSpy.mockClear();
+    await act(async () => {
+      mockSocket.emitEvent('maintenance:updated', { requestId: 'req-of-a-neighbour', status: 'resolved' });
+      await Promise.resolve();
+    });
+    expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: ['maintenance'] });
   });
 });

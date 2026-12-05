@@ -1,0 +1,35 @@
+ FAIL  src/components/domain/DocumentList.test.tsx > DocumentList > views via signed URL, uploads a new document, and deletes for landlord
+TestingLibraryElementError: Found multiple elements with the role "button" and name "Close"
+
+Here are the matching elements:
+
+Ignored nodes: comments, script, style
+[36m<button[39m
+  [33maria-label[39m=[32m"Close"[39m
+  [33mclass[39m=[32m"icon-btn"[39m
+  [33mtype[39m=[32m"button"[39m
+[36m>[39m
+  [36m<svg[39m
+    [33maria-hidden[39m=[32m"true"[39m
+    [33mclass[39m=[32m"lucide lucide-x h-5 w-5"[39m
+--
+ FAIL  src/pages/landlord/NoticesPage.test.tsx > Staff NoticesPage > allows landlord to post and delete a notice
+ FAIL  src/pages/landlord/NoticesPage.test.tsx > Staff NoticesPage > hides delete action when signed in as caretaker
+ReferenceError: noticesFetchingNextPage is not defined
+ ❯ NoticesPage src/pages/landlord/NoticesPage.tsx:61:45
+     59|
+     60|   const notices = noticesData?.pages.flatMap((page) => page.data) ?? […
+     61|   const isRefreshing = (noticesFetching && !noticesFetchingNextPage) |…
+       |                                             ^
+     62|
+     63|   const buildingUnitCounts = new Map<string, number>();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+
+ Test Files  2 failed (2)
+--
+Error: ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL
+
+  × "pnpm recursive exec" failed in D:\Projects\bm-wt\V13\apps\web
+

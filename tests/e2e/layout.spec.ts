@@ -870,3 +870,215 @@ test.describe('V12 Maintenance pages layout (stress states)', () => {
     }
   }
 });
+
+test.describe('V13 Notices & Documents layout (stress states)', () => {
+  let llUser: { email: string; password: string };
+  let ctUser: { email: string; password: string };
+  let tUser: { email: string; password: string };
+  let bldId = '';
+  let leaseId = '';
+
+  test.beforeAll(async () => {
+    llUser = await createVerifiedLandlord({
+      fullName: STRESS_NAMES[0],
+      email: uniqueEmail('stress-ll-v13'),
+      orgName: STRESS_BUILDING,
+    });
+
+    const HASHED_PW =
+      '$argon2id$v=19$m=65536,t=3,p=4$5NMHEWU/m9aFURYAdOKkag$dBbNwB8LsAt7SUHN8js2R92kmJlYU9/Zr+ffCXnXypY';
+    const ctEmail = uniqueEmail('stress-ct-v13');
+    const tEmail = uniqueEmail('stress-t-v13');
+
+    await withOwnerDb(async (db) => {
+      const {
+        rows: [orgRow],
+      } = await db.query(
+        `select m.org_id, m.user_id from users u join memberships m on m.user_id = u.id where u.email = $1`,
+        [llUser.email],
+      );
+      const orgId = String(orgRow['org_id']);
+      const landlordUserId = String(orgRow['user_id']);
+
+      const {
+        rows: [bld],
+      } = await db.query(
+        `insert into buildings (org_id, name, address, area, city)
+         values ($1, $2, 'Road 11, Block D, Banani, Dhaka', 'Banani', 'Dhaka') returning id`,
+        [orgId, STRESS_BUILDING],
+      );
+      bldId = String(bld.id);
+
+      const {
+        rows: [u],
+      } = await db.query(
+        `insert into units (org_id, building_id, label, floor, type, default_rent_poisha, electricity_mode)
+         values ($1, $2, '4A', 4, 'family_flat', 2500000, 'submeter') returning id`,
+        [orgId, bldId],
+      );
+
+      const {
+        rows: [ct],
+      } = await db.query(
+        `insert into users (email, password_hash, full_name, email_verified_at)
+         values ($1, $2, $3, now()) returning id`,
+        [ctEmail, HASHED_PW, STRESS_NAMES[0]],
+      );
+      const {
+        rows: [ctMem],
+      } = await db.query(
+        `insert into memberships (org_id, user_id, role, status)
+         values ($1, $2, 'caretaker', 'active') returning id`,
+        [orgId, ct.id],
+      );
+      await db.query(
+        `insert into caretaker_buildings (org_id, membership_id, building_id) values ($1, $2, $3)`,
+        [orgId, ctMem.id, bldId],
+      );
+
+      const {
+        rows: [tenant],
+      } = await db.query(
+        `insert into users (email, password_hash, full_name, email_verified_at)
+         values ($1, $2, $3, now()) returning id`,
+        [tEmail, HASHED_PW, STRESS_NAMES[1]],
+      );
+      const {
+        rows: [tMem],
+      } = await db.query(
+        `insert into memberships (org_id, user_id, role, status)
+         values ($1, $2, 'tenant', 'active') returning id`,
+        [orgId, tenant.id],
+      );
+
+      const {
+        rows: [l],
+      } = await db.query(
+        `insert into leases (org_id, unit_id, start_date, monthly_rent_poisha, deposit_poisha, status, created_by)
+         values ($1, $2, '2026-01-01', 2500000, 5000000, 'active', $3) returning id`,
+        [orgId, u.id, landlordUserId],
+      );
+      leaseId = String(l.id);
+
+      await db.query(`insert into lease_tenants (org_id, lease_id, membership_id) values ($1, $2, $3)`, [
+        orgId,
+        leaseId,
+        tMem.id,
+      ]);
+
+      await db.query(
+        `insert into notices (org_id, building_id, title, body, pinned, created_by)
+         values ($1, $2, $3, $4, true, $5)`,
+        [
+          orgId,
+          bldId,
+          `${STRESS_BUILDING} — ${STRESS_NAMES[0]}`,
+          `Urgent notice reference ${STRESS_IDS.unbroken40Char} for all flats.`,
+          landlordUserId,
+        ],
+      );
+
+      const {
+        rows: [fileRow],
+      } = await db.query(
+        `insert into files (org_id, provider, public_id, resource_type, format, mime, size_bytes, sha256, kind, uploaded_by)
+         values ($1, 'local', $3, 'image', 'png', 'image/png', 2048, repeat('0', 64), 'document', $2) returning id`,
+        [orgId, landlordUserId, `basamanager/test/org/${orgId}/doc/stress`],
+      );
+
+      await db.query(
+        `insert into documents (org_id, lease_id, kind, file_id, uploaded_by)
+         values ($1, $2, 'nid_front', $3, $4)`,
+        [orgId, leaseId, fileRow.id, landlordUserId],
+      );
+    });
+
+    ctUser = { email: ctEmail, password: GOOD_PASSWORD };
+    tUser = { email: tEmail, password: GOOD_PASSWORD };
+  });
+
+  const V13_SCENARIOS = [
+    {
+      name: 'landlord notices page with stress content',
+      setup: async (page: Page, q: string) => {
+        await uiLogin(page, llUser.email, llUser.password);
+        await page.goto(`/l/notices${q}`);
+        await page.locator('h1').waitFor();
+        await page.locator('article.notice').first().waitFor();
+      },
+    },
+    {
+      name: 'caretaker notices page with stress content',
+      setup: async (page: Page, q: string) => {
+        await uiLogin(page, ctUser.email, ctUser.password, /\/c$/);
+        await page.goto(`/c/notices${q}`);
+        await page.locator('h1').waitFor();
+        await page.locator('article.notice').first().waitFor();
+      },
+    },
+    {
+      name: 'tenant notices page with stress content',
+      setup: async (page: Page, q: string) => {
+        await uiLogin(page, tUser.email, tUser.password, /\/t$/);
+        await page.goto(`/t/notices${q}`);
+        await page.locator('h1').waitFor();
+        await page.locator('article.notice').first().waitFor();
+      },
+    },
+    {
+      name: 'landlord lease documents tab with stress content',
+      setup: async (page: Page, q: string) => {
+        await uiLogin(page, llUser.email, llUser.password);
+        await page.goto(`/l/leases/${leaseId}${q}`);
+        await page.locator('h1').waitFor();
+        // Locale-independent: Documents is the 2nd tab (en-XA pseudo-localises the label).
+        await page.getByRole('tab').nth(1).click();
+        await page.locator('[data-testid^="document-row-"]').first().waitFor();
+      },
+    },
+    {
+      name: 'tenant lease page with documents and stress content',
+      setup: async (page: Page, q: string) => {
+        await uiLogin(page, tUser.email, tUser.password, /\/t$/);
+        await page.goto(`/t/lease${q}`);
+        await page.locator('h1').waitFor();
+        await page.locator('[data-testid^="document-row-"]').first().waitFor();
+      },
+    },
+    {
+      name: 'landlord building detail notices tab with stress content',
+      setup: async (page: Page, q: string) => {
+        await uiLogin(page, llUser.email, llUser.password);
+        await page.goto(`/l/buildings/${bldId}${q}`);
+        await page.locator('h1').waitFor();
+        // Locale-independent: Notices is the 3rd tab (units, billing, notices, map).
+        await page.getByRole('tab').nth(2).click();
+        await page.locator('article.notice').first().waitFor();
+      },
+    },
+  ];
+
+  for (const scenario of V13_SCENARIOS) {
+    for (const colorScheme of COLOR_SCHEMES) {
+      for (const lng of LOCALES) {
+        test(`${scenario.name} ${colorScheme} lng=${lng}`, async ({ page }) => {
+          await page.emulateMedia({ colorScheme });
+          await page.setViewportSize({ width: AUTH_WIDTHS[0]!, height: 844 });
+          await scenario.setup(page, lng === 'en-XA' ? '?lng=en-XA' : '');
+
+          for (const width of AUTH_WIDTHS) {
+            await page.setViewportSize({ width, height: 844 });
+            const violations = await auditLayout(page);
+            if (violations.length > 0) {
+              console.error(
+                `Layout violations in "${scenario.name}" (${width}px, ${colorScheme}, ${lng}):`,
+                JSON.stringify(violations, null, 2),
+              );
+            }
+            expect(violations, `${scenario.name} at ${width}px`).toEqual([]);
+          }
+        });
+      }
+    }
+  }
+});

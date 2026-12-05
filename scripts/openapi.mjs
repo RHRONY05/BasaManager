@@ -86,6 +86,16 @@ const {
   maintenanceDetailEnvelopeSchema,
   maintenanceEventEnvelopeSchema,
   maintenanceRequestsListEnvelopeSchema,
+  listNoticesQuerySchema,
+  noticesListResponseSchema,
+  createNoticeRequestSchema,
+  updateNoticeRequestSchema,
+  noticeResponseSchema,
+  deleteNoticeResponseSchema,
+  documentsListResponseSchema,
+  createDocumentRequestSchema,
+  documentResponseSchema,
+  deleteDocumentResponseSchema,
 } = shared;
 
 // Schemas with `.meta({ id })` in packages/shared become named components automatically.
@@ -846,6 +856,126 @@ registry.registerPath({
     401: errorResponse('Unauthenticated'),
     403: errorResponse('Forbidden'),
     404: errorResponse('Maintenance request or file not found'),
+  },
+});
+
+// ── Notices & Documents ──────────────────────────────────────────────────────
+
+registry.registerPath({
+  method: 'get',
+  path: '/api/notices',
+  tags: ['Notices'],
+  summary: 'List active building notices visible to the caller',
+  request: {
+    query: listNoticesQuerySchema,
+  },
+  responses: {
+    200: { description: 'Paginated notices list.', content: json(noticesListResponseSchema) },
+    400: errorResponse('Validation failed'),
+    401: errorResponse('Unauthenticated'),
+  },
+});
+
+registry.registerPath({
+  method: 'post',
+  path: '/api/notices',
+  tags: ['Notices'],
+  summary: 'Create a building notice (Landlord or assigned Caretaker)',
+  request: {
+    body: { content: json(createNoticeRequestSchema) },
+  },
+  responses: {
+    201: { description: 'Notice created.', content: json(noticeResponseSchema) },
+    400: errorResponse('Validation failed'),
+    401: errorResponse('Unauthenticated'),
+    403: errorResponse('Forbidden'),
+    404: errorResponse('Building not found'),
+  },
+});
+
+registry.registerPath({
+  method: 'patch',
+  path: '/api/notices/{id}',
+  tags: ['Notices'],
+  summary: 'Update a building notice (Landlord or assigned Caretaker)',
+  request: {
+    params: idParam,
+    body: { content: json(updateNoticeRequestSchema) },
+  },
+  responses: {
+    200: { description: 'Notice updated.', content: json(noticeResponseSchema) },
+    400: errorResponse('Validation failed'),
+    401: errorResponse('Unauthenticated'),
+    403: errorResponse('Forbidden'),
+    404: errorResponse('Notice not found'),
+  },
+});
+
+registry.registerPath({
+  method: 'delete',
+  path: '/api/notices/{id}',
+  tags: ['Notices'],
+  summary: 'Soft-delete a building notice (Landlord only)',
+  request: {
+    params: idParam,
+  },
+  responses: {
+    200: { description: 'Notice deleted.', content: json(deleteNoticeResponseSchema) },
+    400: errorResponse('Validation failed'),
+    401: errorResponse('Unauthenticated'),
+    403: errorResponse('Forbidden'),
+    404: errorResponse('Notice not found'),
+  },
+});
+
+registry.registerPath({
+  method: 'get',
+  path: '/api/leases/{id}/documents',
+  tags: ['Documents'],
+  summary: 'List documents for a lease (Landlord or lease Tenant; hidden from Caretaker)',
+  request: {
+    params: idParam,
+  },
+  responses: {
+    200: { description: 'Lease documents list.', content: json(documentsListResponseSchema) },
+    400: errorResponse('Validation failed'),
+    401: errorResponse('Unauthenticated'),
+    404: errorResponse('Lease not found'),
+  },
+});
+
+registry.registerPath({
+  method: 'post',
+  path: '/api/leases/{id}/documents',
+  tags: ['Documents'],
+  summary: 'Attach an uploaded document file to a lease (Landlord or lease Tenant; hidden from Caretaker)',
+  request: {
+    params: idParam,
+    body: { content: json(createDocumentRequestSchema) },
+  },
+  responses: {
+    201: { description: 'Document attached.', content: json(documentResponseSchema) },
+    400: errorResponse('Validation failed'),
+    401: errorResponse('Unauthenticated'),
+    404: errorResponse('Lease or file not found'),
+    409: errorResponse('File is already attached to a document'),
+  },
+});
+
+registry.registerPath({
+  method: 'delete',
+  path: '/api/documents/{id}',
+  tags: ['Documents'],
+  summary: 'Delete a document and its underlying file/object (Landlord only; hidden from Caretaker)',
+  request: {
+    params: idParam,
+  },
+  responses: {
+    200: { description: 'Document deleted.', content: json(deleteDocumentResponseSchema) },
+    400: errorResponse('Validation failed'),
+    401: errorResponse('Unauthenticated'),
+    403: errorResponse('Forbidden'),
+    404: errorResponse('Document not found'),
   },
 });
 

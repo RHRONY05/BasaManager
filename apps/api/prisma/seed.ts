@@ -13,8 +13,9 @@
 import argon2 from 'argon2';
 import { z } from 'zod';
 import { newId } from '@bm/shared/ids';
-import { createPrisma } from '../src/config/db';
+import { createPrisma, type TenantCtx } from '../src/config/db';
 import { clock } from '../src/lib/clock';
+import { NoticesService } from '../src/modules/notices/notices.service';
 import {
   addMember,
   assignCaretaker,
@@ -263,6 +264,8 @@ async function main(): Promise<void> {
       return {
         landlordMembership,
         caretakerMembership,
+        villaId,
+        towerId,
         villaLeases: [
           { leaseId: villaLease1, userId: tenantIds[0]!, membershipId: tenantMemberships[0]! },
           { leaseId: villaLease2, userId: tenantIds[1]!, membershipId: tenantMemberships[1]! },
@@ -278,6 +281,23 @@ async function main(): Promise<void> {
       };
     }, { timeout: 30_000 }); // prettier-ignore
 
+    // V13: 2 building notices created through NoticesService (one pinned in Villa, one timed in Tower).
+    const noticesService = new NoticesService(db);
+    const landlordCtx: TenantCtx = { orgId, userId: landlordId, role: 'landlord', isAdmin: false };
+    await noticesService.createNotice(landlordCtx, seedContext.landlordMembership, {
+      buildingId: seedContext.villaId,
+      title: 'Water tank cleaning this Friday',
+      body: 'Overhead tank cleaning runs 9:00 AM to 1:00 PM on Friday. Please store water beforehand.',
+      pinned: true,
+    });
+    await noticesService.createNotice(landlordCtx, seedContext.landlordMembership, {
+      buildingId: seedContext.towerId,
+      title: 'Generator servicing next Tuesday',
+      body: 'Backup generator load test from 11:00 AM to 12:30 PM; brief transfer switch interruption expected.',
+      pinned: false,
+      expiresAt: new Date(now.getTime() + 14 * 86_400_000).toISOString(),
+    });
+
     await seedMaintenanceRequests(db, {
       orgId,
       landlordUserId: landlordId,
@@ -290,7 +310,7 @@ async function main(): Promise<void> {
 
     const unitCount = VILLA_UNITS.length + TOWER_UNITS.length;
     say(
-      `created "Rahman Properties" (${orgId}): ${userCount} users, 2 buildings, ${unitCount} units, 8 active leases, 5 maintenance requests.`,
+      `created "Rahman Properties" (${orgId}): ${userCount} users, 2 buildings, ${unitCount} units, 8 active leases, 2 notices, 5 maintenance requests.`,
     );
   } finally {
     await db.$disconnect();

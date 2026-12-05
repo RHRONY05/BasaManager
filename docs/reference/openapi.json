@@ -726,6 +726,130 @@
           "fileId": { "type": "string", "format": "uuid" }
         },
         "required": ["body"]
+      },
+      "NoticesListResponse": {
+        "type": "object",
+        "properties": {
+          "data": { "type": "array", "items": { "$ref": "#/components/schemas/NoticeDto" } },
+          "page": { "$ref": "#/components/schemas/Page" }
+        },
+        "required": ["data", "page"]
+      },
+      "NoticeDto": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "buildingId": { "type": "string", "format": "uuid" },
+          "buildingName": { "type": "string" },
+          "title": { "type": "string" },
+          "body": { "type": "string" },
+          "pinned": { "type": "boolean" },
+          "expiresAt": { "type": ["string", "null"] },
+          "createdBy": { "$ref": "#/components/schemas/NoticeCreator" },
+          "createdAt": { "type": "string" },
+          "updatedAt": { "type": "string" }
+        },
+        "required": [
+          "id",
+          "buildingId",
+          "buildingName",
+          "title",
+          "body",
+          "pinned",
+          "expiresAt",
+          "createdBy",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "NoticeCreator": {
+        "type": "object",
+        "properties": { "id": { "type": "string", "format": "uuid" }, "fullName": { "type": "string" } },
+        "required": ["id", "fullName"]
+      },
+      "NoticeResponse": {
+        "type": "object",
+        "properties": { "data": { "$ref": "#/components/schemas/NoticeDto" } },
+        "required": ["data"]
+      },
+      "CreateNoticeRequest": {
+        "type": "object",
+        "properties": {
+          "buildingId": { "type": "string", "format": "uuid" },
+          "title": { "type": "string", "minLength": 3, "maxLength": 120 },
+          "body": { "type": "string", "minLength": 1, "maxLength": 5000 },
+          "pinned": { "type": "boolean", "default": false },
+          "expiresAt": { "type": ["string", "null"] }
+        },
+        "required": ["buildingId", "title", "body"]
+      },
+      "UpdateNoticeRequest": {
+        "type": "object",
+        "properties": {
+          "title": { "type": "string", "minLength": 3, "maxLength": 120 },
+          "body": { "type": "string", "minLength": 1, "maxLength": 5000 },
+          "pinned": { "type": "boolean" },
+          "expiresAt": { "type": ["string", "null"] }
+        }
+      },
+      "DeleteNoticeResponse": {
+        "type": "object",
+        "properties": { "data": { "$ref": "#/components/schemas/DeleteNoticeData" } },
+        "required": ["data"]
+      },
+      "DeleteNoticeData": {
+        "type": "object",
+        "properties": { "deleted": { "type": "boolean" } },
+        "required": ["deleted"]
+      },
+      "DocumentsListResponse": {
+        "type": "object",
+        "properties": {
+          "data": { "type": "array", "items": { "$ref": "#/components/schemas/DocumentDto" } }
+        },
+        "required": ["data"]
+      },
+      "DocumentDto": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "leaseId": { "type": "string", "format": "uuid" },
+          "kind": { "type": "string", "enum": ["nid_front", "nid_back", "agreement", "other"] },
+          "fileId": { "type": "string", "format": "uuid" },
+          "mime": { "type": "string" },
+          "sizeBytes": { "type": "integer", "minimum": 0 },
+          "uploadedBy": { "$ref": "#/components/schemas/DocumentUploader" },
+          "createdAt": { "type": "string" }
+        },
+        "required": ["id", "leaseId", "kind", "fileId", "mime", "sizeBytes", "uploadedBy", "createdAt"]
+      },
+      "DocumentUploader": {
+        "type": "object",
+        "properties": { "id": { "type": "string", "format": "uuid" }, "fullName": { "type": "string" } },
+        "required": ["id", "fullName"]
+      },
+      "DocumentResponse": {
+        "type": "object",
+        "properties": { "data": { "$ref": "#/components/schemas/DocumentDto" } },
+        "required": ["data"]
+      },
+      "CreateDocumentRequest": {
+        "type": "object",
+        "properties": {
+          "kind": { "type": "string", "enum": ["nid_front", "nid_back", "agreement", "other"] },
+          "fileId": { "type": "string", "format": "uuid" }
+        },
+        "required": ["kind", "fileId"]
+      },
+      "DeleteDocumentResponse": {
+        "type": "object",
+        "properties": { "data": { "$ref": "#/components/schemas/DeleteDocumentData" } },
+        "required": ["data"]
+      },
+      "DeleteDocumentData": {
+        "type": "object",
+        "properties": { "deleted": { "type": "boolean" } },
+        "required": ["deleted"]
       }
     },
     "parameters": {}
@@ -2862,6 +2986,244 @@
           },
           "404": {
             "description": "Maintenance request or file not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          }
+        }
+      }
+    },
+    "/api/notices": {
+      "get": {
+        "tags": ["Notices"],
+        "summary": "List active building notices visible to the caller",
+        "parameters": [
+          {
+            "schema": { "type": "string", "format": "uuid" },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 25 },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": { "type": "string", "format": "uuid" },
+            "required": false,
+            "name": "buildingId",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated notices list.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/NoticesListResponse" } }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          }
+        }
+      },
+      "post": {
+        "tags": ["Notices"],
+        "summary": "Create a building notice (Landlord or assigned Caretaker)",
+        "requestBody": {
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/CreateNoticeRequest" } }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Notice created.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/NoticeResponse" } } }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "404": {
+            "description": "Building not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          }
+        }
+      }
+    },
+    "/api/notices/{id}": {
+      "patch": {
+        "tags": ["Notices"],
+        "summary": "Update a building notice (Landlord or assigned Caretaker)",
+        "parameters": [
+          { "schema": { "type": "string", "format": "uuid" }, "required": true, "name": "id", "in": "path" }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/UpdateNoticeRequest" } }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Notice updated.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/NoticeResponse" } } }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "404": {
+            "description": "Notice not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          }
+        }
+      },
+      "delete": {
+        "tags": ["Notices"],
+        "summary": "Soft-delete a building notice (Landlord only)",
+        "parameters": [
+          { "schema": { "type": "string", "format": "uuid" }, "required": true, "name": "id", "in": "path" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Notice deleted.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/DeleteNoticeResponse" } }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "404": {
+            "description": "Notice not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          }
+        }
+      }
+    },
+    "/api/leases/{id}/documents": {
+      "get": {
+        "tags": ["Documents"],
+        "summary": "List documents for a lease (Landlord or lease Tenant; hidden from Caretaker)",
+        "parameters": [
+          { "schema": { "type": "string", "format": "uuid" }, "required": true, "name": "id", "in": "path" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lease documents list.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/DocumentsListResponse" } }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "404": {
+            "description": "Lease not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          }
+        }
+      },
+      "post": {
+        "tags": ["Documents"],
+        "summary": "Attach an uploaded document file to a lease (Landlord or lease Tenant; hidden from Caretaker)",
+        "parameters": [
+          { "schema": { "type": "string", "format": "uuid" }, "required": true, "name": "id", "in": "path" }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/CreateDocumentRequest" } }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Document attached.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/DocumentResponse" } }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "404": {
+            "description": "Lease or file not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "409": {
+            "description": "File is already attached to a document",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          }
+        }
+      }
+    },
+    "/api/documents/{id}": {
+      "delete": {
+        "tags": ["Documents"],
+        "summary": "Delete a document and its underlying file/object (Landlord only; hidden from Caretaker)",
+        "parameters": [
+          { "schema": { "type": "string", "format": "uuid" }, "required": true, "name": "id", "in": "path" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Document deleted.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/DeleteDocumentResponse" } }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "404": {
+            "description": "Document not found",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
           }
         }

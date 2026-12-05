@@ -1029,20 +1029,27 @@ async function resolveDeliveryPlan(
           { orgId: effectiveOrgId, userId: WORKER_SYSTEM_USER_ID, role: null },
           async (tx) =>
             tx.notice.findFirst({
-              where: { id: noticeId, orgId: effectiveOrgId },
+              where: { id: noticeId, orgId: effectiveOrgId, deletedAt: null },
               include: { building: { select: { name: true } } },
             }),
         );
         if (!notice) {
           ctx.logger.warn(
             { outboxId: row.id, type: row.type, orgId: effectiveOrgId, noticeId },
-            'Notice not found for outbox org; skipping',
+            'Notice not found or deleted for outbox org; skipping',
+          );
+          return null;
+        }
+        if (notice.expiresAt && notice.expiresAt.getTime() <= Date.now()) {
+          ctx.logger.info(
+            { outboxId: row.id, type: row.type, orgId: effectiveOrgId, noticeId },
+            'Notice expired before delivery; skipping',
           );
           return null;
         }
         buildingId = buildingId ?? notice.buildingId;
-        noticeTitle = noticeTitle ?? notice.title;
-        noticeBody = noticeBody ?? notice.body;
+        noticeTitle = notice.title ?? noticeTitle;
+        noticeBody = notice.body ?? noticeBody;
         buildingName = buildingName ?? notice.building.name;
       }
 
@@ -1105,16 +1112,7 @@ async function resolveDeliveryPlan(
         body,
         link: asString(payload.link) ?? '/t/notices',
         emailPayload: { ...payload, title, body, buildingName },
-        socketEvents:
-          noticeId && buildingId
-            ? [
-                {
-                  rooms: [`building:${buildingId}`],
-                  event: 'notice:posted',
-                  data: { noticeId },
-                },
-              ]
-            : [],
+        socketEvents: [],
       };
     }
 

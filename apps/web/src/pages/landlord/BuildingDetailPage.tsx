@@ -1,23 +1,42 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useParams, Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { MapPin, Pencil, Plus, Home, DoorOpen, ChevronRight, Clock, UserPlus } from 'lucide-react';
+import {
+  AlertCircle,
+  ChevronRight,
+  Clock,
+  DoorOpen,
+  Home,
+  MapPin,
+  Megaphone,
+  Pencil,
+  Plus,
+  UserPlus,
+  X,
+} from 'lucide-react';
 import { useBuilding, useBuildingUnits, useUpdateBuilding } from '../../lib/api/buildings';
+import { useDeleteNotice, useNotices, useUpdateNotice } from '../../lib/api/notices';
 import { AddBuildingDialog } from './AddBuildingDialog';
 import { AddUnitDialog } from './AddUnitDialog';
 import { CreateLeaseDialog } from './CreateLeaseDialog';
 import { UnitDrawer } from './UnitDrawer';
 import { BuildingMap } from '../../components/domain/BuildingMap';
+import { NoticeCard } from '../../components/domain/NoticeCard';
+import { NoticeComposer } from '../../components/domain/NoticeComposer';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { EmptyState } from '../../components/ui/EmptyState';
-import type { UnitSummary } from '@bm/shared';
+import { useToast } from '../../components/ui/Toast';
+import type { NoticeDto, UnitSummary } from '@bm/shared';
 
 type TabKey = 'units' | 'billing' | 'notices' | 'map';
 
 export default function BuildingDetailPage() {
   const { id = '' } = useParams<{ id: string }>();
   const { t } = useTranslation();
+  const { showToast } = useToast();
+  const noticeDialogTitleId = useId();
+  const deleteNoticeTitleId = useId();
 
   const {
     data: building,
@@ -35,7 +54,21 @@ export default function BuildingDetailPage() {
     refetch: refetchUnits,
   } = useBuildingUnits(id);
 
+  const {
+    data: noticesData,
+    isPending: isNoticesPending,
+    isFetching: isNoticesFetching,
+    isFetchingNextPage: isNoticesFetchingNextPage,
+    isError: isNoticesError,
+    error: noticesError,
+    hasNextPage: hasMoreNotices,
+    fetchNextPage: fetchMoreNotices,
+    refetch: refetchNotices,
+  } = useNotices({ buildingId: id, enabled: Boolean(id) });
+
   const updateMutation = useUpdateBuilding();
+  const updateNoticeMutation = useUpdateNotice();
+  const deleteNoticeMutation = useDeleteNotice();
 
   const [activeTab, setActiveTab] = useState<TabKey>('units');
   const [unitFilter, setUnitFilter] = useState<'all' | 'occupied' | 'notice' | 'vacant'>('all');
@@ -44,6 +77,10 @@ export default function BuildingDetailPage() {
   const [isAddLeaseOpen, setIsAddLeaseOpen] = useState(false);
   const [selectedUnit, setSelectedUnit] = useState<UnitSummary | null>(null);
   const [selectedUnitForLease, setSelectedUnitForLease] = useState<UnitSummary | null>(null);
+  const [isPostNoticeOpen, setIsPostNoticeOpen] = useState(false);
+  const [editingNotice, setEditingNotice] = useState<NoticeDto | null>(null);
+  const [deletingNotice, setDeletingNotice] = useState<NoticeDto | null>(null);
+  const [deleteNoticeError, setDeleteNoticeError] = useState<string | null>(null);
 
   // Map location editing
   const [mapLat, setMapLat] = useState<number | null>(null);
@@ -148,41 +185,46 @@ export default function BuildingDetailPage() {
     }
   };
 
+  const fullAddress = [building.address, building.area, building.city].filter(Boolean).join(', ');
+
   return (
     <div className="space-y-6 max-w-5xl min-w-0">
       {/* Breadcrumb */}
       <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-fg-muted">
-        <Link to="/l/buildings" className="hover:text-fg transition-colors">
+        <Link
+          to="/l/buildings"
+          className="hover:text-fg transition-colors inline-flex items-center min-h-tap sm:min-h-0"
+        >
           {t('headings.buildings')}
         </Link>
         <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-        <span aria-current="page" className="text-fg font-medium truncate">
+        <span aria-current="page" className="text-fg font-medium truncate" title={building.name}>
           {building.name}
         </span>
       </nav>
 
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+      <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
         <div className="space-y-1 min-w-0">
           <p className="text-xs uppercase tracking-wider text-fg-muted font-bold">
             {t('headings.buildingDetail')}
           </p>
-          <h1 className="text-2xl sm:text-3xl font-bold text-fg truncate">{building.name}</h1>
-          <p className="text-sm text-fg-muted flex items-center gap-1.5 truncate">
+          <h1 className="text-2xl sm:text-3xl font-bold text-fg truncate" title={building.name}>
+            {building.name}
+          </h1>
+          <p className="text-sm text-fg-muted flex items-center gap-1.5 min-w-0">
             <MapPin className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
-            <span>
-              {building.address}
-              {building.area ? `, ${building.area}` : ''}
-              {building.city ? `, ${building.city}` : ''}
+            <span className="truncate min-w-0" title={fullAddress}>
+              {fullAddress}
             </span>
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
           <button
             type="button"
             onClick={() => setIsEditDialogOpen(true)}
-            className="btn btn--secondary btn--sm"
+            className="btn btn--secondary btn--sm min-h-tap sm:min-h-0"
           >
             <Pencil className="h-4 w-4 mr-1.5" />
             {t('buildings.editBuilding')}
@@ -190,12 +232,16 @@ export default function BuildingDetailPage() {
           <button
             type="button"
             onClick={() => setIsAddLeaseOpen(true)}
-            className="btn btn--secondary btn--sm"
+            className="btn btn--secondary btn--sm min-h-tap sm:min-h-0"
           >
             <UserPlus className="h-4 w-4 mr-1.5" />
             {t('leases.createLease')}
           </button>
-          <button type="button" onClick={() => setIsAddUnitOpen(true)} className="btn btn--primary btn--sm">
+          <button
+            type="button"
+            onClick={() => setIsAddUnitOpen(true)}
+            className="btn btn--primary btn--sm min-h-tap sm:min-h-0"
+          >
             <Plus className="h-4 w-4 mr-1.5" />
             {t('units.addUnit')}
           </button>
@@ -228,7 +274,7 @@ export default function BuildingDetailPage() {
       </div>
 
       {/* Tabs */}
-      <div className="tabs" role="tablist" aria-label="Building sections">
+      <div className="tabs" role="tablist" aria-label={t('buildings.sectionsLabel')} data-scroll-x>
         <button
           type="button"
           role="tab"
@@ -272,7 +318,7 @@ export default function BuildingDetailPage() {
       {activeTab === 'units' && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="chips" role="group" aria-label="Filter units">
+            <div className="chips" role="group" aria-label={t('buildings.filterUnitsLabel')}>
               <button
                 type="button"
                 onClick={() => setUnitFilter('all')}
@@ -565,17 +611,95 @@ export default function BuildingDetailPage() {
 
       {/* Tab 3: Notices */}
       {activeTab === 'notices' && (
-        <div className="card">
-          <EmptyState
-            title={t('buildings.tabs.notices')}
-            description="No notices posted yet for this building."
-            action={
-              <button type="button" className="btn btn--secondary btn--sm">
-                <Plus className="h-4 w-4 mr-1.5" />
-                Post notice
-              </button>
-            }
-          />
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-lg font-bold text-fg">{t('buildings.tabs.notices')}</h2>
+            <button
+              type="button"
+              onClick={() => setIsPostNoticeOpen(true)}
+              className="btn btn--primary min-h-tap"
+            >
+              <Megaphone className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{t('notices.postNotice')}</span>
+            </button>
+          </div>
+
+          {isNoticesPending ? (
+            <div data-skeleton aria-busy="true" className="space-y-3">
+              <Skeleton className="h-32 w-full rounded-lg" />
+              <Skeleton className="h-28 w-full rounded-lg" />
+            </div>
+          ) : isNoticesError ? (
+            <ErrorState
+              message={noticesError?.message ?? t('status.error')}
+              onRetry={() => void refetchNotices()}
+            />
+          ) : (noticesData?.pages.flatMap((p) => p.data) ?? []).length === 0 ? (
+            <div className="card">
+              <EmptyState
+                title={t('notices.emptyTitle')}
+                description={t('notices.buildingEmptyDesc')}
+                action={
+                  <button
+                    type="button"
+                    onClick={() => setIsPostNoticeOpen(true)}
+                    className="btn btn--primary min-h-tap"
+                  >
+                    <Megaphone className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{t('notices.postNotice')}</span>
+                  </button>
+                }
+              />
+            </div>
+          ) : (
+            <div
+              className={`space-y-3 ${isNoticesFetching && !isNoticesFetchingNextPage ? 'opacity-60 transition-opacity' : ''}`}
+              aria-busy={isNoticesFetching && !isNoticesFetchingNextPage ? 'true' : undefined}
+            >
+              {(noticesData?.pages.flatMap((p) => p.data) ?? []).map((notice) => (
+                <NoticeCard
+                  key={notice.id}
+                  notice={notice}
+                  unitCount={unitCount}
+                  canEdit
+                  canDelete
+                  onEdit={(item) => setEditingNotice(item)}
+                  onTogglePin={(item) => {
+                    void updateNoticeMutation
+                      .mutateAsync({ id: item.id, data: { pinned: !item.pinned } })
+                      .then(() => {
+                        showToast(
+                          item.pinned ? t('notices.unpinnedToast') : t('notices.pinnedToast'),
+                          'success',
+                        );
+                      })
+                      .catch((err: unknown) => {
+                        const msg = err instanceof Error ? err.message : t('status.error');
+                        showToast(msg, 'error');
+                      });
+                  }}
+                  onDelete={(item) => {
+                    setDeleteNoticeError(null);
+                    setDeletingNotice(item);
+                  }}
+                  isUpdating={updateNoticeMutation.isPending}
+                />
+              ))}
+
+              {hasMoreNotices && (
+                <button
+                  type="button"
+                  onClick={() => void fetchMoreNotices()}
+                  disabled={isNoticesFetchingNextPage}
+                  aria-busy={isNoticesFetchingNextPage}
+                  className="btn btn--secondary btn--block"
+                >
+                  {isNoticesFetchingNextPage && <span className="spinner" aria-hidden="true" />}
+                  <span>{t('notices.loadMore')}</span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -688,6 +812,133 @@ export default function BuildingDetailPage() {
             setIsAddLeaseOpen(true);
           }}
         />
+      )}
+
+      {isPostNoticeOpen && (
+        <div className="dialog-layer">
+          <div className="scrim" onClick={() => setIsPostNoticeOpen(false)} aria-hidden="true" />
+          <div role="dialog" aria-modal="true" aria-labelledby={noticeDialogTitleId} className="dialog">
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-border-muted">
+              <h2 id={noticeDialogTitleId} className="dialog__title">
+                {t('notices.newNotice')}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setIsPostNoticeOpen(false)}
+                aria-label={t('actions.close')}
+                className="icon-btn"
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
+            <NoticeComposer
+              buildings={[building]}
+              defaultBuildingId={building.id}
+              lockBuilding
+              onSuccess={() => setIsPostNoticeOpen(false)}
+              onCancel={() => setIsPostNoticeOpen(false)}
+            />
+          </div>
+        </div>
+      )}
+
+      {editingNotice && (
+        <div className="dialog-layer">
+          <div className="scrim" onClick={() => setEditingNotice(null)} aria-hidden="true" />
+          <div role="dialog" aria-modal="true" aria-labelledby={noticeDialogTitleId} className="dialog">
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-border-muted">
+              <h2 id={noticeDialogTitleId} className="dialog__title">
+                {t('notices.editNotice')}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setEditingNotice(null)}
+                aria-label={t('actions.close')}
+                className="icon-btn"
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
+            <NoticeComposer
+              key={editingNotice.id}
+              buildings={[building]}
+              notice={editingNotice}
+              onSuccess={() => setEditingNotice(null)}
+              onCancel={() => setEditingNotice(null)}
+            />
+          </div>
+        </div>
+      )}
+
+      {deletingNotice && (
+        <div className="dialog-layer">
+          <div
+            className="scrim"
+            onClick={() => {
+              if (!deleteNoticeMutation.isPending) setDeletingNotice(null);
+            }}
+            aria-hidden="true"
+          />
+          <div role="dialog" aria-modal="true" aria-labelledby={deleteNoticeTitleId} className="dialog">
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-border-muted">
+              <h2 id={deleteNoticeTitleId} className="dialog__title text-danger-text">
+                {t('notices.deleteConfirmTitle', { title: deletingNotice.title })}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setDeletingNotice(null)}
+                disabled={deleteNoticeMutation.isPending}
+                aria-label={t('actions.close')}
+                className="icon-btn"
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
+            <p className="text-sm text-fg-secondary">{t('notices.deleteConfirmDesc')}</p>
+            {deleteNoticeError && (
+              <div role="alert" className="banner banner--danger">
+                <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <div className="banner__body">
+                  <span>{deleteNoticeError}</span>
+                </div>
+              </div>
+            )}
+            <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-3 border-t border-border-muted">
+              <button
+                type="button"
+                onClick={() => setDeletingNotice(null)}
+                disabled={deleteNoticeMutation.isPending}
+                className="btn btn--secondary w-full sm:w-auto"
+              >
+                {t('actions.cancel')}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDeleteNoticeError(null);
+                  void deleteNoticeMutation
+                    .mutateAsync(deletingNotice.id)
+                    .then(() => {
+                      showToast(t('notices.deletedToast'), 'success');
+                      setDeletingNotice(null);
+                    })
+                    .catch((err: unknown) => {
+                      const msg = err instanceof Error ? err.message : t('status.error');
+                      setDeleteNoticeError(msg);
+                    });
+                }}
+                disabled={deleteNoticeMutation.isPending}
+                aria-busy={deleteNoticeMutation.isPending}
+                className="btn btn--danger w-full sm:w-auto"
+              >
+                {deleteNoticeMutation.isPending && <span className="spinner" aria-hidden="true" />}
+                <span>
+                  {deleteNoticeMutation.isPending ? t('notices.deleting') : t('notices.deleteConfirmBtn')}
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

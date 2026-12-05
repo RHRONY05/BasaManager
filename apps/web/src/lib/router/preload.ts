@@ -19,6 +19,7 @@ export const pageLoaders = {
   '/l/bills/:id': () => import('../../pages/landlord/BillDetailPage'),
   '/l/payments': () => import('../../pages/landlord/PaymentsPage'),
   '/l/maintenance': () => import('../../pages/landlord/MaintenancePage'),
+  '/l/notices': () => import('../../pages/landlord/NoticesPage'),
   '/c': () => import('../../pages/caretaker/TodayPage'),
   '/c/billing': () => import('../../pages/landlord/BillingPage'),
   '/c/payments': () => import('../../pages/landlord/PaymentsPage'),

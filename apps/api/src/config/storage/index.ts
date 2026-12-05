@@ -5,6 +5,20 @@ import { v2 as cloudinary } from 'cloudinary';
 import { env } from '../env.js';
 import { clock } from '../../lib/clock.js';
 
+function isNotFoundError(err: unknown): boolean {
+  return typeof err === 'object' && err !== null && 'code' in err && err.code === 'ENOENT';
+}
+
+async function unlinkIgnoreMissing(filePath: string): Promise<void> {
+  try {
+    await fs.unlink(filePath);
+  } catch (err: unknown) {
+    if (!isNotFoundError(err)) {
+      throw err;
+    }
+  }
+}
+
 function getEnvSafe(key: string, defaultVal = ''): string {
   try {
     return (env as unknown as Record<string, string>)[key] || defaultVal;
@@ -226,55 +240,46 @@ class LocalStorageDriver implements StorageDriver {
   }
 
   async delete(publicId: string): Promise<void> {
-    try {
-      if (publicId.includes('..') || path.isAbsolute(publicId) || !/^[a-zA-Z0-9_\-/]+$/.test(publicId)) {
-        return;
-      }
-      const rootDir = path.resolve(this.getBaseDir());
-      const fullPath = path.resolve(rootDir, publicId);
-      if (!fullPath.startsWith(rootDir)) {
-        return;
-      }
-      await fs.unlink(fullPath);
-      try {
-        const rel = path.relative(rootDir, fullPath);
-        const thumbPath = path.resolve(rootDir, `${rel}_thumb`);
-        if (thumbPath.startsWith(rootDir)) {
-          await fs.unlink(thumbPath);
+    if (publicId.includes('..') || path.isAbsolute(publicId) || !/^[a-zA-Z0-9_\-/]+$/.test(publicId)) {
+      return;
+    }
+    const rootDir = path.resolve(this.getBaseDir());
+    const fullPath = path.resolve(rootDir, publicId);
+    if (!fullPath.startsWith(rootDir)) {
+      return;
+    }
+
+    await unlinkIgnoreMissing(fullPath);
+
+    const rel = path.relative(rootDir, fullPath);
+    const thumbPath = path.resolve(rootDir, `${rel}_thumb`);
+    if (thumbPath.startsWith(rootDir)) {
+      await unlinkIgnoreMissing(thumbPath);
+    }
+
+    const fileId = path.basename(publicId);
+    const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (UUID_REGEX.test(fileId)) {
+      const byIdDir = path.resolve(rootDir, 'byId');
+      if (byIdDir.startsWith(rootDir)) {
+        const targetPath = path.resolve(byIdDir, fileId);
+        if (targetPath.startsWith(byIdDir)) {
+          await unlinkIgnoreMissing(targetPath);
         }
-      } catch {
-        // Thumbnail unlink error ignored
-      }
-      try {
-        const fileId = path.basename(publicId);
-        const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-        if (UUID_REGEX.test(fileId)) {
-          const byIdDir = path.resolve(rootDir, 'byId');
-          if (byIdDir.startsWith(rootDir)) {
-            const targetPath = path.resolve(byIdDir, fileId);
-            if (targetPath.startsWith(byIdDir)) {
-              await fs.unlink(targetPath);
-            }
-            const metaPath = path.resolve(byIdDir, `${fileId}.meta.json`);
-            if (metaPath.startsWith(byIdDir)) {
-              await fs.unlink(metaPath);
-            }
-            const thumbPath = path.resolve(byIdDir, `${fileId}_thumb`);
-            if (thumbPath.startsWith(byIdDir)) {
-              await fs.unlink(thumbPath);
-            }
-          }
+        const metaPath = path.resolve(byIdDir, `${fileId}.meta.json`);
+        if (metaPath.startsWith(byIdDir)) {
+          await unlinkIgnoreMissing(metaPath);
         }
-      } catch {
-        // byId unlink error ignored
+        const byIdThumbPath = path.resolve(byIdDir, `${fileId}_thumb`);
+        if (byIdThumbPath.startsWith(byIdDir)) {
+          await unlinkIgnoreMissing(byIdThumbPath);
+        }
       }
-    } catch {
-      // Ignore if already deleted
     }
   }
 }
 
-class CloudinaryStorageDriver implements StorageDriver {
+export class CloudinaryStorageDriver implements StorageDriver {
   private configureCloudinary() {
     const cloudName = getEnvSafe('CLOUDINARY_CLOUD_NAME');
     const apiKey = getEnvSafe('CLOUDINARY_API_KEY');
@@ -379,20 +384,36 @@ class CloudinaryStorageDriver implements StorageDriver {
 
   async delete(publicId: string, resourceType: 'image' | 'raw'): Promise<void> {
     this.configureCloudinary();
-    await cloudinary.uploader.destroy(publicId, {
+    const result = await cloudinary.uploader.destroy(publicId, {
       resource_type: resourceType === 'image' ? 'image' : 'raw',
       type: 'authenticated',
       invalidate: true,
     });
+    if (
+      typeof result === 'object' &&
+      result !== null &&
+      'result' in result &&
+      result.result !== 'ok' &&
+      result.result !== 'not found'
+    ) {
+      throw new Error(`Cloudinary delete failed for ${publicId}: ${String(result.result)}`);
+    }
     if (resourceType === 'image') {
-      try {
-        await cloudinary.uploader.destroy(`${publicId}_thumb`, {
-          resource_type: 'image',
-          type: 'authenticated',
-          invalidate: true,
-        });
-      } catch {
-        // Thumbnail deletion failure ignored
+      const thumbResult = await cloudinary.uploader.destroy(`${publicId}_thumb`, {
+        resource_type: 'image',
+        type: 'authenticated',
+        invalidate: true,
+      });
+      if (
+        typeof thumbResult === 'object' &&
+        thumbResult !== null &&
+        'result' in thumbResult &&
+        thumbResult.result !== 'ok' &&
+        thumbResult.result !== 'not found'
+      ) {
+        throw new Error(
+          `Cloudinary thumbnail delete failed for ${publicId}_thumb: ${String(thumbResult.result)}`,
+        );
       }
     }
   }

@@ -10,11 +10,18 @@ import type {
   UpdateUnitRequest,
 } from '@bm/shared/api/buildings';
 
-export function useBuildings() {
-  return useQuery({
+export function buildingsQueryOptions(orgId?: string | null) {
+  return {
     queryKey: keys.buildings(),
-    queryFn: () => apiFetch<Building[]>('/api/buildings'),
-  });
+    queryFn: () =>
+      apiFetch<Building[]>('/api/buildings', {
+        headers: orgId ? { 'X-Org-Id': orgId } : undefined,
+      }),
+  };
+}
+
+export function useBuildings() {
+  return useQuery(buildingsQueryOptions());
 }
 
 export function useBuilding(id: string | undefined) {

@@ -2,7 +2,10 @@ import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight, User, Plus, Mail, RefreshCw, FileText } from 'lucide-react';
+import { useAuth } from '../../app/auth/AuthContext';
 import { useLease, useResendInvite } from '../../lib/api/leases';
+import { useLeaseDocuments } from '../../lib/api/documents';
+import { DocumentList } from '../../components/domain/DocumentList';
 import { useMaintenanceRequests } from '../../lib/api/maintenance';
 import { RequestCard } from '../../components/domain/RequestCard';
 import { RecordDepositDialog } from './RecordDepositDialog';
@@ -16,11 +19,13 @@ export default function LeaseDetailPage() {
   const { id = '' } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { t } = useTranslation();
+  const { role } = useAuth();
 
   const { data: lease, isPending, isError, error, refetch } = useLease(id);
+  const { data: documents } = useLeaseDocuments(id, role !== 'caretaker');
   const resendMutation = useResendInvite(id);
 
-  const [activeTab, setActiveTab] = useState<'overview' | 'requests' | 'history'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'documents' | 'requests' | 'history'>('overview');
   const [isDepositDialogOpen, setIsDepositDialogOpen] = useState(false);
   const [resendSuccess, setResendSuccess] = useState(false);
 
@@ -183,7 +188,7 @@ export default function LeaseDetailPage() {
       )}
 
       {/* Navigation Tabs */}
-      <div className="tabs" role="tablist" data-scroll-x>
+      <div className="tabs" role="tablist" aria-label={t('headings.leaseDetail')} data-scroll-x>
         <button
           type="button"
           role="tab"
@@ -191,8 +196,20 @@ export default function LeaseDetailPage() {
           onClick={() => setActiveTab('overview')}
           className="tab"
         >
-          {t('leases.overviewTab')}
+          <span>{t('leases.overviewTab')}</span>
         </button>
+        {role !== 'caretaker' && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'documents'}
+            onClick={() => setActiveTab('documents')}
+            className="tab"
+          >
+            <span>{t('documents.tabLabel')}</span>
+            {documents && <span className="tab__count">{documents.length}</span>}
+          </button>
+        )}
         <button
           type="button"
           role="tab"
@@ -200,7 +217,7 @@ export default function LeaseDetailPage() {
           onClick={() => setActiveTab('requests')}
           className="tab"
         >
-          {t('leases.requestsTab')}
+          <span>{t('leases.requestsTab')}</span>
         </button>
         <button
           type="button"
@@ -209,7 +226,7 @@ export default function LeaseDetailPage() {
           onClick={() => setActiveTab('history')}
           className="tab"
         >
-          {t('leases.historyTab')}
+          <span>{t('leases.historyTab')}</span>
         </button>
       </div>
 
@@ -374,6 +391,13 @@ export default function LeaseDetailPage() {
             </div>
           </div>
         </>
+      ) : activeTab === 'documents' && role !== 'caretaker' ? (
+        <DocumentList
+          leaseId={lease.id}
+          tenantName={primaryTenant?.fullName}
+          canUpload
+          canDelete={role === 'landlord'}
+        />
       ) : activeTab === 'requests' ? (
         /* Requests Tab */
         <div className="space-y-4">

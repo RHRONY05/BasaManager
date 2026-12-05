@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1700 880" width="1700" height="880" font-family="'Segoe UI', Inter, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1f1f1f"/>
+    </marker>
+  </defs>
+
+  <rect width="1700" height="880" fill="#ffffff"/>
+
+  <!-- Title & Subtitle -->
+  <text x="40" y="52" font-size="28" font-weight="700" fill="#1f1f1f">Tenant Documents, level 0</text>
+  <text x="40" y="82" font-size="16" fill="#3a3a3a">Private storage for lease NIDs and agreements: magic-byte sniffed on upload, 5-minute signed URLs on view, invisible to caretakers.</text>
+
+  <!-- Legend -->
+  <g font-size="15" fill="#3a3a3a">
+    <line x1="1100" y1="36" x2="1160" y2="36" stroke="#1f1f1f" stroke-width="2.4" marker-end="url(#arrow)"/>
+    <text x="1172" y="41">call / read</text>
+    <line x1="1100" y1="64" x2="1160" y2="64" stroke="#1f1f1f" stroke-width="2.4" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <text x="1172" y="69">write / signed URL</text>
+    <rect x="1335" y="24" width="24" height="18" rx="3" fill="#FEC8C3"/><text x="1367" y="39">people</text>
+    <rect x="1445" y="24" width="24" height="18" rx="7" fill="#BFE3FD"/><text x="1477" y="39">our code</text>
+    <rect x="1565" y="24" width="24" height="18" rx="3" fill="#FFF1B8"/><text x="1597" y="39">blocked</text>
+    <circle cx="1347" cy="64" r="9" fill="#E3CCFD"/><text x="1367" y="69">data store</text>
+    <rect x="1445" y="55" width="24" height="18" rx="3" fill="#C9F2D6"/><text x="1477" y="69">output</text>
+  </g>
+
+  <!-- Arrows (drawn first) -->
+  <g fill="none" stroke="#1f1f1f" stroke-width="2.4">
+    <!-- Landlord & Tenant <-> System -->
+    <path d="M300,260 H456" marker-end="url(#arrow)"/>
+    <!-- Caretaker & Admin -> System (blocked) -->
+    <path d="M300,490 H456" marker-end="url(#arrow)"/>
+
+    <!-- System <-> Postgres (cx=615, cy=735, r=82; at x=580/650 -> y_edge=661) -->
+    <path d="M580,570 V657" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <path d="M650,661 V574" marker-end="url(#arrow)"/>
+
+    <!-- System <-> Object Storage (cx=905, cy=735, r=82; at x=870/940 -> y_edge=661) -->
+    <path d="M870,570 V657" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <path d="M940,661 V574" marker-end="url(#arrow)"/>
+
+    <!-- System -> Signed URL output -->
+    <path d="M1050,345 H1346" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+  </g>
+
+  <!-- Arrow Labels -->
+  <g font-size="15" fill="#1f1f1f" text-anchor="middle">
+    <text x="380" y="248" font-weight="700">upload &amp; attach</text>
+    <text x="380" y="478" font-weight="700">blocked -&gt; 404</text>
+
+    <text x="568" y="618" text-anchor="end">write</text>
+    <text x="662" y="618" text-anchor="start">read + RLS</text>
+    <text x="858" y="618" text-anchor="end">save / delete</text>
+    <text x="952" y="618" text-anchor="start">sign / read</text>
+
+    <text x="1200" y="333" font-weight="700">300s expiring URL</text>
+  </g>
+
+  <!-- Left Actors -->
+  <rect x="50" y="190" width="250" height="145" rx="6" fill="#FEC8C3"/>
+  <text x="175" y="232" font-size="19" font-weight="700" fill="#1f1f1f" text-anchor="middle">Landlord &amp; Lease Tenant</text>
+  <text x="175" y="262" font-size="14" fill="#3a3a3a" text-anchor="middle">Upload PDF / JPG / PNG (&lt;=5 MB)</text>
+  <text x="175" y="284" font-size="14" fill="#3a3a3a" text-anchor="middle">View own lease documents</text>
+  <text x="175" y="306" font-size="14" fill="#3a3a3a" text-anchor="middle">(Landlord only deletes; tenant 403)</text>
+
+  <rect x="50" y="420" width="250" height="145" rx="6" fill="#FFF1B8"/>
+  <text x="175" y="462" font-size="19" font-weight="700" fill="#1f1f1f" text-anchor="middle">Caretaker &amp; Admin</text>
+  <text x="175" y="492" font-size="14" fill="#3a3a3a" text-anchor="middle">Caretaker: service + RLS 404</text>
+  <text x="175" y="514" font-size="14" fill="#3a3a3a" text-anchor="middle">No Documents tab in UI</text>
+  <text x="175" y="536" font-size="14" fill="#3a3a3a" text-anchor="middle">Admin: no org membership (404)</text>
+
+  <!-- Center System Box -->
+  <rect x="460" y="190" width="590" height="380" rx="52" fill="#BFE3FD"/>
+  <text x="755" y="244" font-size="24" font-weight="700" fill="#1f1f1f" text-anchor="middle">BasaManager Documents &amp; Files</text>
+  <text x="755" y="272" font-size="14" fill="#3a3a3a" text-anchor="middle">apps/api (files, documents) · apps/worker (retention)</text>
+
+  <g font-size="17" fill="#1f1f1f">
+    <text x="498" y="326"><tspan font-weight="700">①</tspan> Sniff magic bytes (file-type + MZ block) &amp; strip EXIF (sharp)</text>
+    <text x="498" y="374"><tspan font-weight="700">②</tspan> Store private object (Cloudinary authenticated / local disk)</text>
+    <text x="498" y="422"><tspan font-weight="700">③</tspan> Attach to lease (FOR UPDATE lock + uploader check)</text>
+    <text x="498" y="470"><tspan font-weight="700">④</tspan> Issue 300s signed URL; purge 365 days after lease end</text>
+  </g>
+  <text x="755" y="530" font-size="14" fill="#3a3a3a" text-anchor="middle">Kinds: nid_front · nid_back · agreement · other (WebP rejected for documents)</text>
+
+  <!-- Data Stores -->
+  <circle cx="615" cy="735" r="82" fill="#E3CCFD"/>
+  <text x="615" y="720" font-size="20" font-weight="700" fill="#1f1f1f" text-anchor="middle">Postgres</text>
+  <text x="615" y="744" font-size="13" fill="#3a3a3a" text-anchor="middle">documents · files</text>
+  <text x="615" y="764" font-size="13" fill="#3a3a3a" text-anchor="middle">no_caretaker RLS</text>
+
+  <circle cx="905" cy="735" r="82" fill="#E3CCFD"/>
+  <text x="905" y="720" font-size="19" font-weight="700" fill="#1f1f1f" text-anchor="middle">Object Storage</text>
+  <text x="905" y="744" font-size="13" fill="#3a3a3a" text-anchor="middle">Cloudinary (auth)</text>
+  <text x="905" y="764" font-size="13" fill="#3a3a3a" text-anchor="middle">or local .data/uploads</text>
+
+  <!-- Right Output -->
+  <rect x="1350" y="280" width="300" height="130" rx="6" fill="#C9F2D6"/>
+  <text x="1500" y="320" font-size="19" font-weight="700" fill="#1f1f1f" text-anchor="middle">Expiring Signed URL</text>
+  <text x="1500" y="348" font-size="14" fill="#3a3a3a" text-anchor="middle">5-minute TTL (300 seconds)</text>
+  <text x="1500" y="370" font-size="14" fill="#3a3a3a" text-anchor="middle">Image inline modal or PDF tab</text>
+  <text x="1500" y="392" font-size="14" fill="#3a3a3a" text-anchor="middle">403 after expiry · 404 after delete</text>
+</svg>

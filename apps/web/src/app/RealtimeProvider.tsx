@@ -8,10 +8,11 @@ import {
   useRef,
   useState,
 } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from './auth/AuthContext';
 import { runSingleFlightRefresh } from '../lib/api/client';
+import { buildingsQueryOptions } from '../lib/api/buildings';
 import { keys } from '../lib/api/keys';
 import {
   connectSocket,
@@ -58,7 +59,7 @@ export interface RealtimeProviderProps {
 
 export function RealtimeProvider({ children }: RealtimeProviderProps) {
   const { t } = useTranslation();
-  const { status, signOut } = useAuth();
+  const { status, activeOrg, role, signOut } = useAuth();
   const queryClient = useQueryClient();
   const [reconnecting, setReconnecting] = useState(false);
   const [lastMaintenanceUpdate, setLastMaintenanceUpdate] = useState<MaintenanceUpdateEvent | null>(null);
@@ -66,6 +67,11 @@ export function RealtimeProvider({ children }: RealtimeProviderProps) {
   const signOutRef = useRef(signOut);
   const socketRef = useRef<AppSocket | null>(null);
   const roomCountsRef = useRef<Map<string, { room: RoomSubscriptionPayload; count: number }>>(new Map());
+  const roleRef = useRef(role);
+
+  useEffect(() => {
+    roleRef.current = role;
+  }, [role]);
 
   useEffect(() => {
     signOutRef.current = signOut;
@@ -191,9 +197,12 @@ export function RealtimeProvider({ children }: RealtimeProviderProps) {
             });
         });
 
-        socket.on('notification:new', () => {
+        socket.on('notification:new', (payload) => {
           void queryClient.invalidateQueries({ queryKey: keys.notifications() });
           void queryClient.invalidateQueries({ queryKey: keys.unreadNotificationCount() });
+          if (payload?.type === 'notice.posted') {
+            void queryClient.invalidateQueries({ queryKey: ['notices'] });
+          }
         });
 
         socket.on('bill:updated', () => {
@@ -207,7 +216,16 @@ export function RealtimeProvider({ children }: RealtimeProviderProps) {
           void queryClient.invalidateQueries({ queryKey: keys.dues() });
         });
 
+        socket.on('notice:posted', () => {
+          void queryClient.invalidateQueries({ queryKey: ['notices'] });
+        });
+
         socket.on('maintenance:updated', (payload) => {
+          // Tenants sit in building rooms (for notices) but only follow maintenance through the
+          // request rooms they opened, so a building-room broadcast about someone else's request is ignored.
+          if (roleRef.current === 'tenant' && !roomCountsRef.current.has(`request:${payload?.requestId}`)) {
+            return;
+          }
           void queryClient.invalidateQueries({ queryKey: ['maintenance'] });
           if (payload?.requestId) {
             void queryClient.invalidateQueries({ queryKey: keys.maintenanceRequest(payload.requestId) });
@@ -249,6 +267,32 @@ export function RealtimeProvider({ children }: RealtimeProviderProps) {
       }
     };
   }, [status, queryClient]);
+
+  const orgId = activeOrg?.orgId ?? null;
+  const { data: buildings } = useQuery({
+    ...buildingsQueryOptions(orgId),
+    enabled: status === 'signedIn' && Boolean(orgId) && role !== 'admin',
+  });
+
+  const buildingIds = useMemo(
+    () =>
+      (buildings ?? [])
+        .map((b) => b.id)
+        .sort()
+        .join(','),
+    [buildings],
+  );
+
+  // Every non-admin member listens on the building rooms they may join (notice:posted).
+  useEffect(() => {
+    if (status !== 'signedIn' || !buildingIds) return;
+    const unsubs = buildingIds.split(',').map((id) => subscribeRoom({ type: 'building', id }));
+    return () => {
+      for (const unsub of unsubs) {
+        unsub();
+      }
+    };
+  }, [status, buildingIds, subscribeRoom]);
 
   const contextValue = useMemo(
     () => ({ subscribeRoom, lastMaintenanceUpdate }),

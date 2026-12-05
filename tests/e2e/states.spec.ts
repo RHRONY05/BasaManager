@@ -113,6 +113,7 @@ test.describe('UI States Specs', () => {
     { href: '/l/maintenance', name: 'Maintenance' },
   ];
   const LANDLORD_EXTRA_LINKS = [
+    { href: '/l/notices', name: 'Notices' },
     { href: '/l/team', name: 'Team' },
     { href: '/l/settings', name: 'Organisation Settings' },
   ];
@@ -450,5 +451,43 @@ test.describe('UI States Specs', () => {
     await expect(page.getByText(/No active lease found/i)).toBeVisible({ timeout: 4000 });
     const cls = await getClsScore(page);
     expect(cls).toBeLessThan(0.05);
+  });
+
+  test('check 10: notices building filter keeps previous results dimmed with aria-busy', async ({ page }) => {
+    await signInAs(page, 'landlord');
+    const meRes = await page.request.get('/api/me');
+    const meData = await meRes.json();
+    const orgId = meData.data?.memberships?.[0]?.orgId;
+    const cookies = await page.context().cookies();
+    const csrf = cookies.find((c) => c.name === 'bm_csrf')?.value ?? '';
+    const origin = new URL(page.url()).origin;
+
+    const bldRes = await page.request.post('/api/buildings', {
+      data: { name: 'Notice Tower', address: 'Road 7', area: 'Banani', city: 'Dhaka' },
+      headers: { 'X-CSRF-Token': csrf, 'X-Org-Id': orgId, Origin: origin },
+    });
+    const bldId = (await bldRes.json()).data.id;
+
+    await page.request.post('/api/notices', {
+      data: {
+        buildingId: bldId,
+        title: 'Filter Test Notice',
+        body: 'Visible before filter switch.',
+        pinned: false,
+      },
+      headers: { 'X-CSRF-Token': csrf, 'X-Org-Id': orgId, Origin: origin },
+    });
+
+    await page.goto('/l/notices');
+    await expect(page.getByText('Filter Test Notice', { exact: true })).toBeVisible();
+
+    await page.route('**/api/notices?*', async (route) => {
+      await new Promise((r) => setTimeout(r, 1500));
+      await route.continue();
+    });
+
+    await page.getByRole('button', { name: 'Notice Tower', exact: true }).click();
+    await expect(page.getByText('Filter Test Notice', { exact: true })).toBeVisible();
+    await expect(page.locator('[aria-busy="true"]').first()).toBeVisible();
   });
 });

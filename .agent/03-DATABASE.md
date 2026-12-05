@@ -285,7 +285,7 @@ Concurrency: confirming a payment, voiding it, issuing a bill and applying credi
 | User deletes account (A8) | Blocked if they're the active landlord of an org (must ask admin). Otherwise in one tx: `users` → `email = 'deleted+<id>@invalid'`, `full_name = 'Former user #<short id>'`, `phone/password_hash = null`, `deleted_at = now()`; sessions, oauth accounts, push subscriptions, preferences, auth tokens deleted; memberships `removed`; their **documents** deleted (files too). Bills, payments, receipts, maintenance history stay (the landlord needs them) and now show the anonymised name |
 | Building/unit "delete" | Only archive; blocked while a live lease exists |
 | Notice delete | Soft delete (`deleted_at`), hidden everywhere |
-| Document delete (D3) | Row deleted, file soft-deleted + object deleted immediately |
+| Document delete (D3) | Document row deleted and file row tombstoned (`deleted_at`) in one transaction; the storage object (and its thumbnail) is deleted after commit, then the file row is hard-deleted. If the object delete fails, the tombstone (`deleted_at` set, `object_deleted_at` null) stays and the `retention` job retries it |
 | Payment "delete" | Not possible; only void (Rule 6) |
 | Org suspended | Members see the suspended screen; jobs skip it; nothing deleted |
 

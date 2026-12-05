@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1700 880" width="1700" height="880" font-family="'Segoe UI', Inter, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1f1f1f"/>
+    </marker>
+  </defs>
+
+  <rect width="1700" height="880" fill="#ffffff"/>
+
+  <!-- Title & Subtitle -->
+  <text x="40" y="52" font-size="28" font-weight="700" fill="#1f1f1f">Building Notices, level 0</text>
+  <text x="40" y="82" font-size="16" fill="#3a3a3a">Landlords and assigned caretakers post building notices; active-lease tenants receive live updates, in-app alerts, email, and Web Push.</text>
+
+  <!-- Legend -->
+  <g font-size="15" fill="#3a3a3a">
+    <line x1="1120" y1="36" x2="1180" y2="36" stroke="#1f1f1f" stroke-width="2.4" marker-end="url(#arrow)"/>
+    <text x="1192" y="41">call / read</text>
+    <line x1="1120" y1="64" x2="1180" y2="64" stroke="#1f1f1f" stroke-width="2.4" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <text x="1192" y="69">write / async deliver</text>
+    <rect x="1365" y="24" width="26" height="18" rx="3" fill="#FEC8C3"/><text x="1400" y="39">people / external</text>
+    <rect x="1540" y="24" width="26" height="18" rx="7" fill="#BFE3FD"/><text x="1575" y="39">our code</text>
+    <circle cx="1378" cy="64" r="9" fill="#E3CCFD"/><text x="1400" y="69">data store</text>
+    <rect x="1540" y="55" width="26" height="18" rx="3" fill="#C9F2D6"/><text x="1575" y="69">output</text>
+  </g>
+
+  <!-- Arrows (drawn first) -->
+  <g fill="none" stroke="#1f1f1f" stroke-width="2.4">
+    <!-- Staff <-> System -->
+    <path d="M300,250 H456" marker-end="url(#arrow)"/>
+    <path d="M460,300 H304" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+
+    <!-- Tenants <-> System -->
+    <path d="M300,465 H456" marker-end="url(#arrow)"/>
+    <path d="M460,515 H304" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+
+    <!-- System <-> Postgres (cx=615, cy=735, r=82; at x=580/650 dx=35 -> y_edge=661) -->
+    <path d="M580,570 V657" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <path d="M650,661 V574" marker-end="url(#arrow)"/>
+
+    <!-- System <-> Redis (cx=905, cy=735, r=82; at x=870/940 dx=35 -> y_edge=661) -->
+    <path d="M870,570 V657" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <path d="M940,661 V574" marker-end="url(#arrow)"/>
+
+    <!-- Fan-out from System right edge (1050, 395) to 3 channels -->
+    <path d="M1050,395 H1178 Q1190,395 1190,383 V252 Q1190,240 1202,240 H1346" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <path d="M1050,395 H1346" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <path d="M1190,395 V538 Q1190,550 1202,550 H1346" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+  </g>
+
+  <!-- Arrow Labels -->
+  <g font-size="15" fill="#1f1f1f" text-anchor="middle">
+    <text x="380" y="238" font-weight="700">post / edit / del</text>
+    <text x="380" y="322">NoticeDto</text>
+    <text x="380" y="453" font-weight="700">GET /notices</text>
+    <text x="380" y="537">pinned-first feed</text>
+
+    <text x="568" y="618" text-anchor="end">write</text>
+    <text x="662" y="618" text-anchor="start">read</text>
+    <text x="858" y="618" text-anchor="end">emit / lock</text>
+    <text x="952" y="618" text-anchor="start">pub/sub</text>
+
+    <text x="1270" y="228" font-weight="700">notice:posted</text>
+    <text x="1270" y="383" font-weight="700">React Email</text>
+    <text x="1270" y="538" font-weight="700">VAPID push</text>
+  </g>
+
+  <!-- Left Actors -->
+  <rect x="50" y="200" width="250" height="145" rx="6" fill="#FEC8C3"/>
+  <text x="175" y="242" font-size="20" font-weight="700" fill="#1f1f1f" text-anchor="middle">Landlord &amp; Caretaker</text>
+  <text x="175" y="272" font-size="14" fill="#3a3a3a" text-anchor="middle">Assigned buildings only</text>
+  <text x="175" y="294" font-size="14" fill="#3a3a3a" text-anchor="middle">Post, pin, edit notices</text>
+  <text x="175" y="316" font-size="14" fill="#3a3a3a" text-anchor="middle">(Landlord only soft-deletes)</text>
+
+  <rect x="50" y="420" width="250" height="145" rx="6" fill="#FEC8C3"/>
+  <text x="175" y="462" font-size="20" font-weight="700" fill="#1f1f1f" text-anchor="middle">Tenants (PWA)</text>
+  <text x="175" y="492" font-size="14" fill="#3a3a3a" text-anchor="middle">Active &amp; notice leases</text>
+  <text x="175" y="514" font-size="14" fill="#3a3a3a" text-anchor="middle">Home pinned card + /t/notices</text>
+  <text x="175" y="536" font-size="14" fill="#3a3a3a" text-anchor="middle">Hides expired &amp; deleted</text>
+
+  <!-- Center System Box -->
+  <rect x="460" y="195" width="590" height="375" rx="52" fill="#BFE3FD"/>
+  <text x="755" y="248" font-size="24" font-weight="700" fill="#1f1f1f" text-anchor="middle">BasaManager Notices System</text>
+  <text x="755" y="276" font-size="14" fill="#3a3a3a" text-anchor="middle">apps/api (notices, Socket.io) · apps/worker (deliverOutbox)</text>
+
+  <g font-size="17" fill="#1f1f1f">
+    <text x="500" y="330"><tspan font-weight="700">①</tspan> Validate building &amp; caretaker assignment (notices.service.ts)</text>
+    <text x="500" y="378"><tspan font-weight="700">②</tspan> Insert notices + outbox ('notice.posted') in one $tx</text>
+    <text x="500" y="426"><tspan font-weight="700">③</tspan> Emit notice:posted to building:&lt;id&gt; room after commit</text>
+    <text x="500" y="474"><tspan font-weight="700">④</tspan> Worker expands active-lease tenants &amp; sends channels</text>
+  </g>
+  <text x="755" y="532" font-size="14" fill="#3a3a3a" text-anchor="middle">Cursor pagination orders pinned DESC, created_at DESC, id DESC</text>
+
+  <!-- Data Stores -->
+  <circle cx="615" cy="735" r="82" fill="#E3CCFD"/>
+  <text x="615" y="720" font-size="20" font-weight="700" fill="#1f1f1f" text-anchor="middle">Postgres</text>
+  <text x="615" y="744" font-size="13" fill="#3a3a3a" text-anchor="middle">notices · outbox</text>
+  <text x="615" y="764" font-size="13" fill="#3a3a3a" text-anchor="middle">notifications · prefs</text>
+
+  <circle cx="905" cy="735" r="82" fill="#E3CCFD"/>
+  <text x="905" y="720" font-size="20" font-weight="700" fill="#1f1f1f" text-anchor="middle">Redis</text>
+  <text x="905" y="744" font-size="13" fill="#3a3a3a" text-anchor="middle">Socket.io pub/sub</text>
+  <text x="905" y="764" font-size="13" fill="#3a3a3a" text-anchor="middle">deliverOutbox job lock</text>
+
+  <!-- Right Outputs & External Channels -->
+  <rect x="1350" y="185" width="300" height="110" rx="6" fill="#C9F2D6"/>
+  <text x="1500" y="223" font-size="19" font-weight="700" fill="#1f1f1f" text-anchor="middle">Live UI &amp; In-App Bell</text>
+  <text x="1500" y="250" font-size="14" fill="#3a3a3a" text-anchor="middle">notice:posted -&gt; refetch feed</text>
+  <text x="1500" y="272" font-size="14" fill="#3a3a3a" text-anchor="middle">notification:new unread badge</text>
+
+  <rect x="1350" y="340" width="300" height="110" rx="6" fill="#FEC8C3"/>
+  <text x="1500" y="378" font-size="19" font-weight="700" fill="#1f1f1f" text-anchor="middle">Email (SMTP)</text>
+  <text x="1500" y="405" font-size="14" fill="#3a3a3a" text-anchor="middle">Resend SMTP / Mailpit</text>
+  <text x="1500" y="427" font-size="14" fill="#3a3a3a" text-anchor="middle">GenericNotificationEmail</text>
+
+  <rect x="1350" y="495" width="300" height="110" rx="6" fill="#FEC8C3"/>
+  <text x="1500" y="533" font-size="19" font-weight="700" fill="#1f1f1f" text-anchor="middle">Web Push (VAPID)</text>
+  <text x="1500" y="560" font-size="14" fill="#3a3a3a" text-anchor="middle">Browser Push -&gt; sw.ts</text>
+  <text x="1500" y="582" font-size="14" fill="#3a3a3a" text-anchor="middle">Respects notice.posted prefs</text>
+</svg>

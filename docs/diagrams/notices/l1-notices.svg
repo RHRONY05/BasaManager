@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1700 880" width="1700" height="880" font-family="'Segoe UI', Inter, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1f1f1f"/>
+    </marker>
+  </defs>
+
+  <rect width="1700" height="880" fill="#ffffff"/>
+
+  <!-- Title & Subtitle -->
+  <text x="40" y="52" font-size="28" font-weight="700" fill="#1f1f1f">Building Notices, level 1: Role Scope, Outbox &amp; Visibility</text>
+  <text x="40" y="82" font-size="16" fill="#3a3a3a">Role guards, building-scoped visibility per actor, active/unexpired query filtering, and outbox + Socket.io emission.</text>
+
+  <!-- Legend -->
+  <g font-size="15" fill="#3a3a3a">
+    <line x1="1100" y1="36" x2="1160" y2="36" stroke="#1f1f1f" stroke-width="2.4" marker-end="url(#arrow)"/>
+    <text x="1172" y="41">call / read</text>
+    <line x1="1100" y1="64" x2="1160" y2="64" stroke="#1f1f1f" stroke-width="2.4" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <text x="1172" y="69">write / async</text>
+    <rect x="1335" y="24" width="24" height="18" rx="3" fill="#FEC8C3"/><text x="1367" y="39">external</text>
+    <rect x="1450" y="24" width="24" height="18" rx="7" fill="#BFE3FD"/><text x="1482" y="39">our code</text>
+    <rect x="1570" y="24" width="24" height="18" rx="3" fill="#FFF1B8"/><text x="1602" y="39">guard / rule</text>
+    <circle cx="1347" cy="64" r="9" fill="#E3CCFD"/><text x="1367" y="69">data store</text>
+    <rect x="1450" y="55" width="24" height="18" rx="3" fill="#C9F2D6"/><text x="1482" y="69">output</text>
+  </g>
+
+  <!-- Arrows (drawn first) -->
+  <g fill="none" stroke="#1f1f1f" stroke-width="2.4">
+    <path d="M270,272 H356" marker-end="url(#arrow)"/>
+    <path d="M635,272 H726" marker-end="url(#arrow)"/>
+    <path d="M1015,272 H1106" marker-end="url(#arrow)"/>
+    <path d="M1395,272 H1466" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+
+    <!-- 2. Building Scope -> caretaker_buildings & lease_tenants (cx=520, cy=570, r=74 -> top 496) -->
+    <path d="M800,355 V420 Q800,432 788,432 H532 Q520,432 520,444 V492" marker-end="url(#arrow)"/>
+
+    <!-- 3. Notice CRUD -> notices (cx=870, cy=570, r=74 -> top 496) -->
+    <path d="M1180,355 V420 Q1180,432 1168,432 H882 Q870,432 870,444 V492" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+
+    <!-- 3. Notice CRUD -> outbox (cx=1250, cy=570, r=74 -> top 496) -->
+    <path d="M1250,355 V492" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+
+    <!-- outbox (right=1324) -> deliverOutbox (1426) -->
+    <path d="M1324,570 H1426" marker-end="url(#arrow)"/>
+  </g>
+
+  <!-- Top Row -->
+  <rect x="40" y="200" width="230" height="145" rx="6" fill="#FEC8C3"/>
+  <text x="155" y="238" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">Caller Request</text>
+  <text x="155" y="266" font-size="13" fill="#3a3a3a" text-anchor="middle">GET/POST /api/notices</text>
+  <text x="155" y="288" font-size="13" fill="#3a3a3a" text-anchor="middle">PATCH/DELETE /notices/:id</text>
+  <text x="155" y="310" font-size="13" fill="#3a3a3a" text-anchor="middle">bm_at + X-Org-Id + CSRF</text>
+
+  <rect x="360" y="195" width="275" height="155" rx="6" fill="#FFF1B8"/>
+  <text x="497" y="232" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">1. Auth &amp; Role Guard</text>
+  <text x="497" y="260" font-size="13" fill="#3a3a3a" text-anchor="middle">requireUser + requireMembership</text>
+  <text x="497" y="282" font-size="13" fill="#3a3a3a" text-anchor="middle">POST/PATCH: landlord, caretaker</text>
+  <text x="497" y="304" font-size="13" fill="#3a3a3a" text-anchor="middle">DELETE: tenant-&gt;403, unassigned</text>
+  <text x="497" y="324" font-size="13" fill="#3a3a3a" text-anchor="middle">ct-&gt;404, assigned ct-&gt;403, L-&gt;ok</text>
+
+  <rect x="730" y="190" width="285" height="165" rx="14" fill="#BFE3FD"/>
+  <text x="872" y="226" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">2. Building Scope</text>
+  <text x="872" y="254" font-size="13" fill="#3a3a3a" text-anchor="middle">resolveVisibleBuildingIds()</text>
+  <text x="872" y="276" font-size="13" fill="#3a3a3a" text-anchor="middle">Landlord: all org buildings</text>
+  <text x="872" y="298" font-size="13" fill="#3a3a3a" text-anchor="middle">Caretaker: caretaker_buildings</text>
+  <text x="872" y="320" font-size="13" fill="#3a3a3a" text-anchor="middle">Tenant: active/notice leases</text>
+  <text x="872" y="340" font-size="12" fill="#3a3a3a" text-anchor="middle">Foreign buildingId filter -&gt; []</text>
+
+  <rect x="1110" y="190" width="285" height="165" rx="14" fill="#BFE3FD"/>
+  <text x="1252" y="226" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">3. Notice CRUD + $tx</text>
+  <text x="1252" y="254" font-size="13" fill="#3a3a3a" text-anchor="middle">GET: deleted_at IS NULL &amp;</text>
+  <text x="1252" y="274" font-size="13" fill="#3a3a3a" text-anchor="middle">(expires_at IS NULL or &gt; now)</text>
+  <text x="1252" y="298" font-size="13" fill="#3a3a3a" text-anchor="middle">POST: create + 1 outbox row</text>
+  <text x="1252" y="320" font-size="13" fill="#3a3a3a" text-anchor="middle">PATCH: update · DELETE: deleted_at</text>
+  <text x="1252" y="340" font-size="12" fill="#3a3a3a" text-anchor="middle">All writes validate future expiresAt</text>
+
+  <rect x="1470" y="205" width="190" height="135" rx="6" fill="#C9F2D6"/>
+  <text x="1565" y="242" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">Response &amp; Room</text>
+  <text x="1565" y="270" font-size="13" fill="#3a3a3a" text-anchor="middle">201 / 200 NoticeDto</text>
+  <text x="1565" y="294" font-size="13" fill="#3a3a3a" text-anchor="middle">POST commits then:</text>
+  <text x="1565" y="316" font-size="13" font-weight="600" fill="#1f1f1f" text-anchor="middle">emitNoticePosted()</text>
+
+  <!-- Bottom Row -->
+  <circle cx="520" cy="570" r="74" fill="#E3CCFD"/>
+  <text x="520" y="556" font-size="16" font-weight="700" fill="#1f1f1f" text-anchor="middle">scope tables</text>
+  <text x="520" y="578" font-size="12" fill="#3a3a3a" text-anchor="middle">caretaker_buildings</text>
+  <text x="520" y="596" font-size="12" fill="#3a3a3a" text-anchor="middle">lease_tenants</text>
+
+  <circle cx="870" cy="570" r="74" fill="#E3CCFD"/>
+  <text x="870" y="556" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">notices</text>
+  <text x="870" y="578" font-size="12" fill="#3a3a3a" text-anchor="middle">org_isolation RLS</text>
+  <text x="870" y="596" font-size="12" fill="#3a3a3a" text-anchor="middle">pinned, expires_at</text>
+
+  <circle cx="1250" cy="570" r="74" fill="#E3CCFD"/>
+  <text x="1250" y="556" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">outbox</text>
+  <text x="1250" y="578" font-size="12" fill="#3a3a3a" text-anchor="middle">type = notice.posted</text>
+  <text x="1250" y="596" font-size="12" fill="#3a3a3a" text-anchor="middle">bm_app INSERT only</text>
+
+  <rect x="1430" y="510" width="230" height="120" rx="6" fill="#FEC8C3"/>
+  <text x="1545" y="548" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">deliverOutbox</text>
+  <text x="1545" y="574" font-size="13" fill="#3a3a3a" text-anchor="middle">Expands building tenants</text>
+  <text x="1545" y="596" font-size="13" fill="#3a3a3a" text-anchor="middle">In-app · Email · Web Push</text>
+
+  <!-- Arrow Labels -->
+  <g font-size="13" fill="#1f1f1f" text-anchor="middle">
+    <text x="313" y="260" font-weight="700">request</text>
+    <text x="680" y="260" font-weight="700">allowed</text>
+    <text x="1060" y="260" font-weight="700">scoped</text>
+    <text x="1432" y="260" font-weight="700">JSON</text>
+    <text x="660" y="420" font-weight="700">read assignments / leases</text>
+    <text x="1025" y="420" font-weight="700">read / write notices</text>
+    <text x="1264" y="420" text-anchor="start" font-weight="700">createMany</text>
+    <text x="1377" y="558" font-weight="700">every 15s</text>
+  </g>
+
+  <!-- Footer Note -->
+  <text x="40" y="835" font-size="15" fill="#555">Note: Feed sort order is pinned DESC, created_at DESC, id DESC with keyset cursor pagination; only POST /api/notices triggers outbox and socket delivery.</text>
+</svg>
