@@ -9,6 +9,7 @@ import * as SocketModule from '../lib/socket';
 function makeMockSocket() {
   const listeners = new Map<string, Array<(...args: unknown[]) => void>>();
   return {
+    connected: false,
     on: vi.fn((event: string, cb: (...args: unknown[]) => void) => {
       const list = listeners.get(event) ?? [];
       list.push(cb);
@@ -20,6 +21,8 @@ function makeMockSocket() {
     connect: vi.fn(),
     disconnect: vi.fn(),
     emitEvent(event: string, ...args: unknown[]) {
+      if (event === 'connect') this.connected = true;
+      if (event === 'disconnect') this.connected = false;
       for (const cb of listeners.get(event) ?? []) {
         cb(...args);
       }
@@ -171,6 +174,7 @@ describe('RealtimeProvider socket auth reconnect', () => {
       },
       memberships: [],
       activeOrg: {
+        membershipId: 'm-1',
         orgId: 'org-1',
         orgName: 'Org 1',
         role: 'tenant',
@@ -203,17 +207,13 @@ describe('RealtimeProvider socket auth reconnect', () => {
 
     await act(async () => {
       mockSocket.emitEvent('connect');
-      await Promise.resolve();
+      await vi.advanceTimersByTimeAsync(10);
     });
 
     expect(apiSpy).toHaveBeenCalledWith('/api/buildings', {
       headers: { 'X-Org-Id': 'org-1' },
     });
-    expect(mockSocket.emit).toHaveBeenCalledWith(
-      'room:join',
-      { type: 'building', id: 'bld-1' },
-      expect.any(Function),
-    );
+    expect(mockSocket.emit).toHaveBeenCalledWith('room:join', { type: 'building', id: 'bld-1' });
 
     await act(async () => {
       mockSocket.emitEvent('notice:posted', { noticeId: 'n-1' });
@@ -221,5 +221,13 @@ describe('RealtimeProvider socket auth reconnect', () => {
     });
 
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['notices'] });
+
+    // Tenants sit in building rooms for notices, so a maintenance broadcast for a request they did not open is ignored.
+    invalidateSpy.mockClear();
+    await act(async () => {
+      mockSocket.emitEvent('maintenance:updated', { requestId: 'req-of-a-neighbour', status: 'resolved' });
+      await Promise.resolve();
+    });
+    expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: ['maintenance'] });
   });
 });
