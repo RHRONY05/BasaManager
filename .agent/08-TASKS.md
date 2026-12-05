@@ -101,7 +101,7 @@ V0 Preflight ─▶ V1 Monorepo + CI ─▶ V2 Design ─▶ V3 Infra walking sk
   - **Tests:** outbox integration list; push sender mock; preference rules; reminders dedup; e2e bell updates.
   - **AC:** issuing a bill on staging delivers in-app + email + push (desktop Chrome) to the tenant within 30 s.
 
-- [ ] **V12 Maintenance** — M1–M4
+- [x] **V12 Maintenance** — M1–M4
   - State machine in `packages/domain`, routes, photos, board/list, live timeline, auto-close job.
   - Docs: `features/maintenance.md` (state diagram in Mermaid, L1 SVG).
   - **Tests:** state machine unit tests (every valid/invalid transition); integration; `maintenance.spec.ts`.
