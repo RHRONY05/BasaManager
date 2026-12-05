@@ -8,8 +8,8 @@
 ## Now
 | | |
 |---|---|
-| **Phase** | **Goal 4 in progress.** V11 Notifications merged (PR #33, `c6824bd`). Lead: Claude Code (orchestrator); builder: Gemini Hydrogen via `agy`. |
-| **Next task** | V12 Maintenance (briefs drafted in `D:/Projects/bm-runs/briefs/`), then V13, then the Goal 4 bug hunt. |
+| **Phase** | **Goal 4 in progress.** V11 Notifications (PR #33, `c6824bd`) and V12 Maintenance (PR #34, `39b5724`, staging green) merged. Lead: Claude Code (orchestrator); builder: Gemini Hydrogen via `agy`. |
+| **Next task** | V13 Notices & Documents (`feat/V13`, worktree `D:/Projects/bm-wt/V13`: built, merging main), then the Goal 4 bug hunt. |
 | **Blocked on** | — |
 | **Production URL** | — (will be https://basamanager.rhrony05.me; staging at https://staging.basamanager.rhrony05.me) |
 | **Last updated** | 2026-12-05 by Claude Code (lead): PR #33 reviewed twice by Opus (CHANGES, then APPROVE), all findings fixed by Hydrogen, CI 8/8, squash merged. |
@@ -1126,3 +1126,12 @@ Tests: typecheck ✅ lint ✅ unit 773 ✅ int 508 ✅ e2e (CI) ✅ docs ✅
 Commits / PR: #33
 Problems / surprises: agy edit-only cannot read files outside the worktree (copy review files into `.agent/briefs/`). The `weekly` workflow failed on 2026-11-23 and 2026-11-30 (not looked at yet; DevOps).
 Next: verify staging (`/api/health`, `/api/public-config` vapidPublicKey), then V12.
+
+### 2026-12-05 — Claude Code (lead) — V12 build, review, merge
+Did: contracts + domain state machine; Claude test designer wrote 88 failing integration tests; Hydrogen built API, worker job, web, docs. Local e2e had 66 failures (e2e DB not migrated) then 26 layout/states failures; two Hydrogen rounds fixed most; Claude debugger fixed the rest (root cause: React Suspense keeps a fallback up to 300 ms even for a preloaded lazy route, so RouteSkeleton now renders the real page title). Opus review: CHANGES (Assign-to-me never rendered because GET /me lacked membershipId; age labels wrapped; reopen kept the assignee; caretaker links to /l; closed requests crowding the board; photo-access tests missing; plurals). Lead decisions recorded in 04-API (`/me` membershipId, `?active=`, reopen clears assignee, role-based staff links). Re-review: CHANGES (active-query error hidden, empty-state flash, desktop load more); third: APPROVE. CI: CodeQL js/xss-through-dom on the photo preview (object URL); fixed by previewing the server signed thumbnail instead. Squash merged `39b5724`; staging `/api/health` ok on that release.
+Tests: typecheck ✅ lint ✅ unit 945 ✅ int 599 ✅ e2e local 2112 ✅ + CI ✅ docs ✅ CodeQL ✅
+Commits / PR: #34
+Problems / surprises: Hydrogen rounds took 2–7 h each and stop when a shell command is denied (tell it "you cannot run commands"); layout audit treats `[data-single-line]` as a 44 px tap target, so it cannot mark small labels (lead removed the attribute; audit unchanged — owner decision if the audit should separate the two). Two UI-state checks (5, 6) in states.spec are `test.skip` placeholders since before V12.
+Open for the bug hunt: board shows empty state when there are no active requests and the closed query fails (desktop), and on the mobile Closed chip; tenant building-room join failed before V13 because the buildings query lacked X-Org-Id (check V11 building-room events); /api/files routes missing from OpenAPI.
+Next: V13 merge of main, checks, PR, Opus review.
+
