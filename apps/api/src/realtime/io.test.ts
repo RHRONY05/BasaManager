@@ -304,6 +304,7 @@ describe('attachRealtime', () => {
           userId: USER_ID,
           status: 'active',
           role: { in: ['landlord', 'caretaker'] },
+          org: { status: 'active' },
         },
         select: { id: true, orgId: true, role: true },
       });
@@ -484,6 +485,26 @@ describe('attachRealtime', () => {
       const ackLandlordOk = vi.fn();
       await sLandlord.trigger('room:join', { type: 'request', id: REQ_ID }, ackLandlordOk);
       expect(ackLandlordOk).toHaveBeenCalledWith({ ok: true });
+    });
+
+    it('review S3: room:join only considers memberships of ACTIVE organisations', async () => {
+      const findMany = vi.fn().mockResolvedValue([]);
+      await attachRealtime(
+        {} as http.Server,
+        makeDeps(async (_ctx, fn) => fn({ membership: { findMany } })),
+      );
+      const s = makeSock();
+      s.data.userId = USER_ID;
+      state.onConn!(s);
+      const ack = vi.fn();
+      await s.trigger('room:join', { type: 'building', id: BLDG_ID }, ack);
+      expect(ack).toHaveBeenCalledWith({ ok: false, error: 'Forbidden' });
+      expect(s.join).not.toHaveBeenCalledWith(`building:${BLDG_ID}`);
+      expect(findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { userId: USER_ID, status: 'active', org: { status: 'active' } },
+        }),
+      );
     });
 
     it('leaves room on room:leave', async () => {

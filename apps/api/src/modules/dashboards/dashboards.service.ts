@@ -44,65 +44,63 @@ export class DashboardsService {
     const todayDate = toUtcDate(todayDhaka);
 
     return this.prisma.$tx(ctx, async (tx: Tx) => {
-      const [monthlyGroups, openBillAgg, overdueCount, totalUnits, occupiedUnits, requestGroups] =
-        await Promise.all([
-          tx.bill.groupBy({
-            by: ['periodMonth'],
-            where: {
-              orgId: ctx.orgId!,
-              periodMonth: { gte: startMonthDate, lte: endMonthDate },
-              status: { in: ['issued', 'partially_paid', 'paid'] },
+      // Sequential on purpose: one interactive transaction = one connection, so Promise.all would only queue them.
+      const monthlyGroups = await tx.bill.groupBy({
+        by: ['periodMonth'],
+        where: {
+          orgId: ctx.orgId!,
+          periodMonth: { gte: startMonthDate, lte: endMonthDate },
+          status: { in: ['issued', 'partially_paid', 'paid'] },
+        },
+        _sum: {
+          totalPoisha: true,
+          paidPoisha: true,
+        },
+      });
+      const openBillAgg = await tx.bill.aggregate({
+        where: {
+          orgId: ctx.orgId!,
+          status: { in: ['issued', 'partially_paid'] },
+        },
+        _sum: {
+          totalPoisha: true,
+          paidPoisha: true,
+        },
+      });
+      const overdueCount = await tx.bill.count({
+        where: {
+          orgId: ctx.orgId!,
+          status: { in: ['issued', 'partially_paid'] },
+          dueDate: { lt: todayDate },
+        },
+      });
+      const totalUnits = await tx.unit.count({
+        where: {
+          orgId: ctx.orgId!,
+          archivedAt: null,
+        },
+      });
+      const occupiedUnits = await tx.unit.count({
+        where: {
+          orgId: ctx.orgId!,
+          archivedAt: null,
+          leases: {
+            some: {
+              status: { in: ['active', 'notice'] },
             },
-            _sum: {
-              totalPoisha: true,
-              paidPoisha: true,
-            },
-          }),
-          tx.bill.aggregate({
-            where: {
-              orgId: ctx.orgId!,
-              status: { in: ['issued', 'partially_paid'] },
-            },
-            _sum: {
-              totalPoisha: true,
-              paidPoisha: true,
-            },
-          }),
-          tx.bill.count({
-            where: {
-              orgId: ctx.orgId!,
-              status: { in: ['issued', 'partially_paid'] },
-              dueDate: { lt: todayDate },
-            },
-          }),
-          tx.unit.count({
-            where: {
-              orgId: ctx.orgId!,
-              archivedAt: null,
-            },
-          }),
-          tx.unit.count({
-            where: {
-              orgId: ctx.orgId!,
-              archivedAt: null,
-              leases: {
-                some: {
-                  status: { in: ['active', 'notice'] },
-                },
-              },
-            },
-          }),
-          tx.maintenanceRequest.groupBy({
-            by: ['priority'],
-            where: {
-              orgId: ctx.orgId!,
-              status: { in: ['open', 'assigned', 'in_progress'] },
-            },
-            _count: {
-              _all: true,
-            },
-          }),
-        ]);
+          },
+        },
+      });
+      const requestGroups = await tx.maintenanceRequest.groupBy({
+        by: ['priority'],
+        where: {
+          orgId: ctx.orgId!,
+          status: { in: ['open', 'assigned', 'in_progress'] },
+        },
+        _count: {
+          _all: true,
+        },
+      });
 
       const totalsByMonth = new Map<string, { billedPoisha: number; collectedPoisha: number }>();
       for (const row of monthlyGroups) {
@@ -178,53 +176,52 @@ export class DashboardsService {
         };
       }
 
-      const [readingsMissing, pendingClaims, myRequests] = await Promise.all([
-        tx.unit.count({
-          where: {
-            orgId: ctx.orgId!,
-            buildingId: { in: buildingIds },
-            archivedAt: null,
-            electricityMode: 'submeter',
-            leases: {
-              some: {
-                status: { in: ['active', 'notice'] },
-              },
-            },
-            meterReadings: {
-              none: {
-                periodMonth: currentMonthDate,
-              },
+      // Sequential on purpose: one interactive transaction = one connection, so Promise.all would only queue them.
+      const readingsMissing = await tx.unit.count({
+        where: {
+          orgId: ctx.orgId!,
+          buildingId: { in: buildingIds },
+          archivedAt: null,
+          electricityMode: 'submeter',
+          leases: {
+            some: {
+              status: { in: ['active', 'notice'] },
             },
           },
-        }),
-        tx.payment.count({
-          where: {
-            orgId: ctx.orgId!,
-            status: 'pending_claim',
-            lease: {
-              unit: {
-                buildingId: { in: buildingIds },
-              },
+          meterReadings: {
+            none: {
+              periodMonth: currentMonthDate,
             },
           },
-        }),
-        tx.maintenanceRequest.findMany({
-          where: {
-            orgId: ctx.orgId!,
-            buildingId: { in: buildingIds },
-            assignedTo: membershipId,
-            status: { in: ['open', 'assigned', 'in_progress'] },
+        },
+      });
+      const pendingClaims = await tx.payment.count({
+        where: {
+          orgId: ctx.orgId!,
+          status: 'pending_claim',
+          lease: {
+            unit: {
+              buildingId: { in: buildingIds },
+            },
           },
-          select: {
-            id: true,
-            title: true,
-            status: true,
-            priority: true,
-            buildingId: true,
-          },
-          orderBy: [{ priority: 'desc' }, { createdAt: 'asc' }],
-        }),
-      ]);
+        },
+      });
+      const myRequests = await tx.maintenanceRequest.findMany({
+        where: {
+          orgId: ctx.orgId!,
+          buildingId: { in: buildingIds },
+          assignedTo: membershipId,
+          status: { in: ['open', 'assigned', 'in_progress'] },
+        },
+        select: {
+          id: true,
+          title: true,
+          status: true,
+          priority: true,
+          buildingId: true,
+        },
+        orderBy: [{ priority: 'desc' }, { createdAt: 'asc' }],
+      });
 
       return {
         readingsMissing,
@@ -283,54 +280,53 @@ export class DashboardsService {
       const leaseIds = liveLeases.map((lt) => lt.leaseId);
       const buildingIds = [...new Set(liveLeases.map((lt) => lt.lease.unit.buildingId))];
 
-      const [billAgg, latestNoticeRow, openRequests] = await Promise.all([
-        tx.bill.aggregate({
-          where: {
-            orgId: ctx.orgId!,
-            leaseId: { in: leaseIds },
-            status: { in: ['issued', 'partially_paid'] },
-          },
-          _sum: {
-            totalPoisha: true,
-            paidPoisha: true,
-          },
-          _count: {
-            _all: true,
-          },
-          _min: {
-            dueDate: true,
-          },
-        }),
-        tx.notice.findFirst({
-          where: {
-            orgId: ctx.orgId!,
-            buildingId: { in: buildingIds },
-            deletedAt: null,
-            OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
-          },
-          orderBy: [{ pinned: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
-          select: {
-            id: true,
-            title: true,
-            buildingId: true,
-            createdAt: true,
-          },
-        }),
-        tx.maintenanceRequest.findMany({
-          where: {
-            orgId: ctx.orgId!,
-            leaseId: { in: leaseIds },
-            status: { in: ['open', 'assigned', 'in_progress'] },
-          },
-          select: {
-            id: true,
-            title: true,
-            status: true,
-            priority: true,
-          },
-          orderBy: { createdAt: 'desc' },
-        }),
-      ]);
+      // Sequential on purpose: one interactive transaction = one connection, so Promise.all would only queue them.
+      const billAgg = await tx.bill.aggregate({
+        where: {
+          orgId: ctx.orgId!,
+          leaseId: { in: leaseIds },
+          status: { in: ['issued', 'partially_paid'] },
+        },
+        _sum: {
+          totalPoisha: true,
+          paidPoisha: true,
+        },
+        _count: {
+          _all: true,
+        },
+        _min: {
+          dueDate: true,
+        },
+      });
+      const latestNoticeRow = await tx.notice.findFirst({
+        where: {
+          orgId: ctx.orgId!,
+          buildingId: { in: buildingIds },
+          deletedAt: null,
+          OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+        },
+        orderBy: [{ pinned: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
+        select: {
+          id: true,
+          title: true,
+          buildingId: true,
+          createdAt: true,
+        },
+      });
+      const openRequests = await tx.maintenanceRequest.findMany({
+        where: {
+          orgId: ctx.orgId!,
+          leaseId: { in: leaseIds },
+          status: { in: ['open', 'assigned', 'in_progress'] },
+        },
+        select: {
+          id: true,
+          title: true,
+          status: true,
+          priority: true,
+        },
+        orderBy: { createdAt: 'desc' },
+      });
 
       const nextDueDate = billAgg._min.dueDate ? billAgg._min.dueDate.toISOString().slice(0, 10) : null;
       const totalPoisha = Number(billAgg._sum.totalPoisha ?? 0) - Number(billAgg._sum.paidPoisha ?? 0);

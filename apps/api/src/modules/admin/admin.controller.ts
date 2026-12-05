@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import type { AdminOrgsQuery, ReactivateOrgRequest, SuspendOrgRequest } from '@bm/shared/api/admin';
+import { leaveOrgRooms } from '../../realtime/emit';
 import { getValidated } from '../../middleware/validate';
 import type { AdminService } from './admin.service';
 
@@ -16,6 +17,8 @@ export class AdminController {
     const orgId = String(req.params.id);
     const body = getValidated<SuspendOrgRequest>(res, 'body') ?? req.body;
     const data = await this.adminService.suspendOrg(req.user!.id, orgId, body);
+    // After commit: members' open sockets drop the org's realtime rooms (they only see the suspended screen).
+    await leaveOrgRooms(orgId);
     res.status(200).json({ data });
   };
 

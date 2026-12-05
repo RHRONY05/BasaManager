@@ -47,6 +47,10 @@ export function AuthProvider({ children, onNavigateToLogin }: AuthProviderProps)
     return null;
   });
 
+  // True once the user picks an organisation in the org switcher during this page session. A platform admin
+  // who also holds a membership lands on the admin home (/a) until then; after picking an org they work in it.
+  const [pickedOrg, setPickedOrg] = useState(false);
+
   useEffect(() => {
     setSessionRevokedHandler(() => {
       queryClient.setQueryData(keys.me(), null);
@@ -78,7 +82,8 @@ export function AuthProvider({ children, onNavigateToLogin }: AuthProviderProps)
     return firstActive ?? memberships[0] ?? null;
   }, [memberships, currentOrgId]);
 
-  const role: AppRole | null = user?.isPlatformAdmin ? 'admin' : (activeOrg?.role ?? null);
+  const role: AppRole | null =
+    user?.isPlatformAdmin && (!pickedOrg || !activeOrg) ? 'admin' : (activeOrg?.role ?? null);
 
   // Keep API client active org header and localStorage in sync
   useEffect(() => {
@@ -99,6 +104,7 @@ export function AuthProvider({ children, onNavigateToLogin }: AuthProviderProps)
     (orgId: string) => {
       const found = memberships.find((m) => m.orgId === orgId);
       if (found) {
+        setPickedOrg(true);
         setCurrentOrgId(orgId);
         setActiveOrgId(orgId);
         if (typeof localStorage !== 'undefined') {
@@ -134,6 +140,7 @@ export function AuthProvider({ children, onNavigateToLogin }: AuthProviderProps)
       }
       setActiveOrgId(null);
       setCurrentOrgId(null);
+      setPickedOrg(false);
       queryClient.clear();
       if (onNavigateToLogin) {
         onNavigateToLogin();

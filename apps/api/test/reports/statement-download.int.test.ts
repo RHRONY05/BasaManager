@@ -36,6 +36,39 @@ describe('V14: statement download readiness (GET /api/files/:id/url)', () => {
     tenant = await actorIn(ctx, org.id, 'tenant');
   });
 
+  it('review S4: a suspended org render stays pending and is rendered after reactivation', async () => {
+    const queued = await landlord.agent
+      .post('/api/reports/statements')
+      .send({ buildingId: bld, month: '2026-02' });
+    const fileId = queued.body.data.fileId as string;
+    await q(`update organizations set status = 'suspended' where id = $1`, [org.id]);
+    const run = () =>
+      runRenderStatements(
+        {
+          prisma: workerPrisma,
+          redis: {} as never,
+          logger: pino({ level: 'silent' }),
+          env: { APP_ENV: 'test', STORAGE_DRIVER: 'local' },
+        },
+        { emitter: null, renderPdf: async () => Buffer.from('%PDF-1.4 after-reactivation') },
+      );
+
+    expect(await run()).toEqual({ claimed: 0, rendered: 0, skipped: 0, failed: 0 });
+    const [row] = await q<{ status: string; attempts: number }>(
+      `select status, attempts from outbox where type = 'pdf.render'`,
+    );
+    expect(row).toMatchObject({ status: 'pending', attempts: 0 });
+    expect(
+      (await q<{ size_bytes: number }>(`select size_bytes from files where id = $1`, [fileId]))[0]!
+        .size_bytes,
+    ).toBe(0);
+
+    await q(`update organizations set status = 'active' where id = $1`, [org.id]);
+    expect(await run()).toEqual({ claimed: 1, rendered: 1, skipped: 0, failed: 0 });
+    const ready = await landlord.agent.get(`/api/files/${fileId}/url`);
+    expect(ready.status).toBe(200);
+  });
+
   it('returns 202 rendering before the worker fills the file row and 200 signed URL afterward', async () => {
     const queued = await landlord.agent
       .post('/api/reports/statements')

@@ -20,10 +20,10 @@ describe('ReportsPage', () => {
     });
   });
 
-  const renderPage = () =>
+  const renderPage = (entry = '/l/reports') =>
     render(
       <QueryClientProvider client={queryClient}>
-        <MemoryRouter>
+        <MemoryRouter initialEntries={[entry]}>
           <ReportsPage />
         </MemoryRouter>
       </QueryClientProvider>,
@@ -142,5 +142,43 @@ describe('ReportsPage', () => {
         'https://files.example.test/lease-statement.pdf',
       );
     });
+  });
+
+  it('review B1: /l/reports?statement=<fileId> polls that file and offers its download without generating', async () => {
+    let urlCalls = 0;
+    const apiSpy = vi.spyOn(ClientModule, 'apiFetch').mockImplementation(async (url) => {
+      const path = String(url);
+      if (path === '/api/buildings' || path === '/api/leases') return [];
+      if (path.startsWith(`/api/files/${fileId}/url`)) {
+        urlCalls += 1;
+        if (urlCalls === 1) return { status: 'rendering' };
+        return { url: 'https://files.example.test/monthly.pdf', expiresAt: '2026-12-01T00:05:00Z' };
+      }
+      return {};
+    });
+
+    renderPage(`/l/reports?statement=${fileId}`);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('linked-statement')).toHaveTextContent(/rendering/i);
+    });
+    await waitFor(
+      () => {
+        expect(screen.getByTestId('download-linked-statement')).toHaveAttribute(
+          'href',
+          'https://files.example.test/monthly.pdf',
+        );
+      },
+      { timeout: 3000 },
+    );
+    expect(apiSpy).not.toHaveBeenCalledWith('/api/reports/statements', expect.anything());
+  });
+
+  it('ignores a malformed ?statement= value', async () => {
+    const apiSpy = vi.spyOn(ClientModule, 'apiFetch').mockResolvedValue([]);
+    renderPage('/l/reports?statement=not-a-uuid');
+    await waitFor(() => expect(apiSpy).toHaveBeenCalled());
+    expect(screen.queryByTestId('linked-statement')).toBeNull();
+    expect(apiSpy).not.toHaveBeenCalledWith(expect.stringContaining('/api/files/'), expect.anything());
   });
 });

@@ -10,8 +10,8 @@ import { makeAdmin } from './admin-helpers';
  * V14 X2: POST /api/admin/orgs/:id/suspend {reason}  and  POST /api/admin/orgs/:id/reactivate {reason?}
  *   200 { data: { id, status: 'suspended' | 'active' } }
  *   suspend: reason 3..500 chars required (400 VALIDATION_FAILED); org already suspended -> 409 INVALID_TRANSITION;
- *            unknown org id -> 404; writes ONE outbox row type 'org.suspended' (same tx) with org_id = the org and
- *            payload { reason, orgName, recipientUserIds: [<active landlord user id>] }
+ *            unknown org id -> 404; writes ONE outbox row type 'org.suspended' (same tx) with org_id NULL (admin context) and
+ *            payload { orgId, reason, orgName, recipientUserIds: [<landlord user id>] }
  *   reactivate: org not suspended -> 409 INVALID_TRANSITION; unknown -> 404; sends no email in V14
  *               (the outbox type list has no 'org.reactivated'); optional reason.
  *   While suspended: every org-scoped route (those needing X-Org-Id) answers 423 ORG_SUSPENDED for ALL roles of
@@ -54,11 +54,13 @@ describe('V14: admin suspend / reactivate (X2)', () => {
       (await q<{ status: string }>(`select status from organizations where id=$1`, [org.id]))[0]!.status,
     ).toBe('suspended');
     const rows = await q<{
-      org_id: string;
-      payload: { reason: string; orgName: string; recipientUserIds: string[] };
+      org_id: string | null;
+      payload: { orgId: string; reason: string; orgName: string; recipientUserIds: string[] };
     }>(`select org_id, payload from outbox where type = 'org.suspended'`);
     expect(rows).toHaveLength(1);
-    expect(rows[0]!.org_id).toBe(org.id);
+    // admin context has no org (RLS insert policy: org_id NULL or the tx org): the target is in the payload
+    expect(rows[0]!.org_id).toBeNull();
+    expect(rows[0]!.payload.orgId).toBe(org.id);
     expect(rows[0]!.payload.reason).toBe('Terms violation reported');
     expect(rows[0]!.payload.orgName).toBe('Gamma Estates');
     expect(rows[0]!.payload.recipientUserIds).toEqual([org.landlordUserId]);

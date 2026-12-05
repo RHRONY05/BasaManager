@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router';
+import { uuidSchema } from '@bm/shared/api/common';
 import { AlertCircle, Building2, CheckCircle2, ChevronDown, Download, FileText } from 'lucide-react';
 import { useBuildings } from '../../lib/api/buildings';
 import { useLeases } from '../../lib/api/leases';
@@ -25,6 +27,13 @@ function currentDhakaDateParts(): { month: string; firstOfMonth: string; today: 
 export default function ReportsPage() {
   const { t } = useTranslation();
   const defaults = currentDhakaDateParts();
+
+  // The monthly-statement email links to /l/reports?statement=<fileId>: poll and offer that exact PDF.
+  const [searchParams] = useSearchParams();
+  const linked = uuidSchema.safeParse(searchParams.get('statement'));
+  const linkedFileId = linked.success ? linked.data : null;
+  const linkedFileUrl = useStatementFileUrl(linkedFileId);
+  const linkedReady = isSignedUrlReady(linkedFileUrl.data) ? linkedFileUrl.data : null;
 
   const {
     data: buildings = [],
@@ -110,6 +119,55 @@ export default function ReportsPage() {
           <p className="text-sm text-fg-muted">{t('reports.subtitle')}</p>
         </div>
       </div>
+
+      {linkedFileId && (
+        <section className="card" aria-labelledby="linked-statement-heading" data-testid="linked-statement">
+          <div className="space-y-1">
+            <div className="row">
+              <FileText className="h-5 w-5 text-accent shrink-0" aria-hidden="true" />
+              <h2 id="linked-statement-heading" className="card__title">
+                {t('reports.emailedStatementTitle')}
+              </h2>
+            </div>
+            <p className="text-sm text-fg-secondary">{t('reports.emailedStatementDesc')}</p>
+          </div>
+          {linkedFileUrl.isError ? (
+            <div className="banner banner--danger" role="alert">
+              <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <div className="banner__body">
+                <span className="banner__title">{t('reports.renderFailed')}</span>
+              </div>
+            </div>
+          ) : linkedReady ? (
+            <div className="banner banner--success flex-wrap" role="status" aria-live="polite">
+              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <div className="banner__body">
+                <span className="banner__title">{t('reports.renderReady')}</span>
+              </div>
+              <div className="banner__actions">
+                <a
+                  href={linkedReady.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  download
+                  className="btn btn--primary min-h-tap"
+                  data-testid="download-linked-statement"
+                >
+                  <Download className="h-4 w-4" aria-hidden="true" />
+                  <span>{t('reports.downloadPdf')}</span>
+                </a>
+              </div>
+            </div>
+          ) : (
+            <div className="banner banner--info" role="status" aria-live="polite">
+              <span className="spinner" aria-hidden="true" />
+              <div className="banner__body">
+                <span className="banner__title">{t('reports.rendering')}</span>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
         {/* Building Monthly Statement */}

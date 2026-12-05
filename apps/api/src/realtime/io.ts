@@ -9,7 +9,7 @@ import type { Redis } from '../config/redis';
 import type { Logger } from 'pino';
 import { verifyAccessToken } from '../lib/tokens';
 import { COOKIE_ACCESS_NAME } from '../lib/cookies';
-import { rooms, setRealtimeServer } from './emit';
+import { rooms, setRealtimeServer, trackOrgRoom } from './emit';
 
 export interface RealtimeDeps {
   env: Env;
@@ -36,34 +36,36 @@ const roomPayloadSchema = z.object({
  * membership, `org:<orgId>:landlord` for landlords and `building:<id>:staff` for each building a caretaker is
  * assigned to. Clients cannot `room:join` these; staff-scoped events (maintenance, bills, payments) go there.
  */
-async function fetchStaffRooms(prisma: Db, userId: string): Promise<Set<string>> {
+async function fetchStaffRooms(prisma: Db, userId: string): Promise<Map<string, string>> {
   const memberships = await prisma.$tx({ orgId: null, userId, role: null }, (tx) =>
     tx.membership.findMany({
       where: {
         userId,
         status: 'active',
         role: { in: ['landlord', 'caretaker'] },
+        // A suspended organisation's members get no rooms: they only see the suspended screen.
+        org: { status: 'active' },
       },
       select: { id: true, orgId: true, role: true },
     }),
   );
 
-  const staffRooms = new Set<string>();
+  const staffRooms = new Map<string, string>();
   for (const m of memberships) {
     // Plain `org:<id>`: every landlord and caretaker of the org sits in it, so only events safe for ALL of
     // them may ever be sent there (nothing is today). Building- or landlord-scoped events use the rooms below.
     if (m.role === 'landlord') {
-      staffRooms.add(rooms.org(m.orgId));
-      staffRooms.add(rooms.orgLandlord(m.orgId));
+      staffRooms.set(rooms.org(m.orgId), m.orgId);
+      staffRooms.set(rooms.orgLandlord(m.orgId), m.orgId);
     } else if (m.role === 'caretaker') {
-      staffRooms.add(rooms.org(m.orgId));
+      staffRooms.set(rooms.org(m.orgId), m.orgId);
       const assignments = await prisma.$tx({ orgId: m.orgId, userId, role: 'caretaker' }, (tx) =>
         tx.caretakerBuilding.findMany({
           where: { orgId: m.orgId, membershipId: m.id },
           select: { buildingId: true },
         }),
       );
-      for (const a of assignments) staffRooms.add(rooms.buildingStaff(a.buildingId));
+      for (const a of assignments) staffRooms.set(rooms.buildingStaff(a.buildingId), m.orgId);
     }
   }
   return staffRooms;
@@ -72,6 +74,7 @@ async function fetchStaffRooms(prisma: Db, userId: string): Promise<Set<string>>
 async function joinStaffRooms(
   prisma: Db,
   socket: {
+    data: Record<string, unknown>;
     join: (room: string) => Promise<void> | void;
     leave: (room: string) => Promise<void> | void;
   },
@@ -82,13 +85,14 @@ async function joinStaffRooms(
     const staffRooms = await fetchStaffRooms(prisma, userId);
     if (staffRooms.size === 0) return;
 
-    for (const room of staffRooms) {
+    for (const [room, orgId] of staffRooms) {
+      trackOrgRoom(socket.data, orgId, room);
       await socket.join(room);
     }
 
     // Re-check after joining to close any concurrent removal/unassignment window
     const stillAllowed = await fetchStaffRooms(prisma, userId);
-    for (const room of staffRooms) {
+    for (const room of staffRooms.keys()) {
       if (!stillAllowed.has(room)) {
         await socket.leave(room);
       }
@@ -123,10 +127,11 @@ async function canJoinRoom(
   userId: string,
   type: 'building' | 'request',
   id: string,
-): Promise<boolean> {
+): Promise<string | null> {
   const memberships = await prisma.$tx({ orgId: null, userId, role: null }, (tx) =>
     tx.membership.findMany({
-      where: { userId, status: 'active' },
+      // A suspended organisation's rooms are closed to all its members.
+      where: { userId, status: 'active', org: { status: 'active' } },
       select: { id: true, orgId: true, role: true },
     }),
   );
@@ -191,10 +196,10 @@ async function canJoinRoom(
       return false;
     });
 
-    if (allowed) return true;
+    if (allowed) return m.orgId;
   }
 
-  return false;
+  return null;
 }
 
 /**
@@ -267,11 +272,12 @@ export async function attachRealtime(server: http.Server, deps: RealtimeDeps) {
       }
 
       try {
-        const allowed = await canJoinRoom(deps.prisma, userId, parsed.data.type, parsed.data.id);
-        if (!allowed) {
+        const roomOrgId = await canJoinRoom(deps.prisma, userId, parsed.data.type, parsed.data.id);
+        if (!roomOrgId) {
           if (typeof ack === 'function') ack({ ok: false, error: 'Forbidden' });
           return;
         }
+        trackOrgRoom(socket.data, roomOrgId, `${parsed.data.type}:${parsed.data.id}`);
         await socket.join(`${parsed.data.type}:${parsed.data.id}`);
         if (typeof ack === 'function') ack({ ok: true });
       } catch (err) {

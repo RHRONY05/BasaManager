@@ -166,7 +166,7 @@ in CI, so docs and code can't drift.
 | Method & path | Auth | Notes |
 |---|---|---|
 | `GET /admin/orgs?cursor=&q=` | A | from `admin_org_overview` view |
-| `POST /admin/orgs/:id/suspend` · `/reactivate` | A | suspend: `{reason}` (3..500), outbox `org.suspended` emails the landlord; reactivate: `{reason?}` (not stored), no email. Wrong state → 409 `INVALID_TRANSITION` |
+| `POST /admin/orgs/:id/suspend` · `/reactivate` | A | suspend: `{reason}` (3..500), outbox `org.suspended` emails the landlord (written in the org-less admin context: `org_id` NULL, `payload.orgId` + `recipientUserIds`; open sockets of the org's members leave its realtime rooms after commit); reactivate: `{reason?}` (not stored), no email. Wrong state → 409 `INVALID_TRANSITION` |
 | `GET /admin/health` | A | job runs (last 50), failed outbox, flagged/stuck intents, counts |
 
 ## Health
@@ -210,7 +210,7 @@ Staff (`landlord`/`caretaker`) sockets auto-join `org:<id>` on connect (and leav
 | `issueReminders` | daily 09:00 | 3 days before, on, +1, +7 days after due → outbox (deduplicated by `(billId, kind)` in Redis + `ON CONFLICT DO NOTHING` on `outbox_reminder_dedupe` index `(payload->>'dedupeKey')`) |
 | `recheckPaymentIntents` | every 10 min | Rule 8.5; `expired` after 24 h |
 | `autoCloseRequests` | daily 01:00 | `resolved` for ≥ 7 days (`now >= resolved_at + 7 d`, the moment the tenant's reopen window ends) → `closed` |
-| `monthlyStatements` | 1st, 06:00 | building statements for last month (queued as `pdf.render`, rendered by `renderStatements`) → `statement.monthly` "statement ready" email linking to `/l/reports` |
+| `monthlyStatements` | 1st, 06:00 | building statements for last month (queued as `pdf.render`, rendered by `renderStatements`) → `statement.monthly` "statement ready" email (payload `{ month, buildingId, buildingName, fileId, link, dedupeKey }`) linking to `/l/reports?statement=<fileId>`, where the page polls and offers that exact PDF; a suspended org's queued `pdf.render` rows stay `pending` and render after reactivation |
 | `retention` | daily 03:30 | documents of leases ended > 365 days, expired tokens/sessions, done outbox > 30 days, retry failed object deletes |
 | `deliverOutbox` | every 15 s | see 02 |
 Each job: Redis lock `lock:job:<name>` (TTL = expected run × 2) + its own DB idempotency, writes `job_runs`.

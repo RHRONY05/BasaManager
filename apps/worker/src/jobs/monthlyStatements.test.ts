@@ -52,6 +52,17 @@ describe('monthlyStatements job', () => {
     const res = await runMonthlyStatements(jobCtx);
     expect(res.statementsQueued).toBe(1);
     expect(fileCreate).toHaveBeenCalledTimes(1);
+    // review B1: the mail row carries the id of the file being rendered and links straight to it
+    const fileId = fileCreate.mock.calls[0]![0].data.id as string;
+    const mailJson = executeRaw.mock.calls[0]!.find(
+      (a: unknown) => typeof a === 'string' && a.includes('"dedupeKey"'),
+    ) as string;
+    expect(JSON.parse(mailJson)).toMatchObject({
+      fileId,
+      link: `/l/reports?statement=${fileId}`,
+      month: '2026-02',
+    });
+    expect(outboxCreateMany.mock.calls[0]![0].data[0].payload.fileId).toBe(fileId);
     expect(outboxCreateMany).toHaveBeenCalledTimes(1);
     expect(jobRunCreate).toHaveBeenCalledWith({
       data: {

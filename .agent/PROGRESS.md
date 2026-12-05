@@ -1152,4 +1152,5 @@ V14: Claude test designer 79 tests first (cf982eb). Hydrogen xhigh built the API
 Tests: unit 1053 ✅ int 740+ ✅ e2e V14 specs + V14 layout ✅ (full e2e 2327/2336 before the fixes) lint ✅ docs ✅
 Commits / PR: #47; V14 PR below
 Problems / surprises: lint's `prettier --check` step was missed in early checks (lead grep only showed ESLint's summary). Hydrogen quota ran out mid-goal.
-Next: V14 PR, Opus review, merge, staging; then V15.
+Review round 1 (Opus): CHANGES (1 blocker, 4 should, 4 nits) -> fixed: statement email links to the PDF (`?statement=<fileId>`), admin suspend/reactivate run org-less, suspended orgs get no realtime rooms, suspended render rows stay pending, `admin_outbox_counts` RLS test, multi-bill statement rows, sequential dashboard queries, admin-with-membership stays on `/a` until an org is picked, V14 screenshots.
+Next: V14 PR, Opus re-review, merge, staging; then V15.

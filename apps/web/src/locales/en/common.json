@@ -1124,6 +1124,8 @@
     "renderReady": "Statement ready to download.",
     "renderFailed": "Could not prepare statement PDF.",
     "downloadPdf": "Download PDF",
+    "emailedStatementTitle": "Your monthly statement",
+    "emailedStatementDesc": "The statement from your email. It stays here for download.",
     "leaseStatementTitle": "Lease statement",
     "leaseStatementDesc": "Full tenant ledger across a chosen date range, including bills, payments and deposits.",
     "leaseLabel": "Lease",

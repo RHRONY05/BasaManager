@@ -130,7 +130,7 @@ describe('renderStatements job', () => {
     expect(emit).toHaveBeenCalledWith('file:ready', { fileId: FILE_ID, kind: 'statement_pdf' });
   });
 
-  it('skips suspended orgs without rendering PDF', async () => {
+  it('puts a row back to pending (not done) when its org was suspended after the claim', async () => {
     const lockedAt = new Date('2026-03-01T06:00:00.000Z');
     const renderPdf = vi.fn();
     const outboxUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
@@ -178,5 +178,86 @@ describe('renderStatements job', () => {
     const stats = await runRenderStatements(jobCtx, { emitter: null, renderPdf });
     expect(stats).toEqual({ claimed: 1, rendered: 0, skipped: 1, failed: 0 });
     expect(renderPdf).not.toHaveBeenCalled();
+    expect(outboxUpdateMany).toHaveBeenCalledTimes(1);
+    expect(outboxUpdateMany.mock.calls[0]![0].data).toEqual({ status: 'pending', lockedAt: null });
+  });
+
+  it('building statement: two bills of one unit in the month add up; tenants and statuses are both listed', async () => {
+    const lockedAt = new Date('2026-03-01T06:00:00.000Z');
+    const renderPdf = vi.fn().mockResolvedValue(Buffer.from('%PDF-1.4 x'));
+    vi.spyOn(storage, 'save').mockResolvedValue(undefined);
+    const bill = (status: string, total: bigint, paid: bigint, name: string) => ({
+      status,
+      totalPoisha: total,
+      paidPoisha: paid,
+      lease: {
+        unitId: 'u1',
+        unit: { label: '1A' },
+        tenants: [{ membership: { user: { fullName: name } } }],
+      },
+    });
+    const db = {
+      $tx: vi.fn().mockImplementation(async (ctx: { orgId: string | null }, fn) => {
+        if (ctx.orgId === null) {
+          return fn({
+            $executeRaw: vi.fn().mockResolvedValue(0),
+            $queryRaw: vi.fn().mockResolvedValue([
+              {
+                id: OUTBOX_ID,
+                orgId: ORG_ID,
+                type: 'pdf.render',
+                payload: {
+                  fileId: FILE_ID,
+                  kind: 'statement_pdf',
+                  buildingId: BUILDING_ID,
+                  month: '2026-02',
+                },
+                status: 'processing',
+                attempts: 0,
+                lockedAt,
+                createdAt: lockedAt,
+              },
+            ]),
+            outboxMessage: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+          });
+        }
+        return fn({
+          organization: { findFirst: vi.fn().mockResolvedValue({ name: 'Alpha Estates', status: 'active' }) },
+          file: {
+            findFirst: vi
+              .fn()
+              .mockResolvedValue({ id: FILE_ID, publicId: 'p', kind: 'statement_pdf', uploadedBy: USER_ID }),
+            updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+          },
+          building: {
+            findFirst: vi.fn().mockResolvedValue({
+              id: BUILDING_ID,
+              name: 'Villa A',
+              address: 'Dhaka',
+              units: [{ id: 'u1', label: '1A', leases: [] }],
+            }),
+          },
+          bill: {
+            findMany: vi
+              .fn()
+              .mockResolvedValue([
+                bill('paid', 600_000n, 600_000n, 'Old Tenant'),
+                bill('issued', 900_000n, 100_000n, 'New Tenant'),
+              ]),
+          },
+        });
+      }),
+    } as unknown as Db;
+
+    await runRenderStatements(
+      { prisma: db, redis: {} as never, logger: pino({ level: 'silent' }), now: () => lockedAt },
+      { emitter: null, renderPdf },
+    );
+    const html = renderPdf.mock.calls[0]![0] as string;
+    expect(html).toContain('Old Tenant, New Tenant');
+    expect(html).toContain('paid, issued');
+    // totals: billed 15,000.00, collected 7,000.00, outstanding 8,000.00 (poisha 1_500_000 / 700_000 / 800_000)
+    expect(html).toMatch(/15,000/);
+    expect(html).toMatch(/8,000/);
   });
 });

@@ -69,6 +69,12 @@ function lockWhere(row: ClaimedRenderRow) {
     : { id: row.id, status: 'processing' as const, lockedAt: row.lockedAt };
 }
 
+/** "a, b" without repeating a value already in the list. */
+function joinUnique(current: string, next: string): string {
+  const parts = current.split(', ');
+  return parts.includes(next) ? current : `${current}, ${next}`;
+}
+
 function getBackoffSeconds(attemptNumber: number): number {
   const index = Math.min(Math.max(0, attemptNumber - 1), BACKOFF_SECONDS.length - 1);
   return BACKOFF_SECONDS[index] ?? 21600;
@@ -91,6 +97,25 @@ async function markDoneCas(
   );
   if (res.count === 0) {
     logger.warn({ outboxId: row.id }, 'Statement render outbox lock lost before marking done');
+    return false;
+  }
+  return true;
+}
+
+/** Gives a claimed row back to the queue unchanged (no attempt counted), e.g. when its org got suspended. */
+async function releaseCas(
+  prisma: JobContext['prisma'],
+  row: ClaimedRenderRow,
+  logger: JobContext['logger'],
+): Promise<boolean> {
+  const res = await prisma.$tx({ orgId: null, userId: WORKER_SYSTEM_USER_ID, role: null }, async (tx) =>
+    tx.outboxMessage.updateMany({
+      where: lockWhere(row),
+      data: { status: 'pending', lockedAt: null },
+    }),
+  );
+  if (res.count === 0) {
+    logger.warn({ outboxId: row.id }, 'Statement render outbox lock lost before release');
     return false;
   }
   return true;
@@ -133,6 +158,10 @@ export async function runRenderStatements(
             AND type = 'pdf.render'
             AND payload->>'kind' = 'statement_pdf'
             AND next_attempt_at <= COALESCE(${explicitNow}::timestamptz, now())
+            -- a suspended org's render stays pending (file placeholder intact) and runs after reactivation
+            AND (org_id IS NULL OR EXISTS (
+              SELECT 1 FROM organizations org WHERE org.id = outbox.org_id AND org.status = 'active'
+            ))
           ORDER BY created_at ASC
           LIMIT ${BATCH_SIZE}
           FOR UPDATE SKIP LOCKED
@@ -191,8 +220,12 @@ export async function runRenderStatements(
               where: { id: orgId },
               select: { name: true, status: true },
             });
-            if (!org || org.status !== 'active') {
+            if (!org) {
               return { skip: true as const };
+            }
+            if (org.status !== 'active') {
+              // suspended after the claim: put the row back instead of finishing it (see claim query)
+              return { defer: true as const };
             }
 
             const file = await tx.file.findFirst({
@@ -292,6 +325,7 @@ export async function runRenderStatements(
                 });
               }
 
+              const seenBillUnits = new Set<string>();
               for (const b of bills) {
                 const billed = Number(b.totalPoisha);
                 const collected = Number(b.paidPoisha);
@@ -299,11 +333,14 @@ export async function runRenderStatements(
                 const existing = rowByUnitId.get(b.lease.unitId);
                 const tenantName = b.lease.tenants[0]?.membership?.user?.fullName ?? 'Tenant';
                 if (existing) {
-                  existing.tenantName = tenantName;
+                  // Two bills in one month (mid-month lease change): add the money, list every tenant and status.
+                  const hadBill = seenBillUnits.has(b.lease.unitId);
+                  existing.tenantName = hadBill ? joinUnique(existing.tenantName, tenantName) : tenantName;
                   existing.billedPoisha += billed;
                   existing.collectedPoisha += collected;
                   existing.outstandingPoisha += outstanding;
-                  existing.billStatus = b.status;
+                  existing.billStatus = hadBill ? joinUnique(existing.billStatus, b.status) : b.status;
+                  seenBillUnits.add(b.lease.unitId);
                 } else {
                   rowByUnitId.set(b.lease.unitId, {
                     unitLabel: b.lease.unit.label,
@@ -313,6 +350,7 @@ export async function runRenderStatements(
                     outstandingPoisha: outstanding,
                     billStatus: b.status,
                   });
+                  seenBillUnits.add(b.lease.unitId);
                 }
               }
 
@@ -458,6 +496,13 @@ export async function runRenderStatements(
             return { skip: false as const, file, notifyUserId, html };
           },
         );
+
+        if ('defer' in prepared) {
+          if (await releaseCas(ctx.prisma, row, ctx.logger)) {
+            stats.skipped++;
+          }
+          continue;
+        }
 
         if (prepared.skip) {
           if (await markDoneCas(ctx.prisma, row, ctx.logger)) {

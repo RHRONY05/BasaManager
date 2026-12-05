@@ -89,6 +89,16 @@ describe('V14: monthlyStatements job (R2)', () => {
     });
     expect(mail.find((m) => m.payload.buildingId === y1)!.org_id).toBe(y.id);
 
+    // review B1: the email must link to the exact PDF the job rendered
+    const mailFull = await q<{
+      payload: { buildingId: string; fileId: string; link: string };
+    }>(`select payload from outbox where type = 'statement.monthly'`);
+    for (const m of mailFull) {
+      const r = render.find((x) => x.payload.buildingId === m.payload.buildingId)!;
+      expect(m.payload.fileId).toBe(r.payload.fileId);
+      expect(m.payload.link).toBe(`/l/reports?statement=${m.payload.fileId}`);
+    }
+
     const runs = await q<{ status: string; details: { statementsQueued: number } }>(
       `select status, details from job_runs where job = 'monthlyStatements'`,
     );
