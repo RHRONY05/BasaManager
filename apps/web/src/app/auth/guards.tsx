@@ -3,6 +3,7 @@ import { Navigate, Outlet, useLocation, useSearchParams } from 'react-router';
 import type { MembershipRole } from '@bm/shared';
 import { useAuth } from './AuthContext';
 import { RouteSkeleton } from '../../components/ui/RouteSkeleton';
+import SuspendedPage from '../../pages/shared/SuspendedPage';
 
 export type AppRole = MembershipRole | 'admin';
 
@@ -99,7 +100,7 @@ export interface RequireRoleProps {
  * If role is not permitted, redirects to homeFor(role).
  */
 export function RequireRole({ roles, children }: RequireRoleProps) {
-  const { status, role } = useAuth();
+  const { status, role, user, activeOrg } = useAuth();
   const location = useLocation();
 
   if (status === 'loading') {
@@ -111,8 +112,16 @@ export function RequireRole({ roles, children }: RequireRoleProps) {
     return <Navigate to={`/login?next=${encodeURIComponent(nextPath)}`} replace />;
   }
 
+  if (roles.includes('admin') && user?.isPlatformAdmin) {
+    return children ? <>{children}</> : <Outlet />;
+  }
+
   if (!role || !roles.includes(role)) {
     return <Navigate to={homeFor(role)} replace />;
+  }
+
+  if (activeOrg?.orgStatus === 'suspended') {
+    return <SuspendedPage />;
   }
 
   return children ? <>{children}</> : <Outlet />;

@@ -249,16 +249,27 @@ export function RealtimeProvider({ children }: RealtimeProviderProps) {
         socket.on('bill:updated', () => {
           void queryClient.invalidateQueries({ queryKey: ['bills'] });
           void queryClient.invalidateQueries({ queryKey: keys.dues() });
+          void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
         });
 
         socket.on('payment:updated', () => {
           void queryClient.invalidateQueries({ queryKey: ['payments'] });
           void queryClient.invalidateQueries({ queryKey: ['bills'] });
           void queryClient.invalidateQueries({ queryKey: keys.dues() });
+          void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
         });
 
         socket.on('notice:posted', () => {
           void queryClient.invalidateQueries({ queryKey: ['notices'] });
+          void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+        });
+
+        socket.on('file:ready', (payload) => {
+          if (payload?.fileId) {
+            void queryClient.invalidateQueries({ queryKey: ['fileUrl', payload.fileId] });
+          } else {
+            void queryClient.invalidateQueries({ queryKey: ['fileUrl'] });
+          }
         });
 
         socket.on('maintenance:updated', (payload) => {
@@ -268,6 +279,7 @@ export function RealtimeProvider({ children }: RealtimeProviderProps) {
             return;
           }
           void queryClient.invalidateQueries({ queryKey: ['maintenance'] });
+          void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
           if (payload?.requestId) {
             void queryClient.invalidateQueries({ queryKey: keys.maintenanceRequest(payload.requestId) });
             setLastMaintenanceUpdate({
@@ -312,7 +324,7 @@ export function RealtimeProvider({ children }: RealtimeProviderProps) {
   const orgId = activeOrg?.orgId ?? null;
   const { data: buildings } = useQuery({
     ...buildingsQueryOptions(orgId),
-    enabled: status === 'signedIn' && Boolean(orgId) && role !== 'admin',
+    enabled: status === 'signedIn' && Boolean(orgId) && role !== 'admin' && activeOrg?.orgStatus !== 'suspended',
   });
 
   const buildingIds = useMemo(

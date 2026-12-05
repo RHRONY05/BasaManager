@@ -172,3 +172,22 @@ export async function clearRateLimits(): Promise<void> {
     await redis.quit();
   }
 }
+
+const ADMIN_HASHED_PW =
+  '$argon2id$v=19$m=65536,t=3,p=4$5NMHEWU/m9aFURYAdOKkag$dBbNwB8LsAt7SUHN8js2R92kmJlYU9/Zr+ffCXnXypY';
+
+/** Creates a verified platform admin user directly in the test DB (never relies on seed data). */
+export async function createPlatformAdmin(
+  o: { email?: string; fullName?: string } = {},
+): Promise<{ email: string; password: string; fullName: string }> {
+  const email = o.email ?? uniqueEmail('admin');
+  const fullName = o.fullName ?? 'Platform Admin';
+  await withOwnerDb(async (db) => {
+    await db.query(
+      `insert into users (email, password_hash, full_name, email_verified_at, is_platform_admin)
+       values ($1, $2, $3, now(), true)`,
+      [email, ADMIN_HASHED_PW, fullName],
+    );
+  });
+  return { email, password: GOOD_PASSWORD, fullName };
+}

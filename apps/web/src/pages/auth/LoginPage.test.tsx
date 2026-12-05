@@ -123,8 +123,10 @@ describe('LoginPage', () => {
       }
       if (path === '/api/me') {
         return {
-          user: { id: 'u1', email: 'test@test.com', fullName: 'User', emailVerified: true },
-          memberships: [{ orgId: 'o1', orgName: 'Org', role: 'landlord', status: 'active' }],
+          user: { id: 'u1', email: 'test@test.com', fullName: 'User', emailVerified: true, isPlatformAdmin: false },
+          memberships: [
+            { orgId: 'o1', orgName: 'Org', role: 'landlord', status: 'active', orgStatus: 'active' },
+          ],
         };
       }
       return {};
