@@ -161,8 +161,7 @@ export interface SeedOptions {
 }
 
 export async function runSeed(options: SeedOptions = {}): Promise<void> {
-  const appEnv =
-    options.appEnv ?? (process.env.APP_ENV as SeedOptions['appEnv'] | undefined) ?? 'dev';
+  const appEnv = options.appEnv ?? (process.env.APP_ENV as SeedOptions['appEnv'] | undefined) ?? 'dev';
   if (appEnv === 'prod') {
     throw new Error('db:seed refuses to run with APP_ENV=prod (demo data is dev/staging only)');
   }

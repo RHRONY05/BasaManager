@@ -14,9 +14,7 @@ export function getPreviousMonthString(currentMonthStr: string): string {
   return `${String(year).padStart(4, '0')}-${String(month - 1).padStart(2, '0')}`;
 }
 
-export async function runMonthlyStatements(
-  ctx: JobContext,
-): Promise<{ statementsQueued: number }> {
+export async function runMonthlyStatements(ctx: JobContext): Promise<{ statementsQueued: number }> {
   const currentDate = ctx.now ? ctx.now() : new Date();
   const { monthStr } = getDhakaDate(currentDate);
   const targetMonth = getPreviousMonthString(monthStr);

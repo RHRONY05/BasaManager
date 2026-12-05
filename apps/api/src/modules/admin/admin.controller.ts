@@ -1,9 +1,5 @@
 import type { Request, Response } from 'express';
-import type {
-  AdminOrgsQuery,
-  ReactivateOrgRequest,
-  SuspendOrgRequest,
-} from '@bm/shared/api/admin';
+import type { AdminOrgsQuery, ReactivateOrgRequest, SuspendOrgRequest } from '@bm/shared/api/admin';
 import { getValidated } from '../../middleware/validate';
 import type { AdminService } from './admin.service';
 

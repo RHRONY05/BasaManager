@@ -24,11 +24,7 @@ export default function TodayPage() {
   const navigate = useNavigate();
 
   const { data: buildings = [], isError: buildingsError, refetch: refetchBuildings } = useBuildings();
-  const {
-    data: dashboard,
-    isPending: dashboardPending,
-    isError: dashboardError,
-  } = useCaretakerDashboard();
+  const { data: dashboard, isPending: dashboardPending, isError: dashboardError } = useCaretakerDashboard();
 
   const { data, isPending, isError, error, refetch, hasNextPage, isFetchingNextPage, fetchNextPage } =
     useMaintenanceRequests({

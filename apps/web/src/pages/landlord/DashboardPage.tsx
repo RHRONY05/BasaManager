@@ -84,10 +84,7 @@ export default function DashboardPage() {
     { status: 'draft', month: selectedMonth },
     { enabled: hasBuildings },
   );
-  const { data: pendingClaims = [] } = usePayments(
-    { status: 'pending_claim' },
-    { enabled: hasBuildings },
-  );
+  const { data: pendingClaims = [] } = usePayments({ status: 'pending_claim' }, { enabled: hasBuildings });
   const { data: requestsData } = useMaintenanceRequests(
     { active: true, limit: 20 },
     { enabled: hasBuildings },
@@ -351,9 +348,7 @@ export default function DashboardPage() {
               </span>
               <span className="kpi__value text-success-text">{formatMoney(dashboard.collectedPoisha)}</span>
               <div className="space-y-1.5">
-                <span className="kpi__meta">
-                  {t('dashboard.ofBilled', { percent: collectedPercent })}
-                </span>
+                <span className="kpi__meta">{t('dashboard.ofBilled', { percent: collectedPercent })}</span>
                 <div className="meter meter--success" aria-hidden="true">
                   <span style={{ width: `${collectedPercent}%` }} />
                 </div>
@@ -532,7 +527,9 @@ export default function DashboardPage() {
               </div>
 
               {prioritizedRequests.length === 0 ? (
-                <div className="card card--tight text-sm text-fg-muted">{t('dashboard.noUrgentRequests')}</div>
+                <div className="card card--tight text-sm text-fg-muted">
+                  {t('dashboard.noUrgentRequests')}
+                </div>
               ) : (
                 <div className="list">
                   {prioritizedRequests.map((req) => (

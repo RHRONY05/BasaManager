@@ -97,13 +97,13 @@ export function AdminLayout() {
           <div className="h-14 px-4 flex items-center justify-between gap-2">
             <PrefetchLink
               to="/a"
-              className="text-base font-bold text-fg min-h-tap flex items-center whitespace-nowrap min-w-0 shrink-0"
+              className="text-base font-bold text-fg min-h-tap flex items-center whitespace-nowrap min-w-0 flex-1"
             >
-              <span title={`${t('appName')} Admin`} className="truncate">
+              <span title={`${t('appName')} Admin`} className="truncate min-w-0">
                 {t('appName')} Admin
               </span>
             </PrefetchLink>
-            <div className="flex items-center gap-1 min-w-0">
+            <div className="flex items-center gap-1 shrink-0">
               <OrgSwitcher />
               <NotificationBell />
               <AccountMenu />

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
 import { auditLayout } from '../helpers/layout-audit';
 import { ROUTE_PATHS } from '../../apps/web/src/lib/router/preload';
@@ -1191,7 +1192,13 @@ test.describe('V14 Dashboards, Reports & Admin Layout Audit', () => {
       await db.query(
         `insert into payments (org_id, lease_id, amount_poisha, method, status, reference, paid_on, submitted_by)
          values ($1, $2, 500000, 'bkash', 'pending_claim', $3, current_date, $4)`,
-        [orgId, lease['id'], STRESS_IDS.unbroken40Char, t['id']],
+        // Unique per beforeAll run (payments_one_claim_per_reference); still one long unbroken token.
+        [
+          orgId,
+          lease['id'],
+          `${STRESS_IDS.unbroken40Char}${randomUUID().replace(/-/g, '').slice(0, 8)}`,
+          t['id'],
+        ],
       );
       await db.query(
         `insert into maintenance_requests (org_id, building_id, unit_id, lease_id, created_by, category, priority, title, description, status, assigned_to)

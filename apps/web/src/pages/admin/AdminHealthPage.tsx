@@ -162,9 +162,7 @@ export default function AdminHealthPage() {
                 <AlertTriangle className="h-4 w-4 text-danger-primary shrink-0" aria-hidden="true" />
                 <span>{t('admin.countOutboxFailed')}</span>
               </span>
-              <span
-                className={`kpi__value ${data.counts.outboxFailed > 0 ? 'text-danger-text' : 'text-fg'}`}
-              >
+              <span className={`kpi__value ${data.counts.outboxFailed > 0 ? 'text-danger-text' : 'text-fg'}`}>
                 {data.counts.outboxFailed}
               </span>
             </div>

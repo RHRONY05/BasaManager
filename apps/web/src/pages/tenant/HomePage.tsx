@@ -203,7 +203,10 @@ export default function HomePage() {
                 <div className="space-y-1 min-w-0">
                   <div className="due-card__meta">
                     <CreditCard className="h-4 w-4 text-accent shrink-0" aria-hidden="true" />
-                    <h2 id="tenant-due-heading" className="text-xs font-bold uppercase tracking-wider text-fg-muted">
+                    <h2
+                      id="tenant-due-heading"
+                      className="text-xs font-bold uppercase tracking-wider text-fg-muted"
+                    >
                       {t('billing.totalDue')}
                     </h2>
                   </div>

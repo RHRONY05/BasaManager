@@ -106,7 +106,9 @@ describe('ReportsService', () => {
     const db = { $tx: vi.fn().mockImplementation(async (_ctx, fn) => fn(mockTx)) } as unknown as Db;
     const service = new ReportsService(db, { APP_ENV: 'test', STORAGE_DRIVER: 'local' });
 
-    await expect(service.queueStatement(CTX, { buildingId: BUILDING_ID, month: '2026-02' })).rejects.toMatchObject({
+    await expect(
+      service.queueStatement(CTX, { buildingId: BUILDING_ID, month: '2026-02' }),
+    ).rejects.toMatchObject({
       code: ErrorCode.NOT_FOUND,
       status: 404,
     });

@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import path from 'node:path';
 import { test, expect } from '@playwright/test';
 import {
   clearRateLimits,
@@ -44,7 +45,17 @@ function runStatementWorkerSync(): void {
   ].join(' ');
   execFileSync('node', ['--import', 'tsx', '--input-type=module', '-e', workerScript], {
     cwd: 'apps/worker',
-    env: process.env,
+    // STORAGE_LOCAL_DIR is relative, so the worker (cwd apps/worker) would write PDFs to a
+    // different folder than the API (cwd apps/api, started by Playwright) serves from.
+    // Point the worker at the API's folder.
+    env: {
+      ...process.env,
+      STORAGE_LOCAL_DIR: path.resolve(
+        process.cwd(),
+        'apps/api',
+        process.env['STORAGE_LOCAL_DIR'] ?? '.data/test-uploads',
+      ),
+    },
     stdio: 'pipe',
   });
 }

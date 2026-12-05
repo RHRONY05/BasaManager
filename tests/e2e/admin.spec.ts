@@ -90,7 +90,8 @@ test.describe('Platform Admin (V14)', () => {
 
     // Search for the created org
     await page.getByTestId('admin-org-search').fill(uniqueOrgName);
-    await expect(page.getByText(uniqueOrgName)).toBeVisible();
+    // Table row (desktop) and card (mobile) both render the name; slug is lowercase.
+    await expect(page.getByText(uniqueOrgName, { exact: true }).filter({ visible: true })).toHaveCount(1);
 
     // Admin must NEVER see bill or payment amounts
     const adminBodyText = await page.locator('main').innerText();
@@ -98,7 +99,11 @@ test.describe('Platform Admin (V14)', () => {
     expect(adminBodyText).not.toContain('45,000');
 
     // 2. Suspend the organisation with required reason
-    await page.locator(`[data-org-id="${orgId}"] [data-action="suspend"]`).filter({ visible: true }).first().click();
+    await page
+      .locator(`[data-org-id="${orgId}"] [data-action="suspend"]`)
+      .filter({ visible: true })
+      .first()
+      .click();
     await expect(page.getByRole('dialog')).toBeVisible();
     await page.getByLabel(/^reason/i).fill('Compliance audit hold');
     await page.getByTestId('confirm-org-action').click();
@@ -108,7 +113,11 @@ test.describe('Platform Admin (V14)', () => {
     ).toBeVisible();
 
     // 3. Visit /a/health
-    await page.getByRole('link', { name: /System health/i }).filter({ visible: true }).first().click();
+    await page
+      .getByRole('link', { name: /System health/i })
+      .filter({ visible: true })
+      .first()
+      .click();
     await expect(page).toHaveURL(/\/a\/health$/);
     await expect(page.getByRole('heading', { name: 'System Health' })).toBeVisible();
     await expect(page.getByTestId('health-counts')).toBeVisible();
@@ -117,7 +126,11 @@ test.describe('Platform Admin (V14)', () => {
     expect(healthBodyText).not.toContain('45,000');
 
     // 4. Reactivate the organisation from /a
-    await page.getByRole('link', { name: /All organisations/i }).filter({ visible: true }).first().click();
+    await page
+      .getByRole('link', { name: /All organisations/i })
+      .filter({ visible: true })
+      .first()
+      .click();
     await expect(page).toHaveURL(/\/a$/);
     await page.getByTestId('admin-org-search').fill(uniqueOrgName);
     await page

@@ -3,11 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { AlertCircle, Building2, CheckCircle2, ChevronDown, Download, FileText } from 'lucide-react';
 import { useBuildings } from '../../lib/api/buildings';
 import { useLeases } from '../../lib/api/leases';
-import {
-  isSignedUrlReady,
-  useCreateStatement,
-  useStatementFileUrl,
-} from '../../lib/api/reports';
+import { isSignedUrlReady, useCreateStatement, useStatementFileUrl } from '../../lib/api/reports';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { ErrorState } from '../../components/ui/ErrorState';
 
@@ -343,9 +339,7 @@ export default function ReportsPage() {
               >
                 <FileText className="h-4 w-4" aria-hidden="true" />
                 <span>
-                  {createLeaseStatement.isPending
-                    ? t('reports.generating')
-                    : t('reports.generateStatement')}
+                  {createLeaseStatement.isPending ? t('reports.generating') : t('reports.generateStatement')}
                 </span>
               </button>
 

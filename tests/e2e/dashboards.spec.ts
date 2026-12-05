@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import {
   clearRateLimits,
@@ -40,6 +41,8 @@ test.describe('Dashboards (V14)', () => {
     const tenantDueEmail = uniqueEmail('tenant-due-dash');
     const tenantPaidEmail = uniqueEmail('tenant-paid-dash');
 
+    // payments_one_claim_per_reference: desktop and mobile share one DB, so make it unique.
+    const claimRef = `BKASH-E2E-${randomUUID().slice(0, 8)}`;
     const thisMonth = currentDhakaMonth();
     const prevMonth = shiftMonth(thisMonth, -1);
 
@@ -138,7 +141,9 @@ test.describe('Dashboards (V14)', () => {
          values ($1, $2, '4A', 4, 'family_flat', 1500000, 'submeter') returning id`,
         [orgId, bld['id']],
       );
-      await db.query(
+      const {
+        rows: [unit4B],
+      } = await db.query(
         `insert into units (org_id, building_id, label, floor, type, default_rent_poisha, electricity_mode)
          values ($1, $2, '4B', 4, 'family_flat', 1200000, 'none') returning id`,
         [orgId, bld['id']],
@@ -164,11 +169,20 @@ test.describe('Dashboards (V14)', () => {
          values ($1, $2, $3, '2025-01-10', 'partially_paid', 1500000, 500000, now(), $4)`,
         [orgId, lease['id'], `${thisMonth}-01`, landlordUserId],
       );
-      // 2) Current month draft (should appear in Needs you, NOT in billed KPI)
+      // 2) Current month draft (should appear in Needs you, NOT in billed KPI).
+      // bills is unique per (org, lease, period_month), so the draft lives on a
+      // second lease: an ended one on the vacant unit 4B (occupancy stays 1 of 2).
+      const {
+        rows: [endedLease],
+      } = await db.query(
+        `insert into leases (org_id, unit_id, start_date, end_date, monthly_rent_poisha, deposit_poisha, status, created_by)
+         values ($1, $2, '2024-01-01', '2024-12-31', 1200000, 0, 'ended', $3) returning id`,
+        [orgId, unit4B['id'], landlordUserId],
+      );
       await db.query(
         `insert into bills (org_id, lease_id, period_month, due_date, status, total_poisha, paid_poisha)
          values ($1, $2, $3, $4, 'draft', 1200000, 0)`,
-        [orgId, lease['id'], `${thisMonth}-01`, `${thisMonth}-10`],
+        [orgId, endedLease['id'], `${thisMonth}-01`, `${thisMonth}-10`],
       );
       // 3) Previous month paid bill
       await db.query(
@@ -180,8 +194,8 @@ test.describe('Dashboards (V14)', () => {
       // Pending payment claim (৳3,000 bKash)
       await db.query(
         `insert into payments (org_id, lease_id, amount_poisha, method, status, reference, paid_on, submitted_by)
-         values ($1, $2, 300000, 'bkash', 'pending_claim', 'BKASH-E2E-1', current_date, $3)`,
-        [orgId, lease['id'], tUser['id']],
+         values ($1, $2, 300000, 'bkash', 'pending_claim', $4, current_date, $3)`,
+        [orgId, lease['id'], tUser['id'], claimRef],
       );
 
       // Assigned urgent maintenance request
@@ -202,8 +216,8 @@ test.describe('Dashboards (V14)', () => {
       const {
         rows: [paidOrg],
       } = await db.query(
-        `insert into organizations (name, slug, status) values ('Zero Dues Org', $1, 'active') returning id`,
-        [`zero-dues-${Date.now()}`],
+        `insert into organizations (name, slug, status, created_by) values ('Zero Dues Org', $1, 'active', $2) returning id`,
+        [`zero-dues-${randomUUID()}`, landlordUserId],
       );
       const {
         rows: [paidTenant],
@@ -258,7 +272,7 @@ test.describe('Dashboards (V14)', () => {
     await expect(page.getByTestId('needs-drafts')).toContainText('1 draft bill waiting');
     await expect(page.getByTestId('needs-claims')).toContainText('1 payment claim waiting');
     await expect(page.getByTestId('needs-requests')).toContainText('1 open request');
-    await expect(page.getByText('BKASH-E2E-1')).toBeVisible();
+    await expect(page.getByText(claimRef)).toBeVisible();
     await expect(page.getByText('Kitchen gas smell')).toBeVisible();
 
     // Accessible table toggle

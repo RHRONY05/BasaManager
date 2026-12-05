@@ -548,7 +548,10 @@ export async function runRenderStatements(
             });
           })
           .catch((updateErr) => {
-            ctx.logger.error({ outboxId: row.id, err: sanitizeError(updateErr) }, 'Failed to update retry state');
+            ctx.logger.error(
+              { outboxId: row.id, err: sanitizeError(updateErr) },
+              'Failed to update retry state',
+            );
           });
       }
     }

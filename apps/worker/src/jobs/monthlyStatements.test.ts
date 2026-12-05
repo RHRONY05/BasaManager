@@ -2,11 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import pino from 'pino';
 import type { Db } from '@bm/api/config/db';
 import type { JobContext } from './index.js';
-import {
-  getPreviousMonthString,
-  monthlyStatementsJob,
-  runMonthlyStatements,
-} from './monthlyStatements.js';
+import { getPreviousMonthString, monthlyStatementsJob, runMonthlyStatements } from './monthlyStatements.js';
 
 describe('monthlyStatements job', () => {
   it('computes previous month cleanly including January -> previous December', () => {

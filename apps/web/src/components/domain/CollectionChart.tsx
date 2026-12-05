@@ -90,7 +90,9 @@ export function CollectionChart({ history, currentMonth }: CollectionChartProps)
           <span className="hidden sm:inline">
             {showTable ? t('dashboard.showAsChart') : t('dashboard.showAsTable')}
           </span>
-          <span className="sm:hidden">{showTable ? t('dashboard.chartShort') : t('dashboard.tableShort')}</span>
+          <span className="sm:hidden">
+            {showTable ? t('dashboard.chartShort') : t('dashboard.tableShort')}
+          </span>
         </button>
       </div>
 

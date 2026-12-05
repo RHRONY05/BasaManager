@@ -40,7 +40,12 @@ describe('renderStatements job', () => {
                 id: OUTBOX_ID,
                 orgId: ORG_ID,
                 type: 'pdf.render',
-                payload: { fileId: FILE_ID, kind: 'statement_pdf', buildingId: BUILDING_ID, month: '2026-02' },
+                payload: {
+                  fileId: FILE_ID,
+                  kind: 'statement_pdf',
+                  buildingId: BUILDING_ID,
+                  month: '2026-02',
+                },
                 status: 'processing',
                 attempts: 0,
                 lockedAt,
@@ -140,7 +145,12 @@ describe('renderStatements job', () => {
                 id: OUTBOX_ID,
                 orgId: ORG_ID,
                 type: 'pdf.render',
-                payload: { fileId: FILE_ID, kind: 'statement_pdf', buildingId: BUILDING_ID, month: '2026-02' },
+                payload: {
+                  fileId: FILE_ID,
+                  kind: 'statement_pdf',
+                  buildingId: BUILDING_ID,
+                  month: '2026-02',
+                },
                 status: 'processing',
                 attempts: 0,
                 lockedAt,
@@ -151,7 +161,9 @@ describe('renderStatements job', () => {
           });
         }
         return fn({
-          organization: { findFirst: vi.fn().mockResolvedValue({ name: 'Suspended Org', status: 'suspended' }) },
+          organization: {
+            findFirst: vi.fn().mockResolvedValue({ name: 'Suspended Org', status: 'suspended' }),
+          },
         });
       }),
     } as unknown as Db;

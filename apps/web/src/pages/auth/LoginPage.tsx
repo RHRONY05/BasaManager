@@ -61,7 +61,13 @@ export default function LoginPage() {
       let role: string | null = null;
       try {
         const meData = await apiFetch<{
-          user: { id: string; email: string; fullName: string; emailVerified: boolean; isPlatformAdmin?: boolean };
+          user: {
+            id: string;
+            email: string;
+            fullName: string;
+            emailVerified: boolean;
+            isPlatformAdmin?: boolean;
+          };
           memberships: {
             orgId: string;
             orgName: string;

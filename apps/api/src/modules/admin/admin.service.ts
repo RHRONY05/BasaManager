@@ -171,96 +171,82 @@ export class AdminService {
     return { items, nextCursor };
   }
 
-  async suspendOrg(
-    adminUserId: string,
-    orgId: string,
-    body: SuspendOrgRequest,
-  ): Promise<AdminOrgStatusDto> {
-    return this.prisma.$tx(
-      { orgId, userId: adminUserId, role: null, isAdmin: true },
-      async (tx: Tx) => {
-        const locked = await tx.$queryRaw<LockedOrgRow[]>`
+  async suspendOrg(adminUserId: string, orgId: string, body: SuspendOrgRequest): Promise<AdminOrgStatusDto> {
+    return this.prisma.$tx({ orgId, userId: adminUserId, role: null, isAdmin: true }, async (tx: Tx) => {
+      const locked = await tx.$queryRaw<LockedOrgRow[]>`
           SELECT id, name, status::text AS status, created_by
           FROM organizations
           WHERE id = ${orgId}::uuid
           FOR UPDATE
         `;
 
-        const org = locked[0];
-        if (!org) {
-          throw ApiError.notFound('Organization not found');
-        }
-        if (org.status === 'suspended') {
-          throw new ApiError(ErrorCode.INVALID_TRANSITION, 'Organization is already suspended');
-        }
+      const org = locked[0];
+      if (!org) {
+        throw ApiError.notFound('Organization not found');
+      }
+      if (org.status === 'suspended') {
+        throw new ApiError(ErrorCode.INVALID_TRANSITION, 'Organization is already suspended');
+      }
 
-        await tx.organization.update({
-          where: { id: orgId },
-          data: { status: 'suspended' },
-        });
+      await tx.organization.update({
+        where: { id: orgId },
+        data: { status: 'suspended' },
+      });
 
-        const activeLandlord = await tx.membership.findFirst({
-          where: { orgId, role: 'landlord', status: 'active' },
-          select: { userId: true },
-        });
-        const recipientUserIds = [activeLandlord?.userId ?? org.created_by];
+      const activeLandlord = await tx.membership.findFirst({
+        where: { orgId, role: 'landlord', status: 'active' },
+        select: { userId: true },
+      });
+      const recipientUserIds = [activeLandlord?.userId ?? org.created_by];
 
-        await tx.outboxMessage.createMany({
-          data: [
-            {
-              orgId,
-              type: 'org.suspended',
-              payload: {
-                reason: body.reason,
-                orgName: org.name,
-                recipientUserIds,
-              },
+      await tx.outboxMessage.createMany({
+        data: [
+          {
+            orgId,
+            type: 'org.suspended',
+            payload: {
+              reason: body.reason,
+              orgName: org.name,
+              recipientUserIds,
             },
-          ],
-        });
+          },
+        ],
+      });
 
-        return {
-          id: orgId,
-          status: 'suspended',
-        };
-      },
-    );
+      return {
+        id: orgId,
+        status: 'suspended',
+      };
+    });
   }
 
-  async reactivateOrg(
-    adminUserId: string,
-    orgId: string,
-    _reason?: string,
-  ): Promise<AdminOrgStatusDto> {
-    return this.prisma.$tx(
-      { orgId, userId: adminUserId, role: null, isAdmin: true },
-      async (tx: Tx) => {
-        const locked = await tx.$queryRaw<LockedOrgRow[]>`
+  async reactivateOrg(adminUserId: string, orgId: string, _reason?: string): Promise<AdminOrgStatusDto> {
+    return this.prisma.$tx({ orgId, userId: adminUserId, role: null, isAdmin: true }, async (tx: Tx) => {
+      const locked = await tx.$queryRaw<LockedOrgRow[]>`
           SELECT id, name, status::text AS status, created_by
           FROM organizations
           WHERE id = ${orgId}::uuid
           FOR UPDATE
         `;
 
-        const org = locked[0];
-        if (!org) {
-          throw ApiError.notFound('Organization not found');
-        }
-        if (org.status !== 'suspended') {
-          throw new ApiError(ErrorCode.INVALID_TRANSITION, 'Organization is not suspended');
-        }
+      const org = locked[0];
+      if (!org) {
+        throw ApiError.notFound('Organization not found');
+      }
+      if (org.status !== 'suspended') {
+        throw new ApiError(ErrorCode.INVALID_TRANSITION, 'Organization is not suspended');
+      }
 
-        await tx.organization.update({
-          where: { id: orgId },
-          data: { status: 'active' },
-        });
+      await tx.organization.update({
+        where: { id: orgId },
+        data: { status: 'active' },
+      });
 
-        return {
-          id: orgId,
-          status: 'active',
-        };
-      },
-    );
+      return {
+        id: orgId,
+        status: 'active',
+      };
+    });
   }
 
   async getHealth(adminUserId: string): Promise<AdminHealthDto> {

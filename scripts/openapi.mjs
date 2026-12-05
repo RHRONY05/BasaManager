@@ -1047,7 +1047,8 @@ registry.registerPath({
   method: 'get',
   path: '/api/dashboard/landlord',
   tags: ['Dashboards'],
-  summary: 'Landlord dashboard summary (monthly billed/collected, arrears, occupancy, open requests, 6m history)',
+  summary:
+    'Landlord dashboard summary (monthly billed/collected, arrears, occupancy, open requests, 6m history)',
   request: {
     query: landlordDashboardQuerySchema,
   },
@@ -1093,7 +1094,8 @@ registry.registerPath({
   method: 'post',
   path: '/api/reports/statements',
   tags: ['Reports'],
-  summary: 'Queue PDF generation for a monthly building statement or lease date-range statement (Landlord only)',
+  summary:
+    'Queue PDF generation for a monthly building statement or lease date-range statement (Landlord only)',
   request: {
     body: { content: json(createStatementRequestSchema) },
   },
@@ -1167,7 +1169,8 @@ registry.registerPath({
   method: 'get',
   path: '/api/admin/health',
   tags: ['Admin'],
-  summary: 'System health overview across jobs, failed outbox, payment intents, and org counts (Platform Admin only)',
+  summary:
+    'System health overview across jobs, failed outbox, payment intents, and org counts (Platform Admin only)',
   responses: {
     200: { description: 'System health overview.', content: json(adminHealthResponseSchema) },
     401: errorResponse('Unauthenticated'),

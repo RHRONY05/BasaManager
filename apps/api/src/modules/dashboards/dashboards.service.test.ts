@@ -100,9 +100,11 @@ describe('DashboardsService', () => {
       unit: { count: vi.fn().mockResolvedValue(2) },
       payment: { count: vi.fn().mockResolvedValue(1) },
       maintenanceRequest: {
-        findMany: vi.fn().mockResolvedValue([
-          { id: 'r1', title: 'Pump', status: 'assigned', priority: 'urgent', buildingId: 'b1' },
-        ]),
+        findMany: vi
+          .fn()
+          .mockResolvedValue([
+            { id: 'r1', title: 'Pump', status: 'assigned', priority: 'urgent', buildingId: 'b1' },
+          ]),
       },
     };
     const db = {

@@ -60,19 +60,23 @@ describe('AdminService', () => {
     ]);
     expect(page1.nextCursor).toBeTruthy();
 
-    await expect(service.listOrgs(ADMIN_ID, { cursor: 'not-valid-base64', limit: 25 })).rejects.toMatchObject({
-      code: ErrorCode.VALIDATION_FAILED,
-      status: 400,
-    });
+    await expect(service.listOrgs(ADMIN_ID, { cursor: 'not-valid-base64', limit: 25 })).rejects.toMatchObject(
+      {
+        code: ErrorCode.VALIDATION_FAILED,
+        status: 400,
+      },
+    );
   });
 
   it('suspends an active org atomically and queues org.suspended outbox to active landlord', async () => {
     const update = vi.fn().mockResolvedValue({});
     const createMany = vi.fn().mockResolvedValue({ count: 1 });
     const mockTx = {
-      $queryRaw: vi.fn().mockResolvedValue([
-        { id: ORG_ID, name: 'Gamma Estates', status: 'active', created_by: LANDLORD_ID },
-      ]),
+      $queryRaw: vi
+        .fn()
+        .mockResolvedValue([
+          { id: ORG_ID, name: 'Gamma Estates', status: 'active', created_by: LANDLORD_ID },
+        ]),
       organization: { update },
       membership: { findFirst: vi.fn().mockResolvedValue({ userId: LANDLORD_ID }) },
       outboxMessage: { createMany },
@@ -104,9 +108,11 @@ describe('AdminService', () => {
 
   it('rejects duplicate suspend and invalid reactivate with 409 INVALID_TRANSITION, and missing org with 404', async () => {
     const mockTxSuspended = {
-      $queryRaw: vi.fn().mockResolvedValue([
-        { id: ORG_ID, name: 'Gamma Estates', status: 'suspended', created_by: LANDLORD_ID },
-      ]),
+      $queryRaw: vi
+        .fn()
+        .mockResolvedValue([
+          { id: ORG_ID, name: 'Gamma Estates', status: 'suspended', created_by: LANDLORD_ID },
+        ]),
     };
     const dbSuspended = {
       $tx: vi.fn().mockImplementation(async (_ctx, fn) => fn(mockTxSuspended)),
@@ -119,9 +125,11 @@ describe('AdminService', () => {
     });
 
     const mockTxActive = {
-      $queryRaw: vi.fn().mockResolvedValue([
-        { id: ORG_ID, name: 'Gamma Estates', status: 'active', created_by: LANDLORD_ID },
-      ]),
+      $queryRaw: vi
+        .fn()
+        .mockResolvedValue([
+          { id: ORG_ID, name: 'Gamma Estates', status: 'active', created_by: LANDLORD_ID },
+        ]),
     };
     const dbActive = {
       $tx: vi.fn().mockImplementation(async (_ctx, fn) => fn(mockTxActive)),
@@ -148,9 +156,11 @@ describe('AdminService', () => {
   it('reactivates a suspended org cleanly without queued emails', async () => {
     const update = vi.fn().mockResolvedValue({});
     const mockTx = {
-      $queryRaw: vi.fn().mockResolvedValue([
-        { id: ORG_ID, name: 'Gamma Estates', status: 'suspended', created_by: LANDLORD_ID },
-      ]),
+      $queryRaw: vi
+        .fn()
+        .mockResolvedValue([
+          { id: ORG_ID, name: 'Gamma Estates', status: 'suspended', created_by: LANDLORD_ID },
+        ]),
       organization: { update },
     };
     const db = { $tx: vi.fn().mockImplementation(async (_ctx, fn) => fn(mockTx)) } as unknown as Db;

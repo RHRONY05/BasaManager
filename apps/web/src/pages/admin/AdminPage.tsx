@@ -236,9 +236,7 @@ export default function AdminPage() {
                     </td>
                     <td>
                       <span
-                        className={`badge ${
-                          org.status === 'suspended' ? 'badge--danger' : 'badge--success'
-                        }`}
+                        className={`badge ${org.status === 'suspended' ? 'badge--danger' : 'badge--success'}`}
                       >
                         {org.status === 'suspended' ? t('admin.statusSuspended') : t('admin.statusActive')}
                       </span>
@@ -368,11 +366,7 @@ export default function AdminPage() {
           aria-modal="true"
           aria-labelledby={dialogTitleId}
         >
-          <div
-            className="scrim"
-            onClick={() => !isMutating && setActionTarget(null)}
-            aria-hidden="true"
-          />
+          <div className="scrim" onClick={() => !isMutating && setActionTarget(null)} aria-hidden="true" />
           <div className="dialog z-50">
             <div className="flex items-start justify-between gap-3">
               <div className="space-y-1 min-w-0">
@@ -399,9 +393,7 @@ export default function AdminPage() {
             <form className="form" onSubmit={(e) => void handleConfirmAction(e)}>
               <div className="field">
                 <label className="label" htmlFor={reasonId}>
-                  {actionTarget.mode === 'suspend'
-                    ? t('admin.reasonLabel')
-                    : t('admin.reasonOptionalLabel')}
+                  {actionTarget.mode === 'suspend' ? t('admin.reasonLabel') : t('admin.reasonOptionalLabel')}
                 </label>
                 <textarea
                   id={reasonId}

@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1700 900" width="1700" height="900" font-family="'Segoe UI', Inter, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1f1f1f"/>
+    </marker>
+  </defs>
+
+  <rect width="1700" height="900" fill="#ffffff"/>
+
+  <!-- Title & Subtitle -->
+  <text x="40" y="52" font-size="28" font-weight="700" fill="#1f1f1f">Admin &amp; Suspension, level 1</text>
+  <text x="40" y="82" font-size="16" fill="#3a3a3a">Admin routes, SQL view queries, atomic suspend/reactivate transactions, and runtime enforcement across API and worker.</text>
+
+  <!-- Legend -->
+  <g font-size="15" fill="#3a3a3a">
+    <line x1="1120" y1="36" x2="1180" y2="36" stroke="#1f1f1f" stroke-width="2.4" marker-end="url(#arrow)"/>
+    <text x="1192" y="41">call / read</text>
+    <line x1="1120" y1="64" x2="1180" y2="64" stroke="#1f1f1f" stroke-width="2.4" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <text x="1192" y="69">write / async deliver</text>
+    <rect x="1365" y="24" width="26" height="18" rx="3" fill="#FEC8C3"/><text x="1400" y="39">people / external</text>
+    <rect x="1540" y="24" width="26" height="18" rx="7" fill="#BFE3FD"/><text x="1575" y="39">our code</text>
+    <circle cx="1378" cy="64" r="9" fill="#E3CCFD"/><text x="1400" y="69">data store</text>
+    <rect x="1540" y="55" width="26" height="18" rx="3" fill="#C9F2D6"/><text x="1575" y="69">output</text>
+  </g>
+
+  <!-- Section Headers -->
+  <text x="45" y="114" font-size="15" font-weight="700" fill="#3a3a3a">ADMIN REQUEST PATH (apps/api/src/modules/admin · NO X-Org-Id HEADER)</text>
+  <text x="45" y="370" font-size="15" font-weight="700" fill="#3a3a3a">DATABASE VIEWS, RLS BOUNDARY &amp; SUSPENSION ENFORCEMENT</text>
+
+  <!-- Arrows (drawn first) -->
+  <g fill="none" stroke="#1f1f1f" stroke-width="2.4">
+    <!-- Top row left to right -->
+    <path d="M275,192 H391" marker-end="url(#arrow)"/>
+    <path d="M665,192 H781" marker-end="url(#arrow)"/>
+    <path d="M1070,192 H1196" marker-end="url(#arrow)"/>
+
+    <!-- AdminService ($tx) x=[785..1070] down to views & tables -->
+    <!-- To 3 Admin Views (cx=530, cy=505, r=84; right edge x=614): elbow from (840,255) down to y=505 -> (614,505) -->
+    <path d="M840,255 V493 Q840,505 828,505 H618" marker-end="url(#arrow)"/>
+    <!-- To organizations & outbox (cx=950, cy=505, r=84; top edge y=421) -->
+    <path d="M950,255 V417" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <!-- Direct query attempt to 20 Org Tables (cx=530, cy=765, r=82; right edge x=612): elbow from x=798 -> y=765 -> x=612 -->
+    <path d="M798,255 V753 Q798,765 786,765 H616" marker-end="url(#arrow)"/>
+
+    <!-- organizations & outbox (cx=950, cy=505, r=84 -> right x=1034, bottom y=589) -->
+    <!-- Right to Enforcement Layer (x=1200, y=505) -->
+    <path d="M1034,505 H1196" marker-end="url(#arrow)"/>
+    <!-- Down-right to Landlord Email Output (x=1200, y=765): from (950,589) down to y=765 -> (1196,765) -->
+    <path d="M950,589 V753 Q950,765 962,765 H1196" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+
+    <!-- Enforcement Layer (x=1340, y=570) down to Landlord Email (skip/deliver rule) or arrow back to Suspended UI -->
+    <path d="M1340,570 V706" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+  </g>
+
+  <!-- Arrow Labels -->
+  <g font-size="14" fill="#1f1f1f" text-anchor="middle">
+    <text x="333" y="180" font-weight="700">JWT cookie</text>
+    <text x="723" y="180" font-weight="700">admin ok</text>
+    <text x="1133" y="180" font-weight="700">list / health</text>
+
+    <text x="725" y="493">SELECT (safe views)</text>
+    <text x="964" y="340" text-anchor="start">FOR UPDATE + outbox</text>
+    <text x="698" y="753">0 rows (org_isolation)</text>
+    <text x="1115" y="493">status = 'suspended'</text>
+    <text x="1080" y="753">deliverOutbox (except skip)</text>
+    <text x="1352" y="644" text-anchor="start">allow org.suspended only</text>
+  </g>
+
+  <!-- Top Row Boxes -->
+  <rect x="45" y="135" width="230" height="115" rx="6" fill="#FEC8C3"/>
+  <text x="160" y="172" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">Admin (PWA)</text>
+  <text x="160" y="200" font-size="13" fill="#3a3a3a" text-anchor="middle">/a &amp; /a/health</text>
+  <text x="160" y="222" font-size="13" fill="#3a3a3a" text-anchor="middle">GET /api/me -> isPlatformAdmin</text>
+
+  <rect x="395" y="130" width="270" height="125" rx="14" fill="#BFE3FD"/>
+  <text x="530" y="168" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">Auth &amp; Admin Guard</text>
+  <text x="530" y="196" font-size="13" fill="#3a3a3a" text-anchor="middle">requireUser (401)</text>
+  <text x="530" y="218" font-size="13" fill="#3a3a3a" text-anchor="middle">requirePlatformAdmin (403)</text>
+  <text x="530" y="240" font-size="13" fill="#3a3a3a" text-anchor="middle">No createRequireMembership</text>
+
+  <rect x="785" y="130" width="285" height="125" rx="14" fill="#BFE3FD"/>
+  <text x="928" y="168" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">AdminService ($tx)</text>
+  <text x="928" y="196" font-size="13" fill="#3a3a3a" text-anchor="middle">listOrgs · getHealth</text>
+  <text x="928" y="218" font-size="13" fill="#3a3a3a" text-anchor="middle">suspendOrg · reactivateOrg</text>
+  <text x="928" y="240" font-size="13" fill="#3a3a3a" text-anchor="middle">Sets isAdmin: true, orgId: null</text>
+
+  <rect x="1200" y="135" width="275" height="115" rx="6" fill="#C9F2D6"/>
+  <text x="1338" y="172" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">Admin Metadata JSON</text>
+  <text x="1338" y="200" font-size="13" fill="#3a3a3a" text-anchor="middle">Orgs: building/unit/lease/member</text>
+  <text x="1338" y="222" font-size="13" fill="#3a3a3a" text-anchor="middle">Health: jobs, failed, intents</text>
+
+  <!-- Middle / Bottom Row -->
+  <circle cx="530" cy="505" r="84" fill="#E3CCFD"/>
+  <text x="530" y="491" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">3 Admin Views</text>
+  <text x="530" y="516" font-size="13" fill="#3a3a3a" text-anchor="middle">overview · health</text>
+  <text x="530" y="536" font-size="13" fill="#3a3a3a" text-anchor="middle">outbox_counts</text>
+
+  <circle cx="950" cy="505" r="84" fill="#E3CCFD"/>
+  <text x="950" y="491" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">orgs &amp; outbox</text>
+  <text x="950" y="516" font-size="13" fill="#3a3a3a" text-anchor="middle">active &lt;-&gt; suspended</text>
+  <text x="950" y="536" font-size="13" fill="#3a3a3a" text-anchor="middle">org.suspended row</text>
+
+  <rect x="1200" y="440" width="275" height="130" rx="14" fill="#BFE3FD"/>
+  <text x="1338" y="476" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">Enforcement Layer</text>
+  <text x="1338" y="504" font-size="13" fill="#3a3a3a" text-anchor="middle">API: 423 ORG_SUSPENDED</text>
+  <text x="1338" y="526" font-size="13" fill="#3a3a3a" text-anchor="middle">Web: RequireRole -> SuspendedPage</text>
+  <text x="1338" y="548" font-size="13" fill="#3a3a3a" text-anchor="middle">Worker: cron jobs skip suspended</text>
+
+  <circle cx="530" cy="765" r="82" fill="#E3CCFD"/>
+  <text x="530" y="751" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">20 Org Tables</text>
+  <text x="530" y="776" font-size="13" fill="#3a3a3a" text-anchor="middle">bills · payments · docs</text>
+  <text x="530" y="796" font-size="13" fill="#3a3a3a" text-anchor="middle">RLS blocks admin read</text>
+
+  <rect x="1200" y="710" width="275" height="110" rx="6" fill="#C9F2D6"/>
+  <text x="1338" y="746" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">Email &amp; In-App Notice</text>
+  <text x="1338" y="774" font-size="13" fill="#3a3a3a" text-anchor="middle">Landlord receives org.suspended</text>
+  <text x="1338" y="796" font-size="13" fill="#3a3a3a" text-anchor="middle">Locked pref · reactivate = silent</text>
+</svg>

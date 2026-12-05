@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  escapeHtml,
-  renderBuildingStatementHtml,
-  renderLeaseStatementHtml,
-} from './statement.template.js';
+import { escapeHtml, renderBuildingStatementHtml, renderLeaseStatementHtml } from './statement.template.js';
 
 describe('Statement PDF templates', () => {
   it('escapes HTML special characters safely', () => {

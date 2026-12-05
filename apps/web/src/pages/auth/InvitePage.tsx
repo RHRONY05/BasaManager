@@ -202,7 +202,10 @@ export default function InvitePage() {
             memberships?: Array<{ role: AppRole; status: string }>;
           }>('/api/me');
           const active = meData?.memberships?.find((m) => m.status === 'active');
-          role = active?.role ?? meData?.memberships?.[0]?.role ?? (meData?.user?.isPlatformAdmin ? 'admin' : null);
+          role =
+            active?.role ??
+            meData?.memberships?.[0]?.role ??
+            (meData?.user?.isPlatformAdmin ? 'admin' : null);
         } catch {
           // Fallback
         }
@@ -295,7 +298,8 @@ export default function InvitePage() {
           memberships?: Array<{ role: AppRole; status: string }>;
         }>('/api/me');
         const active = meData?.memberships?.find((m) => m.status === 'active');
-        role = active?.role ?? meData?.memberships?.[0]?.role ?? (meData?.user?.isPlatformAdmin ? 'admin' : null);
+        role =
+          active?.role ?? meData?.memberships?.[0]?.role ?? (meData?.user?.isPlatformAdmin ? 'admin' : null);
       } catch {
         // Fallback
       }

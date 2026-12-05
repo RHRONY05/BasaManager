@@ -18,7 +18,13 @@ describe('shared admin schemas', () => {
 
   it('enforces suspend reason bounds and optional reactivate body', () => {
     expect(suspendOrgRequestSchema.safeParse({ reason: 'Unpaid subscription' }).success).toBe(true);
-    for (const body of [{}, { reason: '' }, { reason: 'ab' }, { reason: '   ' }, { reason: 'x'.repeat(501) }]) {
+    for (const body of [
+      {},
+      { reason: '' },
+      { reason: 'ab' },
+      { reason: '   ' },
+      { reason: 'x'.repeat(501) },
+    ]) {
       expect(suspendOrgRequestSchema.safeParse(body).success).toBe(false);
     }
     expect(reactivateOrgRequestSchema.parse(undefined)).toEqual({});

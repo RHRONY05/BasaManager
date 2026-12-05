@@ -5,9 +5,9 @@ const VALID_UUID = '00000000-0000-4000-8000-000000000001';
 
 describe('shared reports schemas', () => {
   it('accepts a valid building monthly statement request or lease date-range request', () => {
-    expect(
-      createStatementRequestSchema.safeParse({ buildingId: VALID_UUID, month: '2026-02' }).success,
-    ).toBe(true);
+    expect(createStatementRequestSchema.safeParse({ buildingId: VALID_UUID, month: '2026-02' }).success).toBe(
+      true,
+    );
     expect(
       createStatementRequestSchema.safeParse({
         leaseId: VALID_UUID,

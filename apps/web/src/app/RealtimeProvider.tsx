@@ -324,7 +324,8 @@ export function RealtimeProvider({ children }: RealtimeProviderProps) {
   const orgId = activeOrg?.orgId ?? null;
   const { data: buildings } = useQuery({
     ...buildingsQueryOptions(orgId),
-    enabled: status === 'signedIn' && Boolean(orgId) && role !== 'admin' && activeOrg?.orgStatus !== 'suspended',
+    enabled:
+      status === 'signedIn' && Boolean(orgId) && role !== 'admin' && activeOrg?.orgStatus !== 'suspended',
   });
 
   const buildingIds = useMemo(

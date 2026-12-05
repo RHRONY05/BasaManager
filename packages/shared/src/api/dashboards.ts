@@ -2,9 +2,7 @@ import { z } from 'zod';
 import { maintenancePrioritySchema, maintenanceStatusSchema } from '../enums';
 import { dataEnvelope, uuidSchema } from './common';
 
-export const yearMonthSchema = z
-  .string()
-  .regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Month must be in YYYY-MM format');
+export const yearMonthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Month must be in YYYY-MM format');
 export type YearMonth = z.infer<typeof yearMonthSchema>;
 
 export const landlordDashboardQuerySchema = z.object({
