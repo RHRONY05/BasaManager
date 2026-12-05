@@ -85,6 +85,7 @@ describe('MaintenancePage', () => {
       },
       role: 'landlord',
       switchOrg: vi.fn(),
+      switchToAdmin: vi.fn(),
       signOut: vi.fn(),
     });
   });
@@ -352,6 +353,7 @@ describe('MaintenancePage', () => {
       },
       role: 'caretaker',
       switchOrg: vi.fn(),
+      switchToAdmin: vi.fn(),
       signOut: vi.fn(),
     });
 

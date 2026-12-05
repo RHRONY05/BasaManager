@@ -37,6 +37,7 @@ describe('InvitePage', () => {
       activeOrg: null,
       role: null,
       switchOrg: vi.fn(),
+      switchToAdmin: vi.fn(),
       signOut: vi.fn(),
     });
 
@@ -83,6 +84,7 @@ describe('InvitePage', () => {
       activeOrg: null,
       role: null,
       switchOrg: vi.fn(),
+      switchToAdmin: vi.fn(),
       signOut: mockSignOut,
     });
 
@@ -121,6 +123,7 @@ describe('InvitePage', () => {
       activeOrg: null,
       role: null,
       switchOrg: vi.fn(),
+      switchToAdmin: vi.fn(),
       signOut: vi.fn(),
     });
 
@@ -184,6 +187,7 @@ describe('InvitePage', () => {
       activeOrg: null,
       role: null,
       switchOrg: vi.fn(),
+      switchToAdmin: vi.fn(),
       signOut: vi.fn(),
     });
 

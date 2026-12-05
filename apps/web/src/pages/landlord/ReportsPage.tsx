@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { uuidSchema } from '@bm/shared/api/common';
 import { AlertCircle, Building2, CheckCircle2, ChevronDown, Download, FileText } from 'lucide-react';
+import { useAuth } from '../../app/auth/AuthContext';
 import { useBuildings } from '../../lib/api/buildings';
 import { useLeases } from '../../lib/api/leases';
 import { isSignedUrlReady, useCreateStatement, useStatementFileUrl } from '../../lib/api/reports';
@@ -32,7 +33,19 @@ export default function ReportsPage() {
   const [searchParams] = useSearchParams();
   const linked = uuidSchema.safeParse(searchParams.get('statement'));
   const linkedFileId = linked.success ? linked.data : null;
-  const linkedFileUrl = useStatementFileUrl(linkedFileId);
+  // The link also names the organisation (&org=<orgId>): switch to it when the user is a member of it, else ignore.
+  const { memberships, activeOrg, switchOrg } = useAuth();
+  const linkedOrg = uuidSchema.safeParse(searchParams.get('org'));
+  const linkedOrgId =
+    linkedFileId && linkedOrg.success && memberships.some((m) => m.orgId === linkedOrg.data)
+      ? linkedOrg.data
+      : null;
+  const mustSwitchOrg = linkedOrgId !== null && linkedOrgId !== activeOrg?.orgId;
+  useEffect(() => {
+    if (mustSwitchOrg && linkedOrgId) switchOrg(linkedOrgId);
+  }, [mustSwitchOrg, linkedOrgId, switchOrg]);
+  // Do not poll the file until the right organisation is active (a wrong-org poll would 404 into "render failed").
+  const linkedFileUrl = useStatementFileUrl(mustSwitchOrg ? null : linkedFileId);
   const linkedReady = isSignedUrlReady(linkedFileUrl.data) ? linkedFileUrl.data : null;
 
   const {

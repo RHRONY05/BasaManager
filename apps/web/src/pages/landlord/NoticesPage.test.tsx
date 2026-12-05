@@ -83,6 +83,7 @@ describe('Staff NoticesPage', () => {
       },
       role,
       switchOrg: vi.fn(),
+      switchToAdmin: vi.fn(),
       signOut: vi.fn().mockResolvedValue(undefined),
     });
 

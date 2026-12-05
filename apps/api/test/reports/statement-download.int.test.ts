@@ -69,6 +69,42 @@ describe('V14: statement download readiness (GET /api/files/:id/url)', () => {
     expect(ready.status).toBe(200);
   });
 
+  it('review round 2: a render that exhausts its attempts retires the placeholder so the file answers 404', async () => {
+    const queued = await landlord.agent
+      .post('/api/reports/statements')
+      .send({ buildingId: bld, month: '2026-02' });
+    const fileId = queued.body.data.fileId as string;
+    expect((await landlord.agent.get(`/api/files/${fileId}/url`)).status).toBe(202);
+
+    let clock = Date.now();
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      clock += 24 * 60 * 60 * 1000; // past every backoff step
+      const stats = await runRenderStatements(
+        {
+          prisma: workerPrisma,
+          redis: {} as never,
+          logger: pino({ level: 'silent' }),
+          env: { APP_ENV: 'test', STORAGE_DRIVER: 'local' },
+          now: () => new Date(clock),
+        },
+        {
+          emitter: null,
+          renderPdf: async () => {
+            throw new Error('chromium crashed');
+          },
+        },
+      );
+      expect(stats).toMatchObject({ claimed: 1, failed: 1 });
+      if (attempt < 5) {
+        expect((await landlord.agent.get(`/api/files/${fileId}/url`)).status).toBe(202);
+      }
+    }
+
+    const [row] = await q<{ status: string }>(`select status from outbox where type = 'pdf.render'`);
+    expect(row!.status).toBe('failed');
+    expect((await landlord.agent.get(`/api/files/${fileId}/url`)).status).toBe(404);
+  });
+
   it('returns 202 rendering before the worker fills the file row and 200 signed URL afterward', async () => {
     const queued = await landlord.agent
       .post('/api/reports/statements')

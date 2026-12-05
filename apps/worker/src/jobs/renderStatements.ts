@@ -598,6 +598,27 @@ export async function runRenderStatements(
               'Failed to update retry state',
             );
           });
+
+        if (exhausted) {
+          // Permanent failure: soft-delete the 0-byte placeholder so GET /files/:id/url answers 404 (the web shows
+          // "render failed") instead of 202 "rendering" forever.
+          const failedFileId = (row.payload as { fileId?: unknown } | null)?.fileId;
+          if (row.orgId && typeof failedFileId === 'string') {
+            await ctx.prisma
+              .$tx({ orgId: row.orgId, userId: WORKER_SYSTEM_USER_ID, role: null }, async (tx) => {
+                await tx.file.updateMany({
+                  where: { id: failedFileId, orgId: row.orgId!, deletedAt: null, sizeBytes: 0 },
+                  data: { deletedAt: now },
+                });
+              })
+              .catch((delErr) => {
+                ctx.logger.error(
+                  { outboxId: row.id, fileId: failedFileId, err: sanitizeError(delErr) },
+                  'Failed to retire placeholder file after exhausted render',
+                );
+              });
+          }
+        }
       }
     }
   } finally {

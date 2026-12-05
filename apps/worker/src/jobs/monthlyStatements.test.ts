@@ -59,7 +59,7 @@ describe('monthlyStatements job', () => {
     ) as string;
     expect(JSON.parse(mailJson)).toMatchObject({
       fileId,
-      link: `/l/reports?statement=${fileId}`,
+      link: `/l/reports?statement=${fileId}&org=o1`,
       month: '2026-02',
     });
     expect(outboxCreateMany.mock.calls[0]![0].data[0].payload.fileId).toBe(fileId);

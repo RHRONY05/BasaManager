@@ -5,6 +5,20 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import ReportsPage from './ReportsPage';
 import * as ClientModule from '../../lib/api/client';
 
+const ORG_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const ORG_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const auth = vi.hoisted(() => ({ switchOrg: vi.fn(), activeOrgId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' }));
+vi.mock('../../app/auth/AuthContext', () => ({
+  useAuth: () => ({
+    memberships: [
+      { orgId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', role: 'landlord' },
+      { orgId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', role: 'landlord' },
+    ],
+    activeOrg: { orgId: auth.activeOrgId, role: 'landlord' },
+    switchOrg: auth.switchOrg,
+  }),
+}));
+
 const bldId = '22222222-2222-4222-8222-222222222222';
 const leaseId = '55555555-5555-4555-8555-555555555555';
 const fileId = '99999999-9999-4999-8999-999999999999';
@@ -15,6 +29,8 @@ describe('ReportsPage', () => {
 
   beforeEach(() => {
     vi.restoreAllMocks();
+    auth.switchOrg.mockClear();
+    auth.activeOrgId = ORG_A;
     queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
     });
@@ -180,5 +196,37 @@ describe('ReportsPage', () => {
     await waitFor(() => expect(apiSpy).toHaveBeenCalled());
     expect(screen.queryByTestId('linked-statement')).toBeNull();
     expect(apiSpy).not.toHaveBeenCalledWith(expect.stringContaining('/api/files/'), expect.anything());
+  });
+
+  it('review round 2: ?org=<orgId> of another membership switches to it and holds the poll until then', async () => {
+    const apiSpy = vi.spyOn(ClientModule, 'apiFetch').mockResolvedValue([]);
+    renderPage(`/l/reports?statement=${fileId}&org=${ORG_B}`);
+    await waitFor(() => expect(auth.switchOrg).toHaveBeenCalledWith(ORG_B));
+    expect(apiSpy).not.toHaveBeenCalledWith(expect.stringContaining('/api/files/'), expect.anything());
+  });
+
+  it('review round 2: ?org= of an organisation the user is not a member of is ignored', async () => {
+    vi.spyOn(ClientModule, 'apiFetch').mockResolvedValue([]);
+    renderPage(`/l/reports?statement=${fileId}&org=cccccccc-cccc-4ccc-8ccc-cccccccccccc`);
+    await waitFor(() => expect(screen.getByTestId('linked-statement')).toBeInTheDocument());
+    expect(auth.switchOrg).not.toHaveBeenCalled();
+  });
+
+  it('review round 2: a retired (404) statement file shows "render failed" and stops polling', async () => {
+    let urlCalls = 0;
+    vi.spyOn(ClientModule, 'apiFetch').mockImplementation(async (url) => {
+      const path = String(url);
+      if (path.startsWith(`/api/files/${fileId}/url`)) {
+        urlCalls += 1;
+        throw new Error('File not found');
+      }
+      return [];
+    });
+    renderPage(`/l/reports?statement=${fileId}`);
+    await waitFor(() =>
+      expect(screen.getByTestId('linked-statement')).toHaveTextContent(/could not prepare/i),
+    );
+    await new Promise((r) => setTimeout(r, 1300));
+    expect(urlCalls).toBe(1);
   });
 });

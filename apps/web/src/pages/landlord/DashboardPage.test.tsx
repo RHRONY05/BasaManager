@@ -80,6 +80,7 @@ describe('DashboardPage', () => {
       },
       role: 'landlord',
       switchOrg: vi.fn(),
+      switchToAdmin: vi.fn(),
       signOut: vi.fn(),
     });
   });

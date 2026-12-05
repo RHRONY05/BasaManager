@@ -62,7 +62,7 @@ export async function runMonthlyStatements(ctx: JobContext): Promise<{ statement
             buildingId: building.id,
             buildingName: building.name,
             fileId,
-            link: `/l/reports?statement=${fileId}`,
+            link: `/l/reports?statement=${fileId}&org=${building.orgId}`,
             dedupeKey,
           });
 

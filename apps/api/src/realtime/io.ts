@@ -278,7 +278,16 @@ export async function attachRealtime(server: http.Server, deps: RealtimeDeps) {
           return;
         }
         trackOrgRoom(socket.data, roomOrgId, `${parsed.data.type}:${parsed.data.id}`);
-        await socket.join(`${parsed.data.type}:${parsed.data.id}`);
+        const room = `${parsed.data.type}:${parsed.data.id}`;
+        await socket.join(room);
+        // Re-check after joining: a suspension that committed between the check and the join would otherwise leave
+        // this socket in the room until it reconnects.
+        const stillAllowed = await canJoinRoom(deps.prisma, userId, parsed.data.type, parsed.data.id);
+        if (!stillAllowed) {
+          await socket.leave(room);
+          if (typeof ack === 'function') ack({ ok: false, error: 'Forbidden' });
+          return;
+        }
         if (typeof ack === 'function') ack({ ok: true });
       } catch (err) {
         deps.logger?.warn({ err, userId, room: parsed.data }, 'room:join failed');

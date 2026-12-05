@@ -95,6 +95,7 @@ describe('RequestDetailPage', () => {
       },
       role: 'tenant',
       switchOrg: vi.fn(),
+      switchToAdmin: vi.fn(),
       signOut: vi.fn(),
     });
   });

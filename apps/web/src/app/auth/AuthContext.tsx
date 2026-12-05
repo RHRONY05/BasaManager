@@ -27,6 +27,8 @@ export interface AuthContextValue {
   activeOrg: UserMembership | null;
   role: AppRole | null;
   switchOrg: (orgId: string) => void;
+  /** Platform admins only: go back to the admin console (role `admin`) without reloading. */
+  switchToAdmin: () => void;
   signOut: () => Promise<void>;
 }
 
@@ -117,6 +119,10 @@ export function AuthProvider({ children, onNavigateToLogin }: AuthProviderProps)
     [memberships, queryClient],
   );
 
+  const switchToAdmin = useCallback(() => {
+    setPickedOrg(false);
+  }, []);
+
   const signOut = useCallback(async () => {
     try {
       const endpoint = await unsubscribeFromPush();
@@ -192,9 +198,10 @@ export function AuthProvider({ children, onNavigateToLogin }: AuthProviderProps)
       activeOrg,
       role,
       switchOrg,
+      switchToAdmin,
       signOut,
     }),
-    [status, user, memberships, activeOrg, role, switchOrg, signOut],
+    [status, user, memberships, activeOrg, role, switchOrg, switchToAdmin, signOut],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

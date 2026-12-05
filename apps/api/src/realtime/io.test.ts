@@ -206,6 +206,7 @@ describe('attachRealtime', () => {
       const caretakerAssignFind = vi
         .fn()
         .mockResolvedValueOnce({ buildingId: BLDG_ID })
+        .mockResolvedValueOnce({ buildingId: BLDG_ID }) // the post-join re-check
         .mockResolvedValueOnce(null);
       const txCaretaker = vi.fn(async (ctx: { orgId: string | null }, fn) => {
         if (ctx.orgId === null) {
@@ -394,10 +395,12 @@ describe('attachRealtime', () => {
       const leaseTenantFindFirst = vi
         .fn()
         .mockResolvedValueOnce({ leaseId: LEASE_ID })
+        .mockResolvedValueOnce({ leaseId: LEASE_ID }) // the post-join re-check
         .mockResolvedValueOnce(null);
       const caretakerBuildingFindFirst = vi
         .fn()
         .mockResolvedValueOnce({ buildingId: BLDG_ID })
+        .mockResolvedValueOnce({ buildingId: BLDG_ID }) // the post-join re-check
         .mockResolvedValueOnce(null);
 
       // Tenant: allowed on own lease, denied on other lease
@@ -505,6 +508,35 @@ describe('attachRealtime', () => {
           where: { userId: USER_ID, status: 'active', org: { status: 'active' } },
         }),
       );
+    });
+
+    it('review round 2: room:join leaves the room again when the org was suspended during the join', async () => {
+      let suspended = false;
+      const tx = vi.fn(async (ctx: { orgId: string | null }, fn) => {
+        if (ctx.orgId === null) {
+          return fn({
+            membership: {
+              findMany: vi
+                .fn()
+                .mockImplementation(async () =>
+                  suspended ? [] : [{ id: MEM_ID, orgId: ORG_ID, role: 'landlord' }],
+                ),
+            },
+          });
+        }
+        return fn({ building: { findFirst: vi.fn().mockResolvedValue({ id: BLDG_ID }) } });
+      });
+      await attachRealtime({} as http.Server, makeDeps(tx));
+      const s = makeSock();
+      s.data.userId = USER_ID;
+      state.onConn!(s);
+      s.join.mockImplementation(async (room: string) => {
+        if (room === `building:${BLDG_ID}`) suspended = true; // the suspension commits during the join
+      });
+      const ack = vi.fn();
+      await s.trigger('room:join', { type: 'building', id: BLDG_ID }, ack);
+      expect(s.leave).toHaveBeenCalledWith(`building:${BLDG_ID}`);
+      expect(ack).toHaveBeenCalledWith({ ok: false, error: 'Forbidden' });
     });
 
     it('leaves room on room:leave', async () => {

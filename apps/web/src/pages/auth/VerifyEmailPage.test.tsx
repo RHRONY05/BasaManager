@@ -29,6 +29,7 @@ describe('VerifyEmailPage', () => {
       activeOrg: null,
       role: null,
       switchOrg: vi.fn(),
+      switchToAdmin: vi.fn(),
       signOut: vi.fn(),
     });
 
@@ -54,6 +55,7 @@ describe('VerifyEmailPage', () => {
       activeOrg: null,
       role: null,
       switchOrg: vi.fn(),
+      switchToAdmin: vi.fn(),
       signOut: vi.fn(),
     });
 
