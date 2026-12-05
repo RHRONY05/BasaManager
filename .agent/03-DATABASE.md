@@ -195,11 +195,14 @@ create policy no_caretaker on documents as restrictive
 -- files: nor the stored object behind a document (other kinds stay visible to caretakers)
 create policy no_caretaker_documents on files as restrictive
   using (kind <> 'document' or coalesce(nullif(current_setting('app.role', true), ''), '') <> 'caretaker');
--- notifications: own rows only (no org_isolation: permissive policies are OR-ed); writes can't tag another org
+-- notifications: own rows only (no org_isolation: permissive policies are OR-ed). The API reads and updates
+-- them with no org context (per user, across orgs), so own_rows checks user_id only; the "an insert can't
+-- tag another org" rule is a separate RESTRICTIVE insert-only policy (migration 20261205000000).
 create policy own_rows on notifications
   using (user_id = nullif(current_setting('app.user_id', true), '')::uuid)
-  with check (user_id = nullif(current_setting('app.user_id', true), '')::uuid
-              and (org_id is null or org_id = nullif(current_setting('app.org_id', true), '')::uuid));
+  with check (user_id = nullif(current_setting('app.user_id', true), '')::uuid);
+create policy insert_own_org on notifications as restrictive for insert
+  with check (org_id is null or org_id = nullif(current_setting('app.org_id', true), '')::uuid);
 -- memberships: with NO org context, a signed-in user may READ their own memberships in every org
 -- (OR-ed with org_isolation; inside org A only A's rows are visible)
 create policy own_memberships on memberships for select

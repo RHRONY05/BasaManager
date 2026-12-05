@@ -159,6 +159,44 @@ describe('V11: notifications, preferences, push subscriptions & outbox atomicity
     });
   });
 
+  describe('org-scoped notifications (regression: mark-read returned 500 on a row with an org_id)', () => {
+    it('marks an org-tagged notification read, and read-all clears org-tagged rows from several orgs', async () => {
+      const orgOne = await makeOrg();
+      const orgTwo = await makeOrg();
+      const n1 = await insertNotification({ userId: userA.id, orgId: orgOne.id, title: 'Org one' });
+      const n2 = await insertNotification({ userId: userA.id, orgId: orgTwo.id, title: 'Org two' });
+      const n3 = await insertNotification({ userId: userA.id, orgId: orgOne.id, title: 'Org one b' });
+
+      const read = await agentA.post(`/api/notifications/${n1}/read`).send({});
+      expect(read.status).toBe(200);
+      expect(read.body.data.id).toBe(n1);
+      expect(read.body.data.readAt).not.toBeNull();
+      expect((await agentA.get('/api/notifications/unread-count')).body.data.count).toBe(2);
+
+      const all = await agentA.post('/api/notifications/read-all').send({});
+      expect(all.status).toBe(200);
+      expect(all.body.data.updated).toBe(2);
+      expect((await agentA.get('/api/notifications/unread-count')).body.data.count).toBe(0);
+      const rows = await q<{ id: string; read_at: Date | null }>(
+        `select id, read_at from notifications where id = any($1)`,
+        [[n1, n2, n3]],
+      );
+      expect(rows.every((r) => r.read_at !== null)).toBe(true);
+    });
+
+    it('still refuses to insert a notification tagged with another org than the transaction context', async () => {
+      const orgOne = await makeOrg();
+      const orgTwo = await makeOrg();
+      await expect(
+        ctx.prisma.$tx({ orgId: orgOne.id, userId: userA.id, role: null }, (tx) =>
+          tx.notification.create({
+            data: { userId: userA.id, orgId: orgTwo.id, type: 'bill.issued', title: 'x' },
+          }),
+        ),
+      ).rejects.toThrow(/row-level security/);
+    });
+  });
+
   describe('cursor pagination & N+1 query count', () => {
     it('paginates deterministically across ties in createdAt with no skips or duplicates', async () => {
       const sameTime = new Date('2026-04-02T10:00:00.000Z');

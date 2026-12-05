@@ -181,7 +181,12 @@ test.describe('Notifications, Outbox, Real-time Bell & Preferences (V11)', () =>
 
       const row = tenantPage.locator('[data-testid^="notification-row-"]').first();
       await expect(row).toBeVisible();
+      // The click must really mark it read on the server (a 500 here was hidden by the optimistic count).
+      const markReadResponse = tenantPage.waitForResponse(
+        (r) => /\/api\/notifications\/[^/]+\/read$/.test(r.url()) && r.request().method() === 'POST',
+      );
       await row.click();
+      expect((await markReadResponse).status()).toBe(200);
 
       await expect(tenantPage).toHaveURL(new RegExp(`/t/bills/${billId}$`));
       await expect(tenantPage.getByTestId('notification-bell-count')).toHaveCount(0, { timeout: 5000 });
