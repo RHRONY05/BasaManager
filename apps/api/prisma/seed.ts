@@ -22,6 +22,7 @@ import {
   createOrg,
   createUnit,
   createLease,
+  seedMaintenanceRequests,
   upsertUser,
   type BuildingInput,
   type UnitInput,
@@ -149,9 +150,9 @@ async function main(): Promise<void> {
 
     // The new org's id must be the transaction's app.org_id, or the org_self_insert policy refuses the insert.
     const orgId = newId();
-    await db.$tx({ orgId, userId: landlordId, role: 'landlord' }, async (tx) => {
+    const seedContext = await db.$tx({ orgId, userId: landlordId, role: 'landlord' }, async (tx) => {
       await createOrg(tx, { id: orgId, name: 'Rahman Properties', slug: DEMO_ORG_SLUG, isDemo: true, createdBy: landlordId });
-      await addMember(tx, orgId, landlordId, 'landlord');
+      const landlordMembership = await addMember(tx, orgId, landlordId, 'landlord');
       const caretakerMembership = await addMember(tx, orgId, caretakerId, 'caretaker');
       const tenantMemberships: string[] = [];
       for (const id of tenantIds) {
@@ -169,7 +170,7 @@ async function main(): Promise<void> {
       // V7: 8 active leases across the 10 units (5 in Villa, 3 in Tower; Villa 3B & Tower 4-R1 vacant)
       const startDate = new Date('2026-01-01');
       // 5 Villa leases
-      await createLease(tx, orgId, {
+      const villaLease1 = await createLease(tx, orgId, {
         unitId: villaUnitIds[0]!,
         tenantMembershipId: tenantMemberships[0]!,
         startDate,
@@ -180,7 +181,7 @@ async function main(): Promise<void> {
         createdBy: landlordId,
         charges: villaCharges,
       });
-      await createLease(tx, orgId, {
+      const villaLease2 = await createLease(tx, orgId, {
         unitId: villaUnitIds[1]!,
         tenantMembershipId: tenantMemberships[1]!,
         startDate,
@@ -191,7 +192,7 @@ async function main(): Promise<void> {
         createdBy: landlordId,
         charges: villaCharges,
       });
-      await createLease(tx, orgId, {
+      const villaLease3 = await createLease(tx, orgId, {
         unitId: villaUnitIds[2]!,
         tenantMembershipId: tenantMemberships[2]!,
         startDate,
@@ -202,7 +203,7 @@ async function main(): Promise<void> {
         createdBy: landlordId,
         charges: villaCharges,
       });
-      await createLease(tx, orgId, {
+      const villaLease4 = await createLease(tx, orgId, {
         unitId: villaUnitIds[3]!,
         tenantMembershipId: tenantMemberships[3]!,
         startDate,
@@ -213,7 +214,7 @@ async function main(): Promise<void> {
         createdBy: landlordId,
         charges: villaCharges,
       });
-      await createLease(tx, orgId, {
+      const villaLease5 = await createLease(tx, orgId, {
         unitId: villaUnitIds[4]!,
         tenantMembershipId: tenantMemberships[4]!,
         startDate,
@@ -225,7 +226,7 @@ async function main(): Promise<void> {
         charges: villaCharges,
       });
       // 3 Tower leases
-      await createLease(tx, orgId, {
+      const towerLease1 = await createLease(tx, orgId, {
         unitId: towerUnitIds[0]!,
         tenantMembershipId: tenantMemberships[5]!,
         startDate,
@@ -236,7 +237,7 @@ async function main(): Promise<void> {
         createdBy: landlordId,
         charges: [towerCharges[0]!],
       });
-      await createLease(tx, orgId, {
+      const towerLease2 = await createLease(tx, orgId, {
         unitId: towerUnitIds[1]!,
         tenantMembershipId: tenantMemberships[6]!,
         startDate,
@@ -247,7 +248,7 @@ async function main(): Promise<void> {
         createdBy: landlordId,
         charges: towerCharges,
       });
-      await createLease(tx, orgId, {
+      const towerLease3 = await createLease(tx, orgId, {
         unitId: towerUnitIds[2]!,
         tenantMembershipId: tenantMemberships[7]!,
         startDate,
@@ -258,10 +259,38 @@ async function main(): Promise<void> {
         createdBy: landlordId,
         charges: towerCharges,
       });
+
+      return {
+        landlordMembership,
+        caretakerMembership,
+        villaLeases: [
+          { leaseId: villaLease1, userId: tenantIds[0]!, membershipId: tenantMemberships[0]! },
+          { leaseId: villaLease2, userId: tenantIds[1]!, membershipId: tenantMemberships[1]! },
+          { leaseId: villaLease3, userId: tenantIds[2]!, membershipId: tenantMemberships[2]! },
+          { leaseId: villaLease4, userId: tenantIds[3]!, membershipId: tenantMemberships[3]! },
+          { leaseId: villaLease5, userId: tenantIds[4]!, membershipId: tenantMemberships[4]! },
+        ],
+        towerLeases: [
+          { leaseId: towerLease1, userId: tenantIds[5]!, membershipId: tenantMemberships[5]! },
+          { leaseId: towerLease2, userId: tenantIds[6]!, membershipId: tenantMemberships[6]! },
+          { leaseId: towerLease3, userId: tenantIds[7]!, membershipId: tenantMemberships[7]! },
+        ],
+      };
     }, { timeout: 30_000 }); // prettier-ignore
 
+    await seedMaintenanceRequests(db, {
+      orgId,
+      landlordUserId: landlordId,
+      landlordMembershipId: seedContext.landlordMembership,
+      caretakerUserId: caretakerId,
+      caretakerMembershipId: seedContext.caretakerMembership,
+      villaLeases: seedContext.villaLeases,
+      towerLeases: seedContext.towerLeases,
+    });
+
+    const unitCount = VILLA_UNITS.length + TOWER_UNITS.length;
     say(
-      `created "Rahman Properties" (${orgId}): ${userCount} users, 2 buildings, ${VILLA_UNITS.length + TOWER_UNITS.length} units, 8 active leases.`,
+      `created "Rahman Properties" (${orgId}): ${userCount} users, 2 buildings, ${unitCount} units, 8 active leases, 5 maintenance requests.`,
     );
   } finally {
     await db.$disconnect();

@@ -1,24 +1,41 @@
 import { useState } from 'react';
-import { useParams } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight, User, Plus, Mail, RefreshCw, FileText } from 'lucide-react';
 import { useLease, useResendInvite } from '../../lib/api/leases';
+import { useMaintenanceRequests } from '../../lib/api/maintenance';
+import { RequestCard } from '../../components/domain/RequestCard';
 import { RecordDepositDialog } from './RecordDepositDialog';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { ErrorState } from '../../components/ui/ErrorState';
+import { EmptyState } from '../../components/ui/EmptyState';
 import { PrefetchLink } from '../../lib/router/PrefetchLink';
 import { formatMoney } from '../../lib/format';
 
 export default function LeaseDetailPage() {
   const { id = '' } = useParams<{ id: string }>();
+  const navigate = useNavigate();
   const { t } = useTranslation();
 
   const { data: lease, isPending, isError, error, refetch } = useLease(id);
   const resendMutation = useResendInvite(id);
 
-  const [activeTab, setActiveTab] = useState<'overview' | 'history'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'requests' | 'history'>('overview');
   const [isDepositDialogOpen, setIsDepositDialogOpen] = useState(false);
   const [resendSuccess, setResendSuccess] = useState(false);
+
+  const {
+    data: maintenanceData,
+    isPending: requestsPending,
+    isError: requestsError,
+    error: requestsErr,
+    refetch: refetchRequests,
+  } = useMaintenanceRequests(
+    { buildingId: lease?.unit?.buildingId, limit: 100 },
+    { enabled: Boolean(lease?.unit?.buildingId) && activeTab === 'requests' },
+  );
+
+  const leaseRequests = (maintenanceData?.pages.flatMap((p) => p.data) ?? []).filter((r) => r.leaseId === id);
 
   if (isError) {
     return <ErrorState message={error?.message ?? t('status.error')} onRetry={() => void refetch()} />;
@@ -166,26 +183,31 @@ export default function LeaseDetailPage() {
       )}
 
       {/* Navigation Tabs */}
-      <div className="flex border-b border-border gap-2 sm:gap-4">
+      <div className="tabs" role="tablist" data-scroll-x>
         <button
           type="button"
+          role="tab"
+          aria-selected={activeTab === 'overview'}
           onClick={() => setActiveTab('overview')}
-          className={`min-h-tap px-3 py-2.5 text-sm font-semibold transition-colors border-b-2 flex items-center justify-center ${
-            activeTab === 'overview'
-              ? 'border-accent text-accent'
-              : 'border-transparent text-fg-muted hover:text-fg'
-          }`}
+          className="tab"
         >
           {t('leases.overviewTab')}
         </button>
         <button
           type="button"
+          role="tab"
+          aria-selected={activeTab === 'requests'}
+          onClick={() => setActiveTab('requests')}
+          className="tab"
+        >
+          {t('leases.requestsTab')}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'history'}
           onClick={() => setActiveTab('history')}
-          className={`min-h-tap px-3 py-2.5 text-sm font-semibold transition-colors border-b-2 flex items-center justify-center ${
-            activeTab === 'history'
-              ? 'border-accent text-accent'
-              : 'border-transparent text-fg-muted hover:text-fg'
-          }`}
+          className="tab"
         >
           {t('leases.historyTab')}
         </button>
@@ -352,6 +374,31 @@ export default function LeaseDetailPage() {
             </div>
           </div>
         </>
+      ) : activeTab === 'requests' ? (
+        /* Requests Tab */
+        <div className="space-y-4">
+          {requestsPending ? (
+            <div data-skeleton aria-busy="true" className="list">
+              <Skeleton className="h-16 w-full" />
+              <Skeleton className="h-16 w-full" />
+            </div>
+          ) : requestsError ? (
+            <ErrorState message={requestsErr?.message} onRetry={() => void refetchRequests()} />
+          ) : leaseRequests.length === 0 ? (
+            <EmptyState title={t('leases.noRequestsForLease')} />
+          ) : (
+            <div className="list" aria-label={t('leases.requestsTab')}>
+              {leaseRequests.map((req) => (
+                <RequestCard
+                  key={req.id}
+                  request={req}
+                  variant="row"
+                  onSelect={(reqId) => navigate(`/l/maintenance?request=${encodeURIComponent(reqId)}`)}
+                />
+              ))}
+            </div>
+          )}
+        </div>
       ) : (
         /* History Tab */
         <div className="card min-w-0">

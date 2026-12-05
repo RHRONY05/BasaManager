@@ -24,4 +24,7 @@ export const keys = {
     filters ? (['notifications', 'list', filters] as const) : (['notifications', 'list'] as const),
   unreadNotificationCount: () => ['notifications', 'unread-count'] as const,
   notificationPreferences: () => ['notification-preferences'] as const,
+  maintenanceRequests: (filters?: Record<string, unknown>) =>
+    filters ? (['maintenance', 'list', filters] as const) : (['maintenance', 'list'] as const),
+  maintenanceRequest: (id: string) => ['maintenance', 'detail', id] as const,
 };

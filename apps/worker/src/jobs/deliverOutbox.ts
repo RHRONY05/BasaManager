@@ -98,6 +98,7 @@ interface RecipientTarget {
   userId: string | null;
   email: string | null;
   fullName: string | null;
+  role?: string;
   linkOverride?: string;
 }
 
@@ -489,6 +490,7 @@ async function resolveStaffForBuilding(
       userId: m.user.id,
       email: m.user.email,
       fullName: m.user.fullName,
+      role: m.role,
       linkOverride: m.role === 'caretaker' ? '/c/payments' : '/l/payments',
     });
   }
@@ -947,15 +949,42 @@ async function resolveDeliveryPlan(
         assigneeUserId = req.assignee?.userId;
       }
 
+      const maintenanceStaffLink = (role: string | undefined): string =>
+        `${role === 'caretaker' ? '/c' : '/l'}/maintenance${requestId ? `?request=${requestId}` : ''}`;
+
       let recipients: RecipientTarget[];
       if (explicitUserIds.length > 0) {
         recipients = await resolveUsersByIds(ctx.prisma, explicitUserIds, effectiveOrgId);
       } else if (row.type === 'maintenance.created') {
         recipients = await resolveStaffForBuilding(ctx.prisma, effectiveOrgId, buildingId);
-        recipients = recipients.map((r) => ({ ...r, linkOverride: '/l/maintenance' }));
+        recipients = recipients.map((r) => ({ ...r, linkOverride: maintenanceStaffLink(r.role) }));
       } else {
         const ids = [createdBy, assigneeUserId].filter((v): v is string => Boolean(v));
         recipients = await resolveUsersByIds(ctx.prisma, ids, effectiveOrgId);
+      }
+
+      if (explicitUserIds.length > 0 || row.type !== 'maintenance.created') {
+        const userIds = recipients.map((r) => r.userId).filter((id): id is string => Boolean(id));
+        if (userIds.length > 0) {
+          const memberships = await ctx.prisma.$tx(
+            { orgId: effectiveOrgId, userId: WORKER_SYSTEM_USER_ID, role: null },
+            async (tx) =>
+              tx.membership.findMany({
+                where: { orgId: effectiveOrgId, userId: { in: userIds }, status: 'active' },
+                select: { userId: true, role: true },
+              }),
+          );
+          if (Array.isArray(memberships) && memberships.length > 0) {
+            const roleByUserId = new Map(memberships.map((m) => [m.userId, m.role]));
+            recipients = recipients.map((r) => {
+              const role = r.role ?? (r.userId ? roleByUserId.get(r.userId) : undefined);
+              if (role === 'caretaker' || role === 'landlord') {
+                return { ...r, linkOverride: maintenanceStaffLink(role) };
+              }
+              return r;
+            });
+          }
+        }
       }
 
       const title =

@@ -52,7 +52,7 @@ in CI, so docs and code can't drift.
 | `GET /auth/google/callback` | public | code, state | Link / create / accept invite; redirect to app | redirect to `/login?error=google_failed` |
 | `GET /invites/:token` | public | — | Invite preview: org name, role, inviter, email (masked), `emailMatchesCurrentUser`, `userExists` | `TOKEN_INVALID` |
 | `POST /invites/:token/accept` | public or user | `{password?, fullName?}` | New user: create + verify (email proven by the link) + membership. Existing user: verify password + login protections (lockout, active account) + join membership. Signed-in user: email must match | `INVITE_EMAIL_MISMATCH`, `TOKEN_INVALID`, `CONFLICT`, `ACCOUNT_LOCKED` |
-| `GET /me` | user | — | `{user, memberships:[{orgId, orgName, role, status}]}` | — |
+| `GET /me` | user | — | `{user, memberships:[{membershipId, orgId, orgName, role, status}]}` | — |
 | `PATCH /me` | user | `{fullName?, phone?}` | | |
 | `POST /me/change-password` | user | `{currentPassword, newPassword}` | Revokes other sessions | `INVALID_CREDENTIALS` |
 | `DELETE /me` | user | `{password or googleReauth}` | A8 deletion flow (03) | `LANDLORD_MUST_TRANSFER` |
@@ -128,10 +128,10 @@ in CI, so docs and code can't drift.
 | Method & path | Auth | Notes |
 |---|---|---|
 | `POST /maintenance` | T(own lease) | `{leaseId, category, priority, title, description, photoFileIds (≤3)}` |
-| `GET /maintenance?status=&buildingId=&priority=&assignedToMe=` | L, C, T(own) | |
+| `GET /maintenance?status=&active=&buildingId=&priority=&assignedToMe=` | L, C, T(own) | `active=true` → status in open, assigned, in_progress, resolved (`status` wins if both given) |
 | `GET /maintenance/:id` | L, C, T(own) | with events timeline |
 | `POST /maintenance/:id/assign` | L, C | `{membershipId}` caretaker of that building |
-| `POST /maintenance/:id/status` | L, C (forward), T (`closed` from `resolved`, `reopen` within 7 days) | invalid transition → `CONFLICT` `INVALID_TRANSITION` |
+| `POST /maintenance/:id/status` | L, C (forward), T (`closed` from `resolved`, `reopen` within 7 days) | `{to: 'in_progress'\|'resolved'\|'closed'\|'open', note?}`; one step forward at a time (staff: `assigned→in_progress→resolved→closed`); `to:'open'` from `resolved` is the tenant's reopen; `assigned` only via `/assign`; reopen clears the assignee. Invalid transition → `CONFLICT` `INVALID_TRANSITION` |
 | `POST /maintenance/:id/comments` | L, C, T(own) | `{body, fileId?}` |
 
 ## Notices, documents, files
@@ -198,7 +198,7 @@ Staff (`landlord`/`caretaker`) sockets auto-join `org:<id>` on connect (and leav
 `user.verify_email`, `user.password_reset`, `user.security_alert`, `invite.sent`, `bill.issued`,
 `bill.reminder` (`{billId, kind:'before'|'due'|'overdue1'|'overdue7'}`), `bill.late_fee`,
 `payment.claim_submitted`, `payment.confirmed`, `payment.rejected`, `payment.voided`,
-`maintenance.created`, `maintenance.updated`, `notice.posted`, `lease.ended`, `org.suspended`,
+`maintenance.created`, `maintenance.updated` (staff links by role: `/l/maintenance?request=<id>` for landlords, `/c/maintenance?request=<id>` for caretakers), `notice.posted`, `lease.ended`, `org.suspended`,
 `statement.monthly`, `pdf.render`.
 
 ## Scheduled jobs (worker, Asia/Dhaka)
@@ -208,7 +208,7 @@ Staff (`landlord`/`caretaker`) sockets auto-join `org:<id>` on connect (and leav
 | `applyLateFees` | daily 00:20 | Rule 4 |
 | `issueReminders` | daily 09:00 | 3 days before, on, +1, +7 days after due → outbox (deduplicated by `(billId, kind)` in Redis + `ON CONFLICT DO NOTHING` on `outbox_reminder_dedupe` index `(payload->>'dedupeKey')`) |
 | `recheckPaymentIntents` | every 10 min | Rule 8.5; `expired` after 24 h |
-| `autoCloseRequests` | daily 01:00 | `resolved` > 7 days → `closed` |
+| `autoCloseRequests` | daily 01:00 | `resolved` for ≥ 7 days (`now >= resolved_at + 7 d`, the moment the tenant's reopen window ends) → `closed` |
 | `monthlyStatements` | 1st, 06:00 | building statements for last month → email landlords |
 | `retention` | daily 03:30 | documents of leases ended > 365 days, expired tokens/sessions, done outbox > 30 days, retry failed object deletes |
 | `deliverOutbox` | every 15 s | see 02 |

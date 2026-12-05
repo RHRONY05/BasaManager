@@ -93,6 +93,7 @@ export type UserProfile = z.infer<typeof userProfileSchema>;
 
 export const userMembershipSchema = z
   .object({
+    membershipId: uuidSchema,
     orgId: uuidSchema,
     orgName: z.string(),
     role: membershipRoleSchema,

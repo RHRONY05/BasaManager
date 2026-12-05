@@ -13,6 +13,7 @@ import { NotificationBell } from '../../components/ui/NotificationBell';
 export function TenantLayout() {
   const location = useLocation();
   const { t } = useTranslation();
+  const isFocusedFlow = location.pathname === '/t/requests/new';
 
   const navItems = useMemo(
     () => [
@@ -26,7 +27,7 @@ export function TenantLayout() {
   );
 
   useEffect(() => {
-    idlePreloadRoutes(navItems.map((item) => item.to));
+    idlePreloadRoutes([...navItems.map((item) => item.to), '/t/requests/new']);
   }, [navItems]);
 
   return (
@@ -80,38 +81,47 @@ export function TenantLayout() {
       </header>
 
       {/* Centred Column (≤ 720 px) */}
-      <main className="flex-1 w-full max-w-content mx-auto p-4 sm:p-6 min-w-0 pb-24 md:pb-6">
-        <Suspense key={location.pathname} fallback={<RouteSkeleton />}>
+      <main
+        className={`flex-1 w-full max-w-content mx-auto p-4 sm:p-6 min-w-0 md:pb-6 ${
+          isFocusedFlow ? 'pb-28' : 'pb-24'
+        }`}
+      >
+        <Suspense
+          key={location.pathname}
+          fallback={<RouteSkeleton title={isFocusedFlow ? t('maintenance.newRequest') : undefined} />}
+        >
           <Outlet />
         </Suspense>
       </main>
 
-      {/* Mobile Bottom Tab Bar (< md, 5 items) */}
-      <nav
-        data-bottom-nav
-        className="fixed bottom-0 left-0 right-0 z-40 bg-surface border-t border-border min-h-bottom-nav pb-[env(safe-area-inset-bottom)] md:hidden flex items-stretch"
-      >
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          return (
-            <PrefetchLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              className={({ isActive }) =>
-                `flex-1 basis-0 min-w-0 min-h-bottom-nav flex flex-col items-center justify-center p-1 text-center whitespace-nowrap transition-colors ${
-                  isActive ? 'text-accent font-medium' : 'text-fg-muted hover:text-fg'
-                }`
-              }
-            >
-              <Icon className="h-5 w-5 shrink-0 mb-1" aria-hidden="true" />
-              <span title={item.label} className="text-xs truncate max-w-full block leading-none">
-                {item.label}
-              </span>
-            </PrefetchLink>
-          );
-        })}
-      </nav>
+      {/* Mobile Bottom Tab Bar (< md, 5 items) — omitted on focused flows */}
+      {!isFocusedFlow && (
+        <nav
+          data-bottom-nav
+          className="fixed bottom-0 left-0 right-0 z-40 bg-surface border-t border-border min-h-bottom-nav pb-[env(safe-area-inset-bottom)] md:hidden flex items-stretch"
+        >
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            return (
+              <PrefetchLink
+                key={item.to}
+                to={item.to}
+                end={item.end}
+                className={({ isActive }) =>
+                  `flex-1 basis-0 min-w-0 min-h-bottom-nav flex flex-col items-center justify-center p-1 text-center whitespace-nowrap transition-colors ${
+                    isActive ? 'text-accent font-medium' : 'text-fg-muted hover:text-fg'
+                  }`
+                }
+              >
+                <Icon className="h-5 w-5 shrink-0 mb-1" aria-hidden="true" />
+                <span title={item.label} className="text-xs truncate max-w-full block leading-none">
+                  {item.label}
+                </span>
+              </PrefetchLink>
+            );
+          })}
+        </nav>
+      )}
     </div>
   );
 }

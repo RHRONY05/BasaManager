@@ -132,9 +132,9 @@ export default function TenantLeasePage() {
 
       {/* Monthly Recurring Charges Breakdown */}
       <div className="card">
-        <div className="card__head flex items-center justify-between">
+        <div className="card__head flex-wrap">
           <h2 className="card__title">{t('tenantPortal.chargesBreakdown')}</h2>
-          <span className="text-xs font-semibold num text-fg">
+          <span className="text-xs font-semibold num text-fg shrink-0">
             {t('leases.totalRecurring', { amount: formatMoney(totalCharges) })}
           </span>
         </div>

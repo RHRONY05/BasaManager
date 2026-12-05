@@ -64,3 +64,25 @@ export async function leaveOrgRoom(userId: string, orgId: string): Promise<void>
   if (!ioInstance) return;
   await ioInstance.in(`user:${userId}`).socketsLeave(`org:${orgId}`);
 }
+
+export interface MaintenanceUpdatedPayload {
+  requestId: string;
+  buildingId: string;
+  status: string;
+  eventId: string;
+}
+
+/**
+ * Emits maintenance:updated to the request room and its building room after commit.
+ */
+export function emitMaintenanceUpdated(payload: MaintenanceUpdatedPayload): void {
+  if (!ioInstance) return;
+  ioInstance
+    .to(`request:${payload.requestId}`)
+    .to(`building:${payload.buildingId}`)
+    .emit('maintenance:updated', {
+      requestId: payload.requestId,
+      status: payload.status,
+      eventId: payload.eventId,
+    });
+}

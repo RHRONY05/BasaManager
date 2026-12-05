@@ -12,6 +12,7 @@
     "size": "vite build --logLevel warn && size-limit && node scripts/check-chunks.mjs"
   },
   "dependencies": {
+    "@bm/domain": "workspace:*",
     "@bm/shared": "workspace:*",
     "@fontsource-variable/bricolage-grotesque": "5.3.0",
     "@fontsource-variable/noto-sans-bengali": "5.3.0",

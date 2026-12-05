@@ -11,7 +11,7 @@ import type {
   InitOnlinePaymentResponse,
   PaymentIntentResponse,
 } from '@bm/shared/api/payments';
-import type { UploadFileResponse, SignedUrlResponse } from '@bm/shared/api/files';
+import type { UploadFileResponse, SignedUrlResponse, SignedUrlQuery } from '@bm/shared/api/files';
 
 export function usePayments(query?: ListPaymentsQuery) {
   const searchParams = new URLSearchParams();
@@ -120,7 +120,10 @@ export async function uploadFile(
   });
 }
 
-export async function getFileSignedUrl(fileId: string, variant?: 'thumb'): Promise<SignedUrlResponse> {
+export async function getFileSignedUrl(
+  fileId: string,
+  variant?: SignedUrlQuery['variant'],
+): Promise<SignedUrlResponse> {
   const qs = variant ? `?variant=${variant}` : '';
   return apiFetch<SignedUrlResponse>(`/api/files/${fileId}/url${qs}`);
 }

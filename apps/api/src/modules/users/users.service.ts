@@ -41,6 +41,7 @@ export class UsersService {
         emailVerified: user.emailVerifiedAt !== null,
       },
       memberships: memberships.map((m) => ({
+        membershipId: m.id,
         orgId: m.orgId,
         orgName: m.org.name,
         role: m.role,
