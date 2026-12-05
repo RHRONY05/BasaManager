@@ -66,7 +66,11 @@ export class FilesController {
         variant: query?.variant,
       });
 
-      res.json({ data: result });
+      if ('status' in result && result.status === 'rendering') {
+        res.status(202).json({ data: { status: 'rendering' } });
+      } else {
+        res.json({ data: result });
+      }
     } catch (err) {
       next(err);
     }

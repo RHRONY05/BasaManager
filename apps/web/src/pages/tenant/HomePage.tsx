@@ -1,21 +1,23 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
-  Home,
-  FileText,
-  ArrowRight,
-  CheckCircle2,
   AlertCircle,
-  CreditCard,
+  ArrowRight,
   BellRing,
+  Calendar,
+  CheckCircle2,
+  CreditCard,
+  FileText,
+  Home,
+  Plus,
   Smartphone,
   Wrench,
-  Plus,
 } from 'lucide-react';
 import { useRealtimeRooms } from '../../app/RealtimeProvider.js';
 import { useActiveLease } from '../../lib/api/leases.js';
 import { useBills, useDues } from '../../lib/api/billing.js';
+import { useTenantDashboard } from '../../lib/api/dashboards.js';
 import { useNotices } from '../../lib/api/notices.js';
 import { useMaintenanceRequests } from '../../lib/api/maintenance.js';
 import { useSubscribePush } from '../../lib/api/notifications.js';
@@ -32,7 +34,9 @@ import { Skeleton } from '../../components/ui/Skeleton.js';
 import { ErrorState } from '../../components/ui/ErrorState.js';
 import { useToast } from '../../components/ui/Toast.js';
 import { PrefetchLink } from '../../lib/router/PrefetchLink.js';
-import { formatMoney } from '../../lib/format.js';
+import { formatDate, formatMoney } from '../../lib/format.js';
+import { ClaimPaymentDialog } from './ClaimPaymentDialog.js';
+import { PayOnlineDialog } from './PayOnlineDialog.js';
 
 const PUSH_DISMISSED_KEY = 'bm:push-optin-dismissed';
 
@@ -42,6 +46,15 @@ export default function HomePage() {
   const { showToast } = useToast();
   const { data: publicConfig } = usePublicConfig();
   const subscribePush = useSubscribePush();
+
+  const {
+    data: dashboard,
+    isPending: dashboardPending,
+    isError: dashboardError,
+    error: dashboardErr,
+    refetch: refetchDashboard,
+  } = useTenantDashboard();
+
   const {
     data: lease,
     isPending: leasePending,
@@ -49,6 +62,7 @@ export default function HomePage() {
     error: leaseErr,
     refetch: refetchLease,
   } = useActiveLease();
+
   const {
     data: dues,
     isPending: duesPending,
@@ -56,6 +70,7 @@ export default function HomePage() {
     error: duesErr,
     refetch: refetchDues,
   } = useDues();
+
   const { data: bills } = useBills();
   const { data: noticesData } = useNotices({ limit: 5 });
   const notices = noticesData?.pages.flatMap((p) => p.data) ?? [];
@@ -86,6 +101,8 @@ export default function HomePage() {
     pushSupported ? 'checking' : 'unsubscribed',
   );
   const [subscribing, setSubscribing] = useState(false);
+  const [payOnlineOpen, setPayOnlineOpen] = useState(false);
+  const [claimOpen, setClaimOpen] = useState(false);
 
   useEffect(() => {
     if (!pushSupported) return;
@@ -138,108 +155,160 @@ export default function HomePage() {
     }
   };
 
-  if (leaseError || duesError) {
-    const msg = leaseErr?.message || duesErr?.message || t('status.error');
-    return (
-      <ErrorState
-        message={msg}
-        onRetry={() => {
-          void refetchLease();
-          void refetchDues();
-        }}
-      />
-    );
-  }
-
-  const isPending = leasePending || duesPending;
-  const hasDues = dues && dues.totalPoisha > 0;
-  const oldestDueBill = dues?.bills[0];
+  const isPending = leasePending || (duesPending && dashboardPending);
+  const totalDuePoisha = dashboard?.dues?.totalPoisha ?? dues?.totalPoisha ?? 0;
+  const billCount = dashboard?.dues?.billCount ?? dues?.bills?.length ?? 0;
+  const nextDueDate = dashboard?.dues?.nextDueDate ?? dues?.bills?.[0]?.dueDate ?? null;
+  const isOverdue = dashboard?.dues?.overdue ?? dues?.bills?.[0]?.overdue ?? false;
+  const hasDues = totalDuePoisha > 0;
 
   return (
     <div className="space-y-6 max-w-xl min-w-0">
       <div className="space-y-1">
         <p className="text-xs uppercase tracking-wider text-fg-muted font-bold">{t('headings.tenantHome')}</p>
-        <h1 className="text-2xl font-bold text-fg break-words">{t('tenantPortal.welcomeTitle')}</h1>
+        <h1 className="t-title text-fg break-words">{t('tenantPortal.welcomeTitle')}</h1>
       </div>
 
-      {isPending ? (
+      {leaseError || (duesError && dashboardError) ? (
+        <ErrorState
+          message={leaseErr?.message || dashboardErr?.message || duesErr?.message || t('status.error')}
+          onRetry={() => {
+            void refetchLease();
+            void refetchDues();
+            void refetchDashboard();
+          }}
+        />
+      ) : isPending ? (
         <div data-skeleton aria-busy="true" className="space-y-4">
-          <Skeleton className="h-40 w-full" />
+          <Skeleton className="h-44 w-full" />
           <Skeleton className="h-32 w-full" />
         </div>
       ) : lease ? (
         <div className="space-y-4">
-          {/* Big Due Card */}
+          {/* Signature Tenant Due Card */}
           {hasDues ? (
-            <div className="card p-5 space-y-4 bg-accent/5 border-accent/30">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <CreditCard className="h-5 w-5 text-accent" />
-                  <span className="text-xs font-bold uppercase tracking-wider text-fg-muted">
-                    {t('billing.totalDue')}
-                  </span>
+            <section
+              className={`due-card ${isOverdue ? 'due-card--overdue' : ''}`}
+              aria-labelledby="tenant-due-heading"
+              data-testid="tenant-due-card"
+            >
+              {isOverdue && (
+                <div className="due-card__strip">
+                  <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{t('billing.status.overdue')}</span>
                 </div>
-                {oldestDueBill?.overdue && (
-                  <span className="badge badge--danger text-xs flex items-center gap-1">
-                    <AlertCircle className="h-3 w-3" />
-                    {t('billing.status.overdue')}
+              )}
+
+              <div className="due-card__top">
+                <div className="space-y-1 min-w-0">
+                  <div className="due-card__meta">
+                    <CreditCard className="h-4 w-4 text-accent shrink-0" aria-hidden="true" />
+                    <h2
+                      id="tenant-due-heading"
+                      className="text-xs font-bold uppercase tracking-wider text-fg-muted"
+                    >
+                      {t('billing.totalDue')}
+                    </h2>
+                  </div>
+                  {billCount > 0 && (
+                    <p className="text-xs text-fg-muted">
+                      {t('dashboard.tenantBillCount', { count: billCount })}
+                    </p>
+                  )}
+                </div>
+
+                {isOverdue && (
+                  <span className="badge badge--danger" data-testid="tenant-overdue-badge">
+                    <AlertCircle className="h-3 w-3" aria-hidden="true" />
+                    <span>{t('billing.status.overdue')}</span>
                   </span>
                 )}
               </div>
 
-              <div>
-                <p className="text-3xl font-extrabold num text-fg">{formatMoney(dues.totalPoisha)}</p>
-                {oldestDueBill?.dueDate && (
-                  <p className="text-xs text-fg-muted mt-1">
-                    {t('billing.dueDate')}: {oldestDueBill.dueDate}
+              <div className="hero-total">
+                <p className="amount amount--hero text-fg" data-testid="tenant-due-total">
+                  {formatMoney(totalDuePoisha)}
+                </p>
+                {nextDueDate && (
+                  <p
+                    className={`due-card__when ${isOverdue ? 'due-card__when--late' : ''}`}
+                    data-testid="tenant-due-date"
+                  >
+                    <Calendar className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>
+                      {t('billing.dueDate')}: {formatDate(nextDueDate)}
+                    </span>
                   </p>
                 )}
-                {dues.creditPoisha > 0 && (
-                  <p className="text-xs text-success font-medium mt-1">
+                {dues && dues.creditPoisha > 0 && (
+                  <p className="text-xs text-success-text font-medium mt-1">
                     {t('billing.creditApplied')}: {formatMoney(dues.creditPoisha)}
                   </p>
                 )}
               </div>
 
-              <div className="flex flex-col sm:flex-row gap-2 pt-2">
-                <PrefetchLink
-                  to="/t/bills"
-                  className="btn btn--primary btn--sm flex-1 text-center justify-center"
+              <div className="flex flex-col sm:flex-row gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPayOnlineOpen(true)}
+                  className="btn btn--primary min-h-tap flex-1"
+                  data-testid="tenant-pay-now"
                 >
                   {t('billing.payNow')}
-                </PrefetchLink>
-                <PrefetchLink
-                  to="/t/bills"
-                  className="btn btn--secondary btn--sm flex-1 text-center justify-center"
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setClaimOpen(true)}
+                  className="btn btn--secondary min-h-tap flex-1"
+                  data-testid="tenant-paid-another-way"
                 >
                   {t('billing.paidAnotherWay')}
+                </button>
+              </div>
+
+              <div className="flex justify-end">
+                <PrefetchLink to="/t/bills" className="btn btn--link">
+                  {t('dashboard.tenantViewBills')}
                 </PrefetchLink>
               </div>
-            </div>
+            </section>
           ) : (
-            <div className="card p-5 flex items-center justify-between gap-3 bg-success/5 border-success/30">
-              <div className="flex items-center gap-3">
-                <CheckCircle2 className="h-6 w-6 text-success shrink-0" />
-                <div>
-                  <h2 className="font-bold text-sm text-fg">{t('billing.allPaid')}</h2>
-                  <p className="text-xs text-fg-muted">{t('billing.allPaidDesc')}</p>
+            <section
+              className="due-card due-card--paid"
+              aria-labelledby="tenant-paid-heading"
+              data-testid="tenant-due-card"
+            >
+              <div className="due-card__top">
+                <div className="flex items-center gap-3 min-w-0">
+                  <CheckCircle2 className="h-6 w-6 text-success-primary shrink-0" aria-hidden="true" />
+                  <div className="min-w-0">
+                    <h2 id="tenant-paid-heading" className="font-bold text-base text-fg">
+                      {t('billing.allPaid')}
+                    </h2>
+                    <p className="text-sm text-fg-muted">{t('billing.allPaidDesc')}</p>
+                    <p className="text-xs text-fg-secondary mt-1" data-testid="tenant-next-bill-date">
+                      {nextDueDate
+                        ? `${t('billing.dueDate')}: ${formatDate(nextDueDate)}`
+                        : t('dashboard.tenantNextBill')}
+                    </p>
+                  </div>
                 </div>
               </div>
-              <PrefetchLink
-                to="/t/bills"
-                className="text-xs text-accent hover:underline font-semibold shrink-0"
-              >
-                {t('headings.tenantBills')}
-              </PrefetchLink>
-            </div>
+              <div className="flex justify-end">
+                <PrefetchLink to="/t/bills" className="btn btn--secondary min-h-tap">
+                  <span>{t('dashboard.tenantViewBills')}</span>
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </PrefetchLink>
+              </div>
+            </section>
           )}
 
           {/* Lease Card */}
           <div className="card p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Home className="h-5 w-5 text-accent" />
-                <h2 className="font-bold text-base text-fg">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Home className="h-5 w-5 text-accent shrink-0" aria-hidden="true" />
+                <h2 className="font-bold text-base text-fg break-words">
                   {t('leases.unitWithLabel', { label: lease.unit?.label ?? '—' })}
                   {lease.unit?.buildingName ? ` · ${lease.unit.buildingName}` : ''}
                 </h2>
@@ -268,14 +337,14 @@ export default function HomePage() {
               </div>
             </div>
 
-            <PrefetchLink to="/t/lease" className="btn btn--secondary btn--sm w-full">
-              <FileText className="h-4 w-4 mr-1.5" />
-              {t('tenantPortal.leaseTitle')}
-              <ArrowRight className="h-4 w-4 ml-1.5" />
+            <PrefetchLink to="/t/lease" className="btn btn--secondary min-h-tap w-full">
+              <FileText className="h-4 w-4" aria-hidden="true" />
+              <span>{t('tenantPortal.leaseTitle')}</span>
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </PrefetchLink>
           </div>
 
-          {featuredNotice && (
+          {featuredNotice ? (
             <section
               className="space-y-3"
               aria-labelledby="tenant-home-notice-h"
@@ -289,6 +358,31 @@ export default function HomePage() {
               </div>
               <NoticeCard notice={featuredNotice} compact headingLevel="h3" />
             </section>
+          ) : (
+            dashboard?.latestNotice && (
+              <section
+                className="space-y-3"
+                aria-labelledby="tenant-home-notice-h"
+                data-testid="tenant-home-notice"
+              >
+                <div className="section-head">
+                  <h2 id="tenant-home-notice-h">{t('notices.homeHeading')}</h2>
+                  <PrefetchLink to="/t/notices" className="btn btn--link">
+                    {t('notices.allNotices')}
+                  </PrefetchLink>
+                </div>
+                <PrefetchLink to="/t/notices" className="card card--tight no-underline text-fg">
+                  <div className="row-between">
+                    <h3 className="font-semibold text-sm text-fg break-words">
+                      {dashboard.latestNotice.title}
+                    </h3>
+                    <span className="text-xs text-fg-muted shrink-0">
+                      {formatDate(dashboard.latestNotice.createdAt)}
+                    </span>
+                  </div>
+                </PrefetchLink>
+              </section>
+            )
           )}
 
           {showPushCard && (
@@ -356,7 +450,7 @@ export default function HomePage() {
             ) : openRequests.length === 0 ? (
               <div className="card card--tight flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <span className="text-sm text-fg-muted">{t('maintenance.noOpenRequests')}</span>
-                <PrefetchLink to="/t/requests/new" className="btn btn--secondary shrink-0">
+                <PrefetchLink to="/t/requests/new" className="btn btn--secondary min-h-tap shrink-0">
                   <Plus className="h-4 w-4" aria-hidden="true" />
                   <span>{t('maintenance.reportProblem')}</span>
                 </PrefetchLink>
@@ -374,6 +468,23 @@ export default function HomePage() {
               </div>
             )}
           </section>
+
+          <PayOnlineDialog
+            leaseId={lease.id}
+            dueAmountPoisha={totalDuePoisha}
+            isOpen={payOnlineOpen}
+            onClose={() => setPayOnlineOpen(false)}
+          />
+          <ClaimPaymentDialog
+            leaseId={lease.id}
+            defaultAmountTaka={totalDuePoisha > 0 ? Math.round(totalDuePoisha / 100) : undefined}
+            isOpen={claimOpen}
+            onClose={() => setClaimOpen(false)}
+            onSuccess={() => {
+              void refetchDues();
+              void refetchDashboard();
+            }}
+          />
         </div>
       ) : (
         <div className="card p-6 text-center space-y-2">

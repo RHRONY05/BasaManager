@@ -87,8 +87,8 @@ is new to you and almost every later page assumes it.
 
 ## Step 10: Reports, leaving and hardening (tasks V14 to V17)
 
-- [ ] [Dashboards & reports](/features/dashboards-and-reports) (stub, V14)
-- [ ] [Admin](/features/admin) (stub, V14)
+- [ ] [Dashboards & reports](/features/dashboards-and-reports) (V14)
+- [ ] [Admin](/features/admin) (V14)
 - [ ] [Data lifecycle & deletion](/concepts/data-lifecycle-and-deletion) (stub, V15)
 - [ ] [Security checklist](/concepts/security-checklist) (stub, V16)
 - [ ] [Glossary](/overview/glossary) (stub, V17)

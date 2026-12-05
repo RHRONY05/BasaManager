@@ -257,7 +257,7 @@ describe('FilesService & detectMime & processImage', () => {
         userId: 'c-1',
         role: 'caretaker',
       });
-      expect(res.url).toBeDefined();
+      expect(res).toHaveProperty('url');
     });
 
     it('getFileSignedUrl rejects caretaker for statement_pdf or unassigned maintenance photo', async () => {
@@ -298,7 +298,7 @@ describe('FilesService & detectMime & processImage', () => {
         role: 'tenant',
       });
 
-      expect(res.url).toBeDefined();
+      expect(res).toHaveProperty('url');
     });
 
     it('rejects caretaker uploading kind=document', async () => {
@@ -354,7 +354,7 @@ describe('FilesService & detectMime & processImage', () => {
         userId: 'tenant-1',
         role: 'tenant',
       });
-      expect(tenantRes.url).toBeDefined();
+      expect(tenantRes).toHaveProperty('url');
 
       mockTx.document.findFirst.mockResolvedValueOnce(null);
       await expect(
@@ -374,6 +374,50 @@ describe('FilesService & detectMime & processImage', () => {
           role: 'caretaker',
         }),
       ).rejects.toThrow('File not found');
+    });
+
+    it('returns rendering status for placeholder statement_pdf and signed url when ready', async () => {
+      mockTx.file.findFirst.mockResolvedValueOnce({
+        id: 'f-stmt-pending',
+        orgId: 'org-1',
+        kind: 'statement_pdf',
+        resourceType: 'raw',
+        format: 'pdf',
+        publicId: 'basamanager/test/org/org-1/statement_pdf/f-stmt-pending',
+        sizeBytes: 0,
+        sha256: '',
+        uploadedBy: 'landlord-1',
+      });
+
+      const pendingRes = await service.getFileSignedUrl({
+        fileId: 'f-stmt-pending',
+        orgId: 'org-1',
+        userId: 'landlord-1',
+        role: 'landlord',
+      });
+      expect(pendingRes).toEqual({ status: 'rendering' });
+
+      mockTx.file.findFirst.mockResolvedValueOnce({
+        id: 'f-stmt-pending',
+        orgId: 'org-1',
+        kind: 'statement_pdf',
+        resourceType: 'raw',
+        format: 'pdf',
+        publicId: 'basamanager/test/org/org-1/statement_pdf/f-stmt-pending',
+        sizeBytes: 2048,
+        sha256: 'abc123',
+        uploadedBy: 'landlord-1',
+      });
+
+      const readyRes = await service.getFileSignedUrl({
+        fileId: 'f-stmt-pending',
+        orgId: 'org-1',
+        userId: 'landlord-1',
+        role: 'landlord',
+      });
+      expect(readyRes).toEqual(
+        expect.objectContaining({ url: expect.any(String), expiresAt: expect.any(String) }),
+      );
     });
 
     it('serveLocalFile verifies expiration and signature', async () => {

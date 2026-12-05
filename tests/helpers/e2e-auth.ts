@@ -101,6 +101,18 @@ export async function uiLogin(page: Page, email: string, password: string, home 
   await expect(page).toHaveURL(home);
 }
 
+/**
+ * Signs out through the account menu and waits until the app has really landed on /login (the logout request
+ * finished and the session cookies are gone). Navigating earlier races the in-flight logout: /login still sees a
+ * valid session and bounces back to the role home, or the goto is aborted by the app's own redirect.
+ */
+export async function uiSignOut(page: Page): Promise<void> {
+  await page.getByTestId('account-menu-button').filter({ visible: true }).first().click();
+  await page.getByRole('menuitem', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await page.getByLabel('Email').waitFor();
+}
+
 // ── Database (owner connection, fixtures only: an invitation row has no creation route yet) ─────
 
 const requireFromApi = createRequire(new URL('../../apps/api/package.json', import.meta.url));
@@ -171,4 +183,23 @@ export async function clearRateLimits(): Promise<void> {
   } finally {
     await redis.quit();
   }
+}
+
+const ADMIN_HASHED_PW =
+  '$argon2id$v=19$m=65536,t=3,p=4$5NMHEWU/m9aFURYAdOKkag$dBbNwB8LsAt7SUHN8js2R92kmJlYU9/Zr+ffCXnXypY';
+
+/** Creates a verified platform admin user directly in the test DB (never relies on seed data). */
+export async function createPlatformAdmin(
+  o: { email?: string; fullName?: string } = {},
+): Promise<{ email: string; password: string; fullName: string }> {
+  const email = o.email ?? uniqueEmail('admin');
+  const fullName = o.fullName ?? 'Platform Admin';
+  await withOwnerDb(async (db) => {
+    await db.query(
+      `insert into users (email, password_hash, full_name, email_verified_at, is_platform_admin)
+       values ($1, $2, $3, now(), true)`,
+      [email, ADMIN_HASHED_PW, fullName],
+    );
+  });
+  return { email, password: GOOD_PASSWORD, fullName };
 }

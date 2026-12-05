@@ -67,6 +67,7 @@ describe('AuthProvider & useAuth', () => {
         email: 'landlord@test.com',
         fullName: 'Landlord Chowdhury',
         emailVerified: true,
+        isPlatformAdmin: false,
       },
       memberships: [
         {
@@ -74,12 +75,14 @@ describe('AuthProvider & useAuth', () => {
           orgName: 'Chowdhury Properties',
           role: 'landlord',
           status: 'active',
+          orgStatus: 'active',
         },
         {
           orgId: 'org-2',
           orgName: 'Second Org',
           role: 'caretaker',
           status: 'active',
+          orgStatus: 'active',
         },
       ],
     });
@@ -110,6 +113,7 @@ describe('AuthProvider & useAuth', () => {
         email: 'landlord@test.com',
         fullName: 'Landlord Chowdhury',
         emailVerified: true,
+        isPlatformAdmin: false,
       },
       memberships: [
         {
@@ -117,12 +121,14 @@ describe('AuthProvider & useAuth', () => {
           orgName: 'Chowdhury Properties',
           role: 'landlord',
           status: 'active',
+          orgStatus: 'active',
         },
         {
           orgId: 'org-2',
           orgName: 'Second Org',
           role: 'caretaker',
           status: 'active',
+          orgStatus: 'active',
         },
       ],
     });
@@ -148,6 +154,7 @@ describe('AuthProvider & useAuth', () => {
         email: 'landlord@test.com',
         fullName: 'Landlord Chowdhury',
         emailVerified: true,
+        isPlatformAdmin: false,
       },
       memberships: [
         {
@@ -155,12 +162,14 @@ describe('AuthProvider & useAuth', () => {
           orgName: 'Chowdhury Properties',
           role: 'landlord',
           status: 'active',
+          orgStatus: 'active',
         },
         {
           orgId: 'org-2',
           orgName: 'Second Org',
           role: 'caretaker',
           status: 'active',
+          orgStatus: 'active',
         },
       ],
     });
@@ -198,6 +207,7 @@ describe('AuthProvider & useAuth', () => {
             email: 'user@test.com',
             fullName: 'User',
             emailVerified: true,
+            isPlatformAdmin: false,
           },
           memberships: [
             {
@@ -205,6 +215,7 @@ describe('AuthProvider & useAuth', () => {
               orgName: 'Org 1',
               role: 'tenant',
               status: 'active',
+              orgStatus: 'active',
             },
           ],
         };
@@ -252,8 +263,16 @@ describe('AuthProvider & useAuth', () => {
       }
       if (path === '/api/me') {
         return {
-          user: { id: 'user-1', email: 'user@test.com', fullName: 'User', emailVerified: true },
-          memberships: [{ orgId: 'org-1', orgName: 'Org 1', role: 'tenant', status: 'active' }],
+          user: {
+            id: 'user-1',
+            email: 'user@test.com',
+            fullName: 'User',
+            emailVerified: true,
+            isPlatformAdmin: false,
+          },
+          memberships: [
+            { orgId: 'org-1', orgName: 'Org 1', role: 'tenant', status: 'active', orgStatus: 'active' },
+          ],
         };
       }
       if (path === '/api/push/subscriptions') {
@@ -294,8 +313,16 @@ describe('AuthProvider & useAuth', () => {
     const fetchSpy = vi.spyOn(ClientModule, 'apiFetch').mockImplementation(async (path): Promise<unknown> => {
       if (path === '/api/me') {
         return {
-          user: { id: 'user-1', email: 'user@test.com', fullName: 'User', emailVerified: true },
-          memberships: [{ orgId: 'org-1', orgName: 'Org 1', role: 'tenant', status: 'active' }],
+          user: {
+            id: 'user-1',
+            email: 'user@test.com',
+            fullName: 'User',
+            emailVerified: true,
+            isPlatformAdmin: false,
+          },
+          memberships: [
+            { orgId: 'org-1', orgName: 'Org 1', role: 'tenant', status: 'active', orgStatus: 'active' },
+          ],
         };
       }
       return { ok: true };
@@ -330,8 +357,16 @@ describe('AuthProvider & useAuth', () => {
       }
       if (path === '/api/me') {
         return {
-          user: { id: 'user-1', email: 'user@test.com', fullName: 'User', emailVerified: true },
-          memberships: [{ orgId: 'org-1', orgName: 'Org 1', role: 'tenant', status: 'active' }],
+          user: {
+            id: 'user-1',
+            email: 'user@test.com',
+            fullName: 'User',
+            emailVerified: true,
+            isPlatformAdmin: false,
+          },
+          memberships: [
+            { orgId: 'org-1', orgName: 'Org 1', role: 'tenant', status: 'active', orgStatus: 'active' },
+          ],
         };
       }
       return { ok: true };
@@ -343,5 +378,68 @@ describe('AuthProvider & useAuth', () => {
 
     expect(fetchSpy).toHaveBeenCalledWith('/api/auth/logout', { method: 'POST' });
     expect(mockNavigate).toHaveBeenCalledTimes(2);
+  });
+
+  it('sets role to admin when user.isPlatformAdmin is true and memberships is empty', async () => {
+    vi.spyOn(ClientModule, 'apiFetch').mockResolvedValue({
+      user: {
+        id: 'admin-1',
+        email: 'admin@demo.test',
+        fullName: 'Platform Admin',
+        emailVerified: true,
+        isPlatformAdmin: true,
+      },
+      memberships: [],
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          <TestConsumer />
+        </AuthProvider>
+      </QueryClientProvider>,
+    );
+
+    await vi.waitFor(() => {
+      expect(screen.getByTestId('status').textContent).toBe('signedIn');
+      expect(screen.getByTestId('role').textContent).toBe('admin');
+    });
+  });
+
+  it('a platform admin who also has a membership starts as admin, and works in the org once they pick it', async () => {
+    vi.spyOn(ClientModule, 'apiFetch').mockResolvedValue({
+      user: {
+        id: 'admin-1',
+        email: 'admin@demo.test',
+        fullName: 'Platform Admin',
+        emailVerified: true,
+        isPlatformAdmin: true,
+      },
+      memberships: [
+        { orgId: 'org-1', orgName: 'Own Org', role: 'landlord', status: 'active', orgStatus: 'active' },
+        { orgId: 'org-2', orgName: 'Second Org', role: 'caretaker', status: 'active', orgStatus: 'active' },
+      ],
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          <TestConsumer />
+        </AuthProvider>
+      </QueryClientProvider>,
+    );
+
+    await vi.waitFor(() => {
+      expect(screen.getByTestId('status').textContent).toBe('signedIn');
+      expect(screen.getByTestId('role').textContent).toBe('admin');
+    });
+
+    await act(async () => {
+      screen.getByTestId('btn-switch').click();
+    });
+    await vi.waitFor(() => {
+      expect(screen.getByTestId('org').textContent).toBe('Second Org');
+      expect(screen.getByTestId('role').textContent).toBe('caretaker');
+    });
   });
 });

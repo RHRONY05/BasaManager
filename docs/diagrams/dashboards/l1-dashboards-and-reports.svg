@@ -1,0 +1,133 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1700 930" width="1700" height="930" font-family="'Segoe UI', Inter, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1f1f1f"/>
+    </marker>
+  </defs>
+
+  <rect width="1700" height="930" fill="#ffffff"/>
+
+  <!-- Title & Subtitle -->
+  <text x="40" y="52" font-size="28" font-weight="700" fill="#1f1f1f">Dashboards &amp; Reports, level 1: Role Queries &amp; Statement Flow</text>
+  <text x="40" y="82" font-size="16" fill="#3a3a3a">Role guards, SQL aggregations in DashboardsService, and on-demand vs scheduled statement queueing.</text>
+
+  <!-- Legend -->
+  <g font-size="15" fill="#3a3a3a">
+    <line x1="1100" y1="36" x2="1160" y2="36" stroke="#1f1f1f" stroke-width="2.4" marker-end="url(#arrow)"/>
+    <text x="1172" y="41">call / read</text>
+    <line x1="1100" y1="64" x2="1160" y2="64" stroke="#1f1f1f" stroke-width="2.4" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <text x="1172" y="69">write / async</text>
+    <rect x="1335" y="24" width="24" height="18" rx="3" fill="#FEC8C3"/><text x="1367" y="39">external</text>
+    <rect x="1450" y="24" width="24" height="18" rx="7" fill="#BFE3FD"/><text x="1482" y="39">our code</text>
+    <rect x="1570" y="24" width="24" height="18" rx="3" fill="#FFF1B8"/><text x="1602" y="39">guard / rule</text>
+    <circle cx="1347" cy="64" r="9" fill="#E3CCFD"/><text x="1367" y="69">data store</text>
+    <rect x="1450" y="55" width="24" height="18" rx="3" fill="#C9F2D6"/><text x="1482" y="69">output</text>
+  </g>
+
+  <!-- Arrows (drawn first) -->
+  <g fill="none" stroke="#1f1f1f" stroke-width="2.4">
+    <!-- Top Dashboard lane -->
+    <path d="M250,238 H316" marker-end="url(#arrow)"/>
+    <path d="M560,238 H636" marker-end="url(#arrow)"/>
+    <path d="M960,238 H1046" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <!-- DashboardsService (bottom y=310) -> Domain Tables (cx=800, cy=425, r=70 -> top=355) -->
+    <path d="M800,310 V351" marker-end="url(#arrow)"/>
+
+    <!-- Bottom Reports lane -->
+    <path d="M250,640 H316" marker-end="url(#arrow)"/>
+    <!-- ReportsService (right=610) -> files & outbox (cx=770, cy=640, r=74 -> left=696) -->
+    <path d="M610,640 H692" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <!-- files & outbox (right=844) -> renderStatements (left=940) -->
+    <path d="M844,640 H936" marker-end="url(#arrow)"/>
+    <!-- renderStatements (top=565, x=1040) -> Domain Tables (cx=800, cy=425, r=70 -> right=870) -->
+    <path d="M1040,565 V437 Q1040,425 1028,425 H874" marker-end="url(#arrow)"/>
+    <!-- renderStatements (right=1250) -> Signed URL / Email (left=1350) -->
+    <path d="M1250,640 H1346" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <!-- renderStatements (bottom=715, cx=1095) -> Storage (cx=1095, cy=830, r=68 -> top=762) -->
+    <path d="M1095,715 V758" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+  </g>
+
+  <!-- Top Lane: Dashboards -->
+  <rect x="40" y="175" width="210" height="125" rx="6" fill="#FEC8C3"/>
+  <text x="145" y="212" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">Caller (L / C / T)</text>
+  <text x="145" y="238" font-size="13" fill="#3a3a3a" text-anchor="middle">GET /dashboard/landlord</text>
+  <text x="145" y="258" font-size="13" fill="#3a3a3a" text-anchor="middle">GET /dashboard/caretaker</text>
+  <text x="145" y="278" font-size="13" fill="#3a3a3a" text-anchor="middle">GET /dashboard/tenant</text>
+
+  <rect x="320" y="175" width="240" height="125" rx="6" fill="#FFF1B8"/>
+  <text x="440" y="212" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">1. Auth &amp; Org Guard</text>
+  <text x="440" y="240" font-size="13" fill="#3a3a3a" text-anchor="middle">requireUser + requireMembership</text>
+  <text x="440" y="262" font-size="13" fill="#3a3a3a" text-anchor="middle">Suspended org -&gt; 423</text>
+  <text x="440" y="284" font-size="13" fill="#3a3a3a" text-anchor="middle">requireRole(L | C | T)</text>
+
+  <rect x="640" y="165" width="320" height="145" rx="14" fill="#BFE3FD"/>
+  <text x="800" y="200" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">2. DashboardsService</text>
+  <text x="800" y="226" font-size="13" fill="#3a3a3a" text-anchor="middle">db.$tx(ctx) + clock.now() (Dhaka)</text>
+  <text x="800" y="248" font-size="13" fill="#3a3a3a" text-anchor="middle">L: groupBy + aggregate + units</text>
+  <text x="800" y="270" font-size="13" fill="#3a3a3a" text-anchor="middle">C: caretaker_buildings scope</text>
+  <text x="800" y="292" font-size="13" fill="#3a3a3a" text-anchor="middle">T: own live lease_tenants</text>
+
+  <rect x="1050" y="175" width="250" height="125" rx="6" fill="#C9F2D6"/>
+  <text x="1175" y="212" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">Dashboard JSON (200)</text>
+  <text x="1175" y="240" font-size="13" fill="#3a3a3a" text-anchor="middle">L: KPIs, overdue, 6-mo history</text>
+  <text x="1175" y="262" font-size="13" fill="#3a3a3a" text-anchor="middle">C: readings, claims, requests</text>
+  <text x="1175" y="284" font-size="13" fill="#3a3a3a" text-anchor="middle">T: dues, notice, requests</text>
+
+  <!-- Shared Domain Tables Circle -->
+  <circle cx="800" cy="425" r="70" fill="#E3CCFD"/>
+  <text x="800" y="408" font-size="16" font-weight="700" fill="#1f1f1f" text-anchor="middle">Domain Tables</text>
+  <text x="800" y="428" font-size="12" fill="#3a3a3a" text-anchor="middle">bills · units · leases</text>
+  <text x="800" y="446" font-size="12" fill="#3a3a3a" text-anchor="middle">readings · payments</text>
+  <text x="800" y="464" font-size="12" fill="#3a3a3a" text-anchor="middle">requests · notices</text>
+
+  <!-- Bottom Lane: Reports -->
+  <rect x="40" y="575" width="210" height="130" rx="6" fill="#FEC8C3"/>
+  <text x="145" y="612" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">Landlord / 1st Cron</text>
+  <text x="145" y="640" font-size="13" fill="#3a3a3a" text-anchor="middle">POST /reports/statements</text>
+  <text x="145" y="662" font-size="13" fill="#3a3a3a" text-anchor="middle">OR monthlyStatements</text>
+  <text x="145" y="684" font-size="13" fill="#3a3a3a" text-anchor="middle">(06:00 on 1st Dhaka)</text>
+
+  <rect x="320" y="565" width="290" height="150" rx="14" fill="#BFE3FD"/>
+  <text x="465" y="600" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">3. Queue Statement</text>
+  <text x="465" y="628" font-size="13" fill="#3a3a3a" text-anchor="middle">ReportsService / Cron</text>
+  <text x="465" y="650" font-size="13" fill="#3a3a3a" text-anchor="middle">Cron dedupeKey ON CONFLICT</text>
+  <text x="465" y="672" font-size="13" fill="#3a3a3a" text-anchor="middle">Create files (sizeBytes = 0)</text>
+  <text x="465" y="694" font-size="13" fill="#3a3a3a" text-anchor="middle">Insert pdf.render outbox</text>
+
+  <circle cx="770" cy="640" r="74" fill="#E3CCFD"/>
+  <text x="770" y="624" font-size="17" font-weight="700" fill="#1f1f1f" text-anchor="middle">files &amp; outbox</text>
+  <text x="770" y="646" font-size="12" fill="#3a3a3a" text-anchor="middle">kind = statement_pdf</text>
+  <text x="770" y="664" font-size="12" fill="#3a3a3a" text-anchor="middle">type = pdf.render</text>
+
+  <rect x="940" y="565" width="310" height="150" rx="14" fill="#BFE3FD"/>
+  <text x="1095" y="600" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">4. renderStatements</text>
+  <text x="1095" y="628" font-size="13" fill="#3a3a3a" text-anchor="middle">Worker every minute (* * * * *)</text>
+  <text x="1095" y="650" font-size="13" fill="#3a3a3a" text-anchor="middle">Skip suspended orgs</text>
+  <text x="1095" y="672" font-size="13" fill="#3a3a3a" text-anchor="middle">HTML template -&gt; Puppeteer A4</text>
+  <text x="1095" y="694" font-size="13" fill="#3a3a3a" text-anchor="middle">Update files + emit file:ready</text>
+
+  <rect x="1350" y="575" width="300" height="130" rx="6" fill="#C9F2D6"/>
+  <text x="1500" y="612" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">Signed URL &amp; Email</text>
+  <text x="1500" y="640" font-size="13" fill="#3a3a3a" text-anchor="middle">GET /files/:id/url: 202 -&gt; 200</text>
+  <text x="1500" y="662" font-size="13" fill="#3a3a3a" text-anchor="middle">5-min signed PDF download</text>
+  <text x="1500" y="684" font-size="13" fill="#3a3a3a" text-anchor="middle">statement.monthly email alert</text>
+
+  <circle cx="1095" cy="830" r="68" fill="#E3CCFD"/>
+  <text x="1095" y="818" font-size="16" font-weight="700" fill="#1f1f1f" text-anchor="middle">Storage</text>
+  <text x="1095" y="840" font-size="12" fill="#3a3a3a" text-anchor="middle">Local / Cloudinary</text>
+  <text x="1095" y="856" font-size="12" fill="#3a3a3a" text-anchor="middle">raw PDF blob</text>
+
+  <!-- Arrow Labels -->
+  <g font-size="13" fill="#1f1f1f" text-anchor="middle">
+    <text x="283" y="226" font-weight="700">request</text>
+    <text x="598" y="226" font-weight="700">scoped</text>
+    <text x="1003" y="226" font-weight="700">JSON</text>
+    <text x="812" y="336" text-anchor="start" font-weight="700">SQL read</text>
+    <text x="283" y="628" font-weight="700">trigger</text>
+    <text x="652" y="628" font-weight="700">placeholder</text>
+    <text x="890" y="628" font-weight="700">claim</text>
+    <text x="965" y="414" font-weight="700">query bills/payments</text>
+    <text x="1298" y="628" font-weight="700">ready</text>
+    <text x="1108" y="744" text-anchor="start" font-weight="700">save PDF</text>
+  </g>
+</svg>

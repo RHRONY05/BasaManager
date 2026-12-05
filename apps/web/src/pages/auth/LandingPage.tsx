@@ -172,7 +172,9 @@ export default function LandingPage() {
               to="/signup"
               className="inline-flex items-center justify-center min-h-tap px-3 sm:px-4 rounded-full bg-fg text-surface text-sm font-semibold hover:bg-accent hover:text-accent-fg transition-colors whitespace-nowrap"
             >
-              {t('auth.createAccount')}
+              {/* Short label below sm: the long one overflows a 320px header in the pseudo-locale. */}
+              <span className="sm:hidden">{t('auth.signUp')}</span>
+              <span className="hidden sm:inline">{t('auth.createAccount')}</span>
             </Link>
           </div>
         </nav>

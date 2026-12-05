@@ -18,6 +18,7 @@ describe('UsersService', () => {
           fullName: 'Test User',
           phone: null,
           emailVerifiedAt: new Date(),
+          isPlatformAdmin: false,
           deletedAt: null,
         }),
       },
@@ -30,7 +31,7 @@ describe('UsersService', () => {
                 orgId: 'org-1',
                 role: 'landlord',
                 status: 'active',
-                org: { name: 'Org 1' },
+                org: { name: 'Org 1', status: 'suspended' },
               },
             ]),
           },
@@ -41,9 +42,39 @@ describe('UsersService', () => {
     const service = new UsersService(mockDb);
     const data = await service.getMe('u1');
     expect(data.user.email).toBe('u1@test.local');
+    expect(data.user.isPlatformAdmin).toBe(false);
     expect(data.memberships).toHaveLength(1);
     expect(data.memberships[0]!.membershipId).toBe('mem-1');
     expect(data.memberships[0]!.orgName).toBe('Org 1');
+    expect(data.memberships[0]!.orgStatus).toBe('suspended');
+  });
+
+  it('returns isPlatformAdmin: true in getMe when user is platform admin', async () => {
+    const mockDb = {
+      user: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'admin-1',
+          email: 'admin@test.local',
+          fullName: 'Platform Admin',
+          phone: null,
+          emailVerifiedAt: new Date(),
+          isPlatformAdmin: true,
+          deletedAt: null,
+        }),
+      },
+      $tx: vi.fn().mockImplementation(async (_ctx, fn) => {
+        return fn({
+          membership: {
+            findMany: vi.fn().mockResolvedValue([]),
+          },
+        });
+      }),
+    } as unknown as Db;
+
+    const service = new UsersService(mockDb);
+    const data = await service.getMe('admin-1');
+    expect(data.user.isPlatformAdmin).toBe(true);
+    expect(data.memberships).toEqual([]);
   });
 
   it('updates me fields', async () => {
@@ -55,6 +86,7 @@ describe('UsersService', () => {
           fullName: 'New Name',
           phone: '+8801700000000',
           emailVerifiedAt: new Date(),
+          isPlatformAdmin: false,
           deletedAt: null,
         }),
       },
@@ -63,6 +95,7 @@ describe('UsersService', () => {
     const service = new UsersService(mockDb);
     const updated = await service.updateMe('u1', { fullName: 'New Name', phone: '+8801700000000' });
     expect(updated.user.fullName).toBe('New Name');
+    expect(updated.user.isPlatformAdmin).toBe(false);
   });
 
   it('changes password on valid current password', async () => {

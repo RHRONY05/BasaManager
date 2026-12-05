@@ -218,7 +218,30 @@ describe('AuthService unit tests', () => {
         mockRes as unknown as Response,
       );
       expect(res.user.id).toBe('u1');
+      expect(res.user.isPlatformAdmin).toBe(false);
       expect(mockRes.cookie).toHaveBeenCalled();
+    });
+
+    it('returns isPlatformAdmin: true on login for platform admin', async () => {
+      const pwHash = await hashPassword('Correct-Password-123');
+      mockDb.user.findFirst.mockResolvedValue({
+        id: 'admin-1',
+        email: 'admin@test.com',
+        fullName: 'Platform Admin',
+        passwordHash: pwHash,
+        failedLoginCount: 0,
+        lockedUntil: null,
+        deletedAt: null,
+        isPlatformAdmin: true,
+      });
+      mockDb.session.create.mockResolvedValue({ id: 's-admin', familyId: 'f-admin' });
+
+      const res = await service.login(
+        { email: 'admin@test.com', password: 'Correct-Password-123' },
+        mockReq as unknown as Request,
+        mockRes as unknown as Response,
+      );
+      expect(res.user.isPlatformAdmin).toBe(true);
     });
   });
 
@@ -333,6 +356,7 @@ describe('AuthService unit tests', () => {
         mockRes as unknown as Response,
       );
       expect(res.user.id).toBe('u1');
+      expect(res.user.isPlatformAdmin).toBe(false);
       expect(mockDb.user.update).toHaveBeenCalled();
       expect(mockDb.session.updateMany).toHaveBeenCalled();
       expect(mockRes.cookie).toHaveBeenCalled();

@@ -30,6 +30,9 @@ import { createNotificationsRoutes } from './modules/notifications/notifications
 import { createNoticesRoutes } from './modules/notices/notices.routes';
 import { createDocumentsRoutes } from './modules/documents/documents.routes';
 import { createMaintenanceRoutes } from './modules/maintenance/maintenance.routes';
+import { createDashboardsRoutes } from './modules/dashboards/dashboards.routes';
+import { createReportsRoutes } from './modules/reports/reports.routes';
+import { createAdminRoutes } from './modules/admin/admin.routes';
 
 export interface AppDeps {
   env: Env;
@@ -220,6 +223,33 @@ export function createApp(deps: AppDeps): Express {
   app.use(
     '/api/maintenance',
     createMaintenanceRoutes({
+      env: deps.env,
+      prisma: deps.prisma,
+      redis: deps.redis,
+    }),
+  );
+
+  app.use(
+    '/api/dashboard',
+    createDashboardsRoutes({
+      env: deps.env,
+      prisma: deps.prisma,
+      redis: deps.redis,
+    }),
+  );
+
+  app.use(
+    '/api/reports',
+    createReportsRoutes({
+      env: deps.env,
+      prisma: deps.prisma,
+      redis: deps.redis,
+    }),
+  );
+
+  app.use(
+    '/api/admin',
+    createAdminRoutes({
       env: deps.env,
       prisma: deps.prisma,
       redis: deps.redis,

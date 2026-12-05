@@ -35,6 +35,7 @@ export async function runGenerateBills(
         where: {
           billDay: dayOfMonth,
           archivedAt: null,
+          org: { status: 'active' },
         },
         select: {
           id: true,

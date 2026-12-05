@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useMemo } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Shield, User } from 'lucide-react';
+import { Shield, ShieldCheck, User } from 'lucide-react';
 import { PrefetchLink } from '../../lib/router/PrefetchLink';
 import { idlePreloadRoutes } from '../../lib/router/preload';
 import { TopProgressBar } from '../../components/ui/TopProgressBar';
@@ -14,7 +14,13 @@ export function AdminLayout() {
   const location = useLocation();
   const { t } = useTranslation();
 
-  const navItems = useMemo(() => [{ to: '/a', label: t('nav.organizations'), icon: Shield, end: true }], [t]);
+  const navItems = useMemo(
+    () => [
+      { to: '/a', label: t('nav.organizations'), icon: Shield, end: true },
+      { to: '/a/health', label: t('nav.systemHealth'), icon: ShieldCheck, end: true },
+    ],
+    [t],
+  );
 
   useEffect(() => {
     idlePreloadRoutes(navItems.map((item) => item.to));
@@ -91,13 +97,13 @@ export function AdminLayout() {
           <div className="h-14 px-4 flex items-center justify-between gap-2">
             <PrefetchLink
               to="/a"
-              className="text-base font-bold text-fg min-h-tap flex items-center whitespace-nowrap min-w-0 shrink-0"
+              className="text-base font-bold text-fg min-h-tap flex items-center whitespace-nowrap min-w-0 flex-1"
             >
-              <span title={`${t('appName')} Admin`} className="truncate">
+              <span title={`${t('appName')} Admin`} className="truncate min-w-0">
                 {t('appName')} Admin
               </span>
             </PrefetchLink>
-            <div className="flex items-center gap-1 min-w-0">
+            <div className="flex items-center gap-1 shrink-0">
               <OrgSwitcher />
               <NotificationBell />
               <AccountMenu />

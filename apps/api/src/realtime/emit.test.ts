@@ -6,6 +6,8 @@ import {
   emitSessionRevoked,
   leaveBuildingRooms,
   leaveOrgRoom,
+  leaveOrgRooms,
+  trackOrgRoom,
   updateCaretakerBuildingRooms,
   getRealtimeServer,
   setRealtimeServer,
@@ -115,5 +117,29 @@ describe('realtime emit', () => {
     emitNoticePosted('b1', 'n1');
     expect(to).toHaveBeenCalledWith('building:b1');
     expect(emit).toHaveBeenCalledWith('notice:posted', { noticeId: 'n1' });
+  });
+
+  it('review S3: leaveOrgRooms makes only the sockets that joined rooms of that org leave exactly those rooms', async () => {
+    const mk = (orgRooms: Record<string, string[]>) => ({ data: { orgRooms }, leave: vi.fn() });
+    const a: Record<string, unknown> = {};
+    trackOrgRoom(a, 'org-1', 'org:org-1');
+    trackOrgRoom(a, 'org-1', 'org:org-1'); // no duplicates
+    trackOrgRoom(a, 'org-1', 'building:b1');
+    trackOrgRoom(a, 'org-2', 'org:org-2');
+    expect(a.orgRooms).toEqual({ 'org-1': ['org:org-1', 'building:b1'], 'org-2': ['org:org-2'] });
+
+    const s1 = mk({ 'org-1': ['org:org-1', 'building:b1'], 'org-2': ['org:org-2'] });
+    const s2 = mk({ 'org-2': ['org:org-2'] });
+    const s3 = { data: {}, leave: vi.fn() };
+    setRealtimeServer({ fetchSockets: vi.fn().mockResolvedValue([s1, s2, s3]) } as unknown as Server);
+
+    await leaveOrgRooms('org-1');
+    expect(s1.leave.mock.calls.map((c) => c[0])).toEqual(['org:org-1', 'building:b1']);
+    expect(s2.leave).not.toHaveBeenCalled();
+    expect(s3.leave).not.toHaveBeenCalled();
+  });
+
+  it('leaveOrgRooms is a no-op without a server', async () => {
+    await expect(leaveOrgRooms('org-1')).resolves.toBeUndefined();
   });
 });

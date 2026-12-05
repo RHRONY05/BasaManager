@@ -1,53 +1,146 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
-import { Building2, Plus, Check, ChevronRight, Users, AlertTriangle, Receipt, Send } from 'lucide-react';
-import { useBuildings } from '../../lib/api/buildings';
+import {
+  AlertTriangle,
+  Building2,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  CreditCard,
+  Plus,
+  Receipt,
+  Send,
+  Wrench,
+} from 'lucide-react';
+import type { MaintenancePriority } from '@bm/shared';
 import { useAuth } from '../../app/auth/AuthContext';
-import { AddBuildingDialog } from './AddBuildingDialog';
+import { useRealtimeRooms } from '../../app/RealtimeProvider';
+import { useBuildings } from '../../lib/api/buildings';
+import { useBills } from '../../lib/api/billing';
+import { useLandlordDashboard } from '../../lib/api/dashboards';
+import { useMaintenanceRequests } from '../../lib/api/maintenance';
+import { usePayments } from '../../lib/api/payments';
+import { formatDate, formatMoney, formatMonth } from '../../lib/format';
+import { CollectionChart } from '../../components/domain/CollectionChart';
+import { RequestCard } from '../../components/domain/RequestCard';
+import { PrefetchLink } from '../../lib/router/PrefetchLink';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { ErrorState } from '../../components/ui/ErrorState';
+import { AddBuildingDialog } from './AddBuildingDialog';
+
+const PRIORITY_RANK: Record<MaintenancePriority, number> = {
+  urgent: 0,
+  normal: 1,
+  low: 2,
+};
+
+function currentDhakaYearMonth(): string {
+  const formatted = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Dhaka',
+    year: 'numeric',
+    month: '2-digit',
+  }).format(new Date());
+  return formatted.slice(0, 7);
+}
+
+function shiftYearMonth(yearMonth: string, deltaMonths: number): string {
+  const parts = yearMonth.split('-');
+  const year = Number(parts[0] ?? 2026);
+  const month = Number(parts[1] ?? 1);
+  const dt = new Date(Date.UTC(year, month - 1 + deltaMonths, 1));
+  const y = dt.getUTCFullYear();
+  const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
+  return `${y}-${m}`;
+}
 
 export default function DashboardPage() {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const { activeOrg, user } = useAuth();
-  const { data: buildings, isPending, isError, error, refetch } = useBuildings();
+  const [selectedMonth, setSelectedMonth] = useState<string>(currentDhakaYearMonth);
   const [isAddBuildingOpen, setIsAddBuildingOpen] = useState(false);
 
-  const orgName = activeOrg?.orgName ?? 'Properties';
-  const hasBuildings = buildings && buildings.length > 0;
+  const {
+    data: buildings,
+    isPending: buildingsPending,
+    isError: buildingsError,
+    error: buildingsErr,
+    refetch: refetchBuildings,
+  } = useBuildings();
 
-  // Aggregate stats
-  const totalUnits = buildings?.reduce((acc, b) => acc + (b.unitCount ?? 0), 0) ?? 0;
-  const totalOccupied = buildings?.reduce((acc, b) => acc + (b.occupiedCount ?? 0), 0) ?? 0;
-  const totalOutstanding = 0;
-  const occupancyPercent = totalUnits > 0 ? Math.round((totalOccupied / totalUnits) * 100) : 0;
+  const hasBuildings = Boolean(buildings && buildings.length > 0);
 
-  const formatMoney = (poisha: number) => {
-    const bdt = Math.round(poisha / 100);
-    return `৳${bdt.toLocaleString('en-US')}`;
-  };
+  const {
+    data: dashboard,
+    isPending: dashboardPending,
+    isFetching: dashboardFetching,
+    isError: dashboardError,
+    error: dashboardErr,
+    refetch: refetchDashboard,
+  } = useLandlordDashboard(selectedMonth, { enabled: hasBuildings });
 
-  if (isError) {
-    return <ErrorState message={error?.message ?? t('status.error')} onRetry={() => void refetch()} />;
+  const { data: draftBills = [] } = useBills(
+    { status: 'draft', month: selectedMonth },
+    { enabled: hasBuildings },
+  );
+  const { data: pendingClaims = [] } = usePayments({ status: 'pending_claim' }, { enabled: hasBuildings });
+  const { data: requestsData } = useMaintenanceRequests(
+    { active: true, limit: 20 },
+    { enabled: hasBuildings },
+  );
+
+  const buildingRooms = useMemo(
+    () => (buildings ?? []).map((b) => ({ type: 'building' as const, id: b.id })),
+    [buildings],
+  );
+  useRealtimeRooms(buildingRooms);
+
+  const prioritizedRequests = useMemo(() => {
+    const all = requestsData?.pages.flatMap((p) => p.data) ?? [];
+    return [...all]
+      .sort((a, b) => {
+        const prioDiff = PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
+        if (prioDiff !== 0) return prioDiff;
+        return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+      })
+      .slice(0, 5);
+  }, [requestsData]);
+
+  const orgName = activeOrg?.orgName ?? t('appName');
+
+  if (buildingsError) {
+    return (
+      <ErrorState
+        message={buildingsErr?.message ?? t('status.error')}
+        onRetry={() => void refetchBuildings()}
+      />
+    );
   }
 
-  if (isPending) {
+  if (buildingsPending) {
     return (
-      <div data-skeleton aria-busy="true" className="space-y-6 max-w-5xl min-w-0">
-        <Skeleton className="h-10 w-64" />
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <Skeleton className="h-28 w-full rounded-lg" />
-          <Skeleton className="h-28 w-full rounded-lg" />
-          <Skeleton className="h-28 w-full rounded-lg" />
-          <Skeleton className="h-28 w-full rounded-lg" />
+      <div className="space-y-6 max-w-6xl min-w-0">
+        <div className="page-head">
+          <div className="page-head__text">
+            <h1 className="t-title text-fg break-words">{t('headings.dashboard')}</h1>
+            <p className="text-sm text-fg-muted">{t('dashboard.overviewFor', { orgName })}</p>
+          </div>
         </div>
-        <Skeleton className="h-64 w-full rounded-lg" />
+        <div data-skeleton aria-busy="true" className="space-y-6">
+          <div className="kpis">
+            <Skeleton className="h-28 w-full rounded-lg" />
+            <Skeleton className="h-28 w-full rounded-lg" />
+            <Skeleton className="h-28 w-full rounded-lg" />
+            <Skeleton className="h-28 w-full rounded-lg" />
+          </div>
+          <Skeleton className="h-72 w-full rounded-lg" />
+        </div>
       </div>
     );
   }
 
-  // First-run experience: No buildings added yet
+  // First-run experience: no buildings added yet
   if (!hasBuildings) {
     return (
       <div className="space-y-6 max-w-5xl min-w-0">
@@ -55,28 +148,25 @@ export default function DashboardPage() {
           <p className="text-xs uppercase tracking-wider text-fg-muted font-bold">
             {t('onboarding.welcome')}
           </p>
-          <h1 className="text-2xl sm:text-3xl font-bold text-fg">
-            {t('onboarding.setupTitle', { orgName })}
-          </h1>
+          <h1 className="t-title text-fg break-words">{t('onboarding.setupTitle', { orgName })}</h1>
           <p className="text-sm text-fg-muted">{t('onboarding.setupDesc')}</p>
         </section>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
           {/* Onboarding Checklist (Left 2 cols) */}
           <div className="lg:col-span-2 space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <h2 className="text-base font-bold text-fg">{t('onboarding.gettingStarted')}</h2>
               <span className="text-xs text-fg-muted font-semibold">
                 {t('onboarding.progress', { done: 1, total: 5 })}
               </span>
             </div>
 
-            <div className="meter" role="img" aria-label="1 of 5 steps done">
+            <div className="meter" role="img" aria-label={t('onboarding.progress', { done: 1, total: 5 })}>
               <span style={{ width: '20%' }} />
             </div>
 
             <ol className="checklist">
-              {/* Step 1: Email Verified */}
               <li className="check-step check-step--done">
                 <span className="check-step__n">
                   <Check className="h-4 w-4" aria-hidden="true" />
@@ -89,7 +179,6 @@ export default function DashboardPage() {
                 </div>
               </li>
 
-              {/* Step 2: Add Building (Current) */}
               <li className="check-step check-step--current">
                 <span className="check-step__n">2</span>
                 <div className="check-step__body">
@@ -99,14 +188,13 @@ export default function DashboardPage() {
                 <button
                   type="button"
                   onClick={() => setIsAddBuildingOpen(true)}
-                  className="btn btn--primary btn--sm shrink-0"
+                  className="btn btn--primary min-h-tap shrink-0"
                 >
-                  <Plus className="h-4 w-4 mr-1" />
-                  {t('buildings.addBuilding')}
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  <span>{t('buildings.addBuilding')}</span>
                 </button>
               </li>
 
-              {/* Step 3: Add units */}
               <li className="check-step">
                 <span className="check-step__n">3</span>
                 <div className="check-step__body">
@@ -115,7 +203,6 @@ export default function DashboardPage() {
                 </div>
               </li>
 
-              {/* Step 4: Billing Settings */}
               <li className="check-step">
                 <span className="check-step__n">4</span>
                 <div className="check-step__body">
@@ -124,7 +211,6 @@ export default function DashboardPage() {
                 </div>
               </li>
 
-              {/* Step 5: Invite tenant */}
               <li className="check-step">
                 <span className="check-step__n">5</span>
                 <div className="check-step__body">
@@ -135,7 +221,6 @@ export default function DashboardPage() {
             </ol>
           </div>
 
-          {/* Tenant Preview Card (Right col) */}
           <aside className="card p-5 space-y-4">
             <div>
               <h2 className="font-bold text-sm text-fg">{t('onboarding.previewTitle')}</h2>
@@ -146,8 +231,8 @@ export default function DashboardPage() {
               <div className="due-card__top">
                 <span className="font-bold text-sm text-fg">{t('onboarding.sampleNovember')}</span>
                 <span className="badge badge--info">
-                  <Send className="h-3 w-3 mr-1" aria-hidden="true" />
-                  Issued
+                  <Send className="h-3 w-3" aria-hidden="true" />
+                  <span>{t('billing.status.issued')}</span>
                 </span>
               </div>
 
@@ -184,95 +269,283 @@ export default function DashboardPage() {
     );
   }
 
-  // Regular Dashboard with KPI tiles and buildings
+  const collectedPercent =
+    dashboard && dashboard.billedPoisha > 0
+      ? Math.min(100, Math.round((dashboard.collectedPoisha / dashboard.billedPoisha) * 100))
+      : 0;
+  const occupancyPercent =
+    dashboard && dashboard.occupancy.totalUnits > 0
+      ? Math.round((dashboard.occupancy.occupiedUnits / dashboard.occupancy.totalUnits) * 100)
+      : 0;
+
   return (
-    <div className="space-y-6 max-w-5xl min-w-0">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-fg break-words">{t('headings.dashboard')}</h1>
-          <p className="text-sm text-fg-muted">Overview for {orgName}</p>
-        </div>
-        <button type="button" onClick={() => setIsAddBuildingOpen(true)} className="btn btn--primary btn--sm">
-          <Plus className="h-4 w-4 mr-1.5" />
-          {t('buildings.addBuilding')}
-        </button>
-      </div>
-
-      {/* KPI Cards */}
-      <div className="kpis">
-        <div className="kpi">
-          <span className="kpi__label">
-            <Building2 className="h-4 w-4 text-accent" />
-            {t('headings.buildings')}
-          </span>
-          <span className="kpi__value">{buildings.length}</span>
-          <span className="kpi__meta">{totalUnits} units total</span>
+    <div className="space-y-6 max-w-6xl min-w-0">
+      <div className="page-head">
+        <div className="page-head__text">
+          <h1 className="t-title text-fg break-words">{t('headings.dashboard')}</h1>
+          <p className="text-sm text-fg-muted">{t('dashboard.overviewFor', { orgName })}</p>
         </div>
 
-        <div className="kpi">
-          <span className="kpi__label">
-            <Users className="h-4 w-4 text-accent" />
-            Occupancy
-          </span>
-          <span className="kpi__value">{occupancyPercent}%</span>
-          <span className="kpi__meta">
-            {totalOccupied} of {totalUnits} occupied
-          </span>
-        </div>
-
-        <div className="kpi">
-          <span className="kpi__label">
-            <AlertTriangle className="h-4 w-4 text-warning" />
-            Outstanding
-          </span>
-          <span className={`kpi__value ${totalOutstanding > 0 ? 'text-danger' : 'text-fg'}`}>
-            {formatMoney(totalOutstanding)}
-          </span>
-          <span className="kpi__meta">Across all buildings</span>
-        </div>
-
-        <div className="kpi">
-          <span className="kpi__label">
-            <Receipt className="h-4 w-4 text-accent" />
-            Billed
-          </span>
-          <span className="kpi__value">৳0</span>
-          <span className="kpi__meta">This month</span>
-        </div>
-      </div>
-
-      {/* Buildings Quick List */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-bold text-fg">{t('headings.buildings')}</h2>
-          <Link to="/l/buildings" className="btn--link text-xs">
-            View all ({buildings.length})
-          </Link>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {buildings.slice(0, 4).map((b) => (
-            <Link
-              key={b.id}
-              to={`/l/buildings/${b.id}`}
-              className="card p-4 hover:border-accent transition-colors group block no-underline"
+        <div className="page-head__actions">
+          <div className="month-picker" role="group" aria-label={t('dashboard.monthSelectorLabel')}>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => setSelectedMonth((m) => shiftYearMonth(m, -1))}
+              aria-label={t('dashboard.prevMonth')}
+              data-testid="month-prev"
             >
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-fg group-hover:text-accent transition-colors truncate">
-                  {b.name}
-                </span>
-                <ChevronRight className="h-4 w-4 text-fg-muted group-hover:text-accent" />
-              </div>
-              <p className="text-xs text-fg-muted mt-1 truncate">{b.address}</p>
-              <div className="flex items-center gap-4 text-xs text-fg-muted mt-3">
-                <span>{b.unitCount ?? 0} units</span>
-                <span>{b.occupiedCount ?? 0} occupied</span>
-                <span>Bill day: {b.billDay}th</span>
-              </div>
-            </Link>
-          ))}
+              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <span className="month-picker__label" data-testid="month-label">
+              {formatMonth(selectedMonth)}
+            </span>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => setSelectedMonth((m) => shiftYearMonth(m, 1))}
+              aria-label={t('dashboard.nextMonth')}
+              data-testid="month-next"
+            >
+              <ChevronRight className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
         </div>
       </div>
+
+      {dashboardError ? (
+        <ErrorState
+          message={dashboardErr?.message ?? t('status.error')}
+          onRetry={() => void refetchDashboard()}
+        />
+      ) : dashboardPending || !dashboard ? (
+        <div data-skeleton aria-busy="true" className="space-y-6">
+          <div className="kpis">
+            <Skeleton className="h-28 w-full rounded-lg" />
+            <Skeleton className="h-28 w-full rounded-lg" />
+            <Skeleton className="h-28 w-full rounded-lg" />
+            <Skeleton className="h-28 w-full rounded-lg" />
+          </div>
+          <Skeleton className="h-72 w-full rounded-lg" />
+        </div>
+      ) : (
+        <div className={`space-y-6 ${dashboardFetching ? 'is-refreshing' : ''}`}>
+          {/* KPI Cards */}
+          <div className="kpis">
+            <div className="kpi" data-testid="kpi-billed">
+              <span className="kpi__label">
+                <Receipt className="h-4 w-4 text-accent shrink-0" aria-hidden="true" />
+                <span>{t('dashboard.billedLabel')}</span>
+              </span>
+              <span className="kpi__value">{formatMoney(dashboard.billedPoisha)}</span>
+              <span className="kpi__meta">{formatMonth(dashboard.month)}</span>
+            </div>
+
+            <div className="kpi" data-testid="kpi-collected">
+              <span className="kpi__label">
+                <CreditCard className="h-4 w-4 text-success-primary shrink-0" aria-hidden="true" />
+                <span>{t('dashboard.collectedLabel')}</span>
+              </span>
+              <span className="kpi__value text-success-text">{formatMoney(dashboard.collectedPoisha)}</span>
+              <div className="space-y-1.5">
+                <span className="kpi__meta">{t('dashboard.ofBilled', { percent: collectedPercent })}</span>
+                <div className="meter meter--success" aria-hidden="true">
+                  <span style={{ width: `${collectedPercent}%` }} />
+                </div>
+              </div>
+            </div>
+
+            <div className="kpi" data-testid="kpi-outstanding">
+              <span className="kpi__label">
+                <AlertTriangle className="h-4 w-4 text-warning-primary shrink-0" aria-hidden="true" />
+                <span>{t('dashboard.outstandingLabel')}</span>
+              </span>
+              <span
+                className={`kpi__value ${dashboard.outstandingPoisha > 0 ? 'text-danger-text' : 'text-fg'}`}
+              >
+                {formatMoney(dashboard.outstandingPoisha)}
+              </span>
+              <span className="kpi__meta">
+                {dashboard.overdueCount > 0
+                  ? t('dashboard.overdueCount', { count: dashboard.overdueCount })
+                  : t('dashboard.noOverdue')}
+              </span>
+            </div>
+
+            <div className="kpi" data-testid="kpi-occupancy">
+              <span className="kpi__label">
+                <Building2 className="h-4 w-4 text-accent shrink-0" aria-hidden="true" />
+                <span>{t('dashboard.occupancyLabel')}</span>
+              </span>
+              <span className="kpi__value">{occupancyPercent}%</span>
+              <span className="kpi__meta">
+                {t('dashboard.occupiedOfTotal', {
+                  occupied: dashboard.occupancy.occupiedUnits,
+                  total: dashboard.occupancy.totalUnits,
+                })}
+              </span>
+            </div>
+          </div>
+
+          {/* 6-Month Chart + Needs You */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+            <div className="lg:col-span-2 min-w-0">
+              <CollectionChart history={dashboard.history} currentMonth={dashboard.month} />
+            </div>
+
+            <section className="space-y-3 min-w-0" aria-labelledby="needs-you-heading">
+              <h2 id="needs-you-heading" className="text-lg font-bold text-fg">
+                {t('dashboard.needsYouHeading')}
+              </h2>
+
+              <div className="card card--tight" data-testid="needs-drafts">
+                <div className="row-between">
+                  <div className="space-y-0.5 min-w-0">
+                    <p className="font-semibold text-sm text-fg">
+                      {draftBills.length > 0
+                        ? t('dashboard.draftsWaitingTitle', { count: draftBills.length })
+                        : t('dashboard.draftsWaitingNone')}
+                    </p>
+                    <p className="text-xs text-fg-muted">{formatMonth(selectedMonth)}</p>
+                  </div>
+                  <span
+                    className={`badge ${draftBills.length > 0 ? 'badge--warning' : 'badge--neutral'} num`}
+                  >
+                    {draftBills.length}
+                  </span>
+                </div>
+                <PrefetchLink to="/l/billing" className="btn btn--secondary min-h-tap w-full">
+                  <span>{t('dashboard.reviewDrafts')}</span>
+                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                </PrefetchLink>
+              </div>
+
+              <div className="card card--tight" data-testid="needs-claims">
+                <div className="row-between">
+                  <div className="space-y-0.5 min-w-0">
+                    <p className="font-semibold text-sm text-fg">
+                      {pendingClaims.length > 0
+                        ? t('dashboard.pendingClaimsTitle', { count: pendingClaims.length })
+                        : t('dashboard.pendingClaimsNone')}
+                    </p>
+                  </div>
+                  <span
+                    className={`badge ${pendingClaims.length > 0 ? 'badge--warning' : 'badge--neutral'} num`}
+                  >
+                    {pendingClaims.length}
+                  </span>
+                </div>
+                <PrefetchLink to="/l/payments" className="btn btn--secondary min-h-tap w-full">
+                  <span>{t('dashboard.reviewClaims')}</span>
+                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                </PrefetchLink>
+              </div>
+
+              <div className="card card--tight" data-testid="needs-requests">
+                <div className="row-between">
+                  <div className="space-y-0.5 min-w-0">
+                    <p className="font-semibold text-sm text-fg">
+                      {t('dashboard.openRequestsTitle', { count: dashboard.openRequests.total })}
+                    </p>
+                    <p className="text-xs text-fg-muted">
+                      {t('dashboard.openRequestsBreakdown', {
+                        urgent: dashboard.openRequests.urgent,
+                        normal: dashboard.openRequests.normal,
+                        low: dashboard.openRequests.low,
+                      })}
+                    </p>
+                  </div>
+                  <span
+                    className={`badge ${dashboard.openRequests.urgent > 0 ? 'badge--danger' : 'badge--neutral'} num`}
+                  >
+                    {dashboard.openRequests.total}
+                  </span>
+                </div>
+                <PrefetchLink to="/l/maintenance" className="btn btn--secondary min-h-tap w-full">
+                  <Wrench className="h-4 w-4" aria-hidden="true" />
+                  <span>{t('dashboard.viewBoard')}</span>
+                </PrefetchLink>
+              </div>
+            </section>
+          </div>
+
+          {/* Pending Claims + Urgent/Oldest Requests */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+            <section className="space-y-3 min-w-0" aria-labelledby="dash-claims-heading">
+              <div className="section-head">
+                <h2 id="dash-claims-heading">{t('dashboard.pendingClaimsList')}</h2>
+                <PrefetchLink to="/l/payments" className="btn btn--link shrink-0">
+                  {t('dashboard.reviewClaims')}
+                </PrefetchLink>
+              </div>
+
+              {pendingClaims.length === 0 ? (
+                <div className="card card--tight text-sm text-fg-muted">{t('dashboard.noPendingClaims')}</div>
+              ) : (
+                <div className="list">
+                  {pendingClaims.slice(0, 5).map((claim) => {
+                    const methodLabel =
+                      claim.method === 'cash'
+                        ? t('payments.methodCash')
+                        : claim.method === 'bkash'
+                          ? t('payments.methodBkash')
+                          : claim.method === 'nagad'
+                            ? t('payments.methodNagad')
+                            : t('payments.methodBank');
+                    const claimTitle =
+                      [claim.tenantName, claim.unitLabel ? `Unit ${claim.unitLabel}` : null]
+                        .filter(Boolean)
+                        .join(' · ') ||
+                      claim.reference ||
+                      methodLabel;
+                    return (
+                      <PrefetchLink key={claim.id} to="/l/payments" className="list-row">
+                        <div className="list-row__main">
+                          <span className="list-row__title">{claimTitle}</span>
+                          <span className="list-row__meta">
+                            {methodLabel}
+                            {claim.reference ? ` · ${claim.reference}` : ''} · {formatDate(claim.paidOn)}
+                          </span>
+                        </div>
+                        <div className="list-row__end">
+                          <span className="font-bold num text-fg">{formatMoney(claim.amountPoisha)}</span>
+                          <span className="badge badge--warning">{t('payments.pendingStatus')}</span>
+                        </div>
+                      </PrefetchLink>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            <section className="space-y-3 min-w-0" aria-labelledby="dash-requests-heading">
+              <div className="section-head">
+                <h2 id="dash-requests-heading">{t('dashboard.urgentRequestsList')}</h2>
+                <PrefetchLink to="/l/maintenance" className="btn btn--link shrink-0">
+                  {t('dashboard.viewBoard')}
+                </PrefetchLink>
+              </div>
+
+              {prioritizedRequests.length === 0 ? (
+                <div className="card card--tight text-sm text-fg-muted">
+                  {t('dashboard.noUrgentRequests')}
+                </div>
+              ) : (
+                <div className="list">
+                  {prioritizedRequests.map((req) => (
+                    <RequestCard
+                      key={req.id}
+                      request={req}
+                      variant="row"
+                      onSelect={(id) => navigate(`/l/maintenance?request=${encodeURIComponent(id)}`)}
+                    />
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+        </div>
+      )}
 
       <AddBuildingDialog isOpen={isAddBuildingOpen} onClose={() => setIsAddBuildingOpen(false)} />
     </div>

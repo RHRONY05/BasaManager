@@ -787,6 +787,26 @@ describe('V7: leases, deposit ledger, tenant invites, tenant history', () => {
       expect(rows[0]?.status).toBe('active');
     });
 
+    it('skips suspended organisations (01-PRODUCT X2) and activates once reactivated', async () => {
+      const leaseId = await makeLease(org.id, unit2, org.landlordUserId, {
+        status: 'pending',
+        startDate: '2025-08-01',
+      });
+      await tenantOn(leaseId);
+      const when = new Date('2025-08-01T04:00:00.000Z');
+
+      await q(`update organizations set status = 'suspended' where id = $1`, [org.id]);
+      try {
+        expect(await activateDueLeases(ctx.prisma, when)).toBe(0);
+        const rows = await q<{ status: string }>('select status from leases where id = $1', [leaseId]);
+        expect(rows[0]?.status).toBe('pending');
+      } finally {
+        await q(`update organizations set status = 'active' where id = $1`, [org.id]);
+      }
+
+      expect(await activateDueLeases(ctx.prisma, when)).toBe(1);
+    });
+
     it('does not activate pending leases with no tenants attached', async () => {
       const leaseId = await makeLease(org.id, otherUnit, org.landlordUserId, {
         status: 'pending',

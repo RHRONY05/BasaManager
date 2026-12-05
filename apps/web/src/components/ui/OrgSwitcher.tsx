@@ -13,7 +13,8 @@ export interface OrgSwitcherProps {
 export function OrgSwitcher({ className = '' }: OrgSwitcherProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { memberships, activeOrg, switchOrg } = useAuth();
+  const { user, role, memberships, activeOrg, switchOrg, switchToAdmin } = useAuth();
+  const isAdminHome = Boolean(user?.isPlatformAdmin) && role === 'admin';
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -43,8 +44,10 @@ export function OrgSwitcher({ className = '' }: OrgSwitcherProps) {
     }
   }, [isOpen]);
 
-  // Single-membership users see the org name without a menu
-  if (memberships.length <= 1) {
+  // Single-membership users see the org name without a menu; a platform admin always gets the menu (their org +
+  // "Admin console"), otherwise a one-membership admin could never leave /a.
+  const showMenu = memberships.length > 1 || (Boolean(user?.isPlatformAdmin) && memberships.length >= 1);
+  if (!showMenu) {
     return (
       <div
         className={`flex items-center gap-1.5 px-2 sm:px-3 py-1.5 text-sm font-semibold text-fg min-w-0 ${className}`}
@@ -63,6 +66,12 @@ export function OrgSwitcher({ className = '' }: OrgSwitcherProps) {
     navigate(homeFor(m.role));
   };
 
+  const handleSelectAdmin = () => {
+    setIsOpen(false);
+    switchToAdmin();
+    navigate('/a');
+  };
+
   return (
     <div className={`relative ${className}`} ref={containerRef}>
       <button
@@ -75,8 +84,12 @@ export function OrgSwitcher({ className = '' }: OrgSwitcherProps) {
         data-testid="org-switcher-button"
       >
         <span className="flex-1 min-w-0 pr-1">
-          <span className="font-semibold text-sm block truncate text-fg">{activeOrg?.orgName}</span>
-          <span className="text-xs text-fg-muted block capitalize">{activeOrg?.role}</span>
+          <span className="font-semibold text-sm block truncate text-fg">
+            {isAdminHome ? t('account.adminConsole') : activeOrg?.orgName}
+          </span>
+          <span className="text-xs text-fg-muted block capitalize">
+            {isAdminHome ? t('account.adminConsoleRole') : activeOrg?.role}
+          </span>
         </span>
         <ChevronsUpDown className="h-4 w-4 shrink-0 text-fg-muted" aria-hidden="true" />
       </button>
@@ -89,7 +102,7 @@ export function OrgSwitcher({ className = '' }: OrgSwitcherProps) {
           data-testid="org-switcher-menu"
         >
           {memberships.map((m) => {
-            const isSelected = m.orgId === activeOrg?.orgId;
+            const isSelected = !isAdminHome && m.orgId === activeOrg?.orgId;
             return (
               <button
                 key={m.orgId}
@@ -113,6 +126,23 @@ export function OrgSwitcher({ className = '' }: OrgSwitcherProps) {
               </button>
             );
           })}
+          {user?.isPlatformAdmin && (
+            <button
+              role="option"
+              aria-selected={isAdminHome}
+              type="button"
+              onClick={handleSelectAdmin}
+              data-testid="org-switcher-admin"
+              className={`w-full flex items-center justify-between px-3 py-2 rounded text-left text-sm min-h-tap transition-colors cursor-pointer border-t border-border ${
+                isAdminHome ? 'bg-accent-soft text-accent-text font-medium' : 'hover:bg-surface-hover text-fg'
+              }`}
+            >
+              <div className="min-w-0 flex-1 font-medium truncate">{t('account.adminConsole')}</div>
+              {isAdminHome && (
+                <Check className="h-4 w-4 shrink-0 text-accent-primary ml-2" aria-hidden="true" />
+              )}
+            </button>
+          )}
         </div>
       )}
     </div>
