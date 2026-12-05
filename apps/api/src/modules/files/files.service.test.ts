@@ -111,6 +111,9 @@ describe('FilesService & detectMime & processImage', () => {
       maintenanceEvent: {
         findFirst: vi.fn(),
       },
+      document: {
+        findFirst: vi.fn(),
+      },
     };
 
     const mockPrisma = {
@@ -296,6 +299,81 @@ describe('FilesService & detectMime & processImage', () => {
       });
 
       expect(res.url).toBeDefined();
+    });
+
+    it('rejects caretaker uploading kind=document', async () => {
+      const pdf = Buffer.from('%PDF-1.4 header');
+      await expect(
+        service.uploadFile({
+          orgId: 'org-1',
+          userId: 'c-1',
+          role: 'caretaker',
+          kind: 'document',
+          buffer: pdf,
+        }),
+      ).rejects.toThrow('Caretakers cannot upload document files');
+    });
+
+    it('rejects WebP files for kind=document with 415 UNSUPPORTED_MEDIA_TYPE', async () => {
+      const webp = await sharp({
+        create: { width: 10, height: 10, channels: 4, background: { r: 0, g: 0, b: 255, alpha: 1 } },
+      })
+        .webp()
+        .toBuffer();
+
+      await expect(
+        service.uploadFile({
+          orgId: 'org-1',
+          userId: 'u-1',
+          role: 'landlord',
+          kind: 'document',
+          buffer: webp,
+          declaredMime: 'image/webp',
+        }),
+      ).rejects.toThrow('Documents must be uploaded as PDF, JPEG, or PNG files');
+    });
+
+    it('getFileSignedUrl allows tenant attached to document lease and denies caretaker or unrelated tenant', async () => {
+      mockTx.file.findFirst.mockResolvedValue({
+        id: 'f-doc',
+        orgId: 'org-1',
+        kind: 'document',
+        resourceType: 'raw',
+        format: 'pdf',
+        publicId: 'basamanager/test/org/org-1/document/f-doc',
+        uploadedBy: 'landlord-1',
+      });
+      mockTx.leaseTenant.findMany.mockResolvedValue([{ leaseId: 'lease-1' }]);
+      mockTx.payment.findFirst.mockResolvedValue(null);
+      mockTx.receipt.findFirst.mockResolvedValue(null);
+      mockTx.document.findFirst.mockResolvedValueOnce({ id: 'doc-1', fileId: 'f-doc', leaseId: 'lease-1' });
+
+      const tenantRes = await service.getFileSignedUrl({
+        fileId: 'f-doc',
+        orgId: 'org-1',
+        userId: 'tenant-1',
+        role: 'tenant',
+      });
+      expect(tenantRes.url).toBeDefined();
+
+      mockTx.document.findFirst.mockResolvedValueOnce(null);
+      await expect(
+        service.getFileSignedUrl({
+          fileId: 'f-doc',
+          orgId: 'org-1',
+          userId: 'tenant-2',
+          role: 'tenant',
+        }),
+      ).rejects.toThrow('File not found');
+
+      await expect(
+        service.getFileSignedUrl({
+          fileId: 'f-doc',
+          orgId: 'org-1',
+          userId: 'caretaker-1',
+          role: 'caretaker',
+        }),
+      ).rejects.toThrow('File not found');
     });
 
     it('serveLocalFile verifies expiration and signature', async () => {

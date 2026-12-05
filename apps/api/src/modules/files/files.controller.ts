@@ -40,6 +40,7 @@ export class FilesController {
       const result = await this.service.uploadFile({
         orgId: req.org!.id,
         userId: req.user!.id,
+        role: req.org!.role,
         kind: body.kind,
         buffer: req.file.buffer,
         originalFilename: req.file.originalname,

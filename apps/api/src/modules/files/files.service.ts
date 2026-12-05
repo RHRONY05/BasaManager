@@ -15,6 +15,15 @@ export const ALLOWED_USER_UPLOAD_KINDS: readonly FileKind[] = [
   'maintenance_photo',
 ];
 
+const ALLOWED_DOCUMENT_MIMES = new Set(['application/pdf', 'image/jpeg', 'image/png']);
+
+function asMembershipRole(role: string): MembershipRole | null {
+  if (role === 'landlord' || role === 'caretaker' || role === 'tenant') {
+    return role;
+  }
+  return null;
+}
+
 export async function detectMime(
   buffer: Buffer,
 ): Promise<{ mime: string; format: string; resourceType: 'image' | 'raw' }> {
@@ -106,6 +115,7 @@ export class FilesService {
   async uploadFile(params: {
     orgId: string;
     userId: string;
+    role?: MembershipRole | null;
     kind: FileKind;
     buffer: Buffer;
     originalFilename?: string;
@@ -115,12 +125,23 @@ export class FilesService {
       throw new ApiError(ErrorCode.VALIDATION_FAILED, 'Invalid or forbidden file kind for user upload');
     }
 
+    if (params.kind === 'document' && params.role === 'caretaker') {
+      throw ApiError.forbidden('Caretakers cannot upload document files');
+    }
+
     const MAX_SIZE = 5 * 1024 * 1024;
     if (params.buffer.length > MAX_SIZE) {
       throw new ApiError(ErrorCode.PAYLOAD_TOO_LARGE, 'File exceeds 5 MB limit');
     }
 
     const { mime: initialMime, format: initialFormat, resourceType } = await detectMime(params.buffer);
+
+    if (params.kind === 'document' && !ALLOWED_DOCUMENT_MIMES.has(initialMime)) {
+      throw new ApiError(
+        ErrorCode.UNSUPPORTED_MEDIA_TYPE,
+        'Documents must be uploaded as PDF, JPEG, or PNG files',
+      );
+    }
 
     if (params.declaredMime) {
       const normDeclared =
@@ -169,7 +190,7 @@ export class FilesService {
 
     try {
       return await this.prisma.$tx(
-        { orgId: params.orgId, userId: params.userId, role: null },
+        { orgId: params.orgId, userId: params.userId, role: params.role ?? null },
         async (tx: Tx) => {
           const file = await tx.file.create({
             data: {
@@ -213,28 +234,136 @@ export class FilesService {
     role: string;
     variant?: string;
   }) {
-    return await this.prisma.$tx(
-      { orgId: params.orgId, userId: params.userId, role: params.role as MembershipRole },
-      async (tx: Tx) => {
-        const file = await tx.file.findFirst({
-          where: {
-            id: params.fileId,
-            orgId: params.orgId,
-            deletedAt: null,
-          },
-        });
+    const role = asMembershipRole(params.role);
+    if (!role) {
+      throw ApiError.notFound('File not found');
+    }
 
-        if (!file) {
+    return await this.prisma.$tx({ orgId: params.orgId, userId: params.userId, role }, async (tx: Tx) => {
+      const file = await tx.file.findFirst({
+        where: {
+          id: params.fileId,
+          orgId: params.orgId,
+          deletedAt: null,
+        },
+      });
+
+      if (!file) {
+        throw ApiError.notFound('File not found');
+      }
+
+      // Caretaker permission check: cannot see documents, and scoped to managed buildings
+      if (params.role === 'caretaker') {
+        if (file.kind === 'document') {
           throw ApiError.notFound('File not found');
         }
 
-        // Caretaker permission check: cannot see documents, and scoped to managed buildings
-        if (params.role === 'caretaker') {
-          if (file.kind === 'document') {
+        const caretakerBuildings = await tx.caretakerBuilding.findMany({
+          where: {
+            orgId: params.orgId,
+            membership: {
+              userId: params.userId,
+              orgId: params.orgId,
+            },
+          },
+          select: { buildingId: true },
+        });
+        const buildingIds = caretakerBuildings.map((b: { buildingId: string }) => b.buildingId);
+
+        if (file.kind === 'payment_proof') {
+          const payment = await tx.payment.findFirst({
+            where: {
+              orgId: params.orgId,
+              proofFileId: file.id,
+              lease: {
+                unit: {
+                  buildingId: { in: buildingIds },
+                },
+              },
+            },
+          });
+          if (!payment && file.uploadedBy !== params.userId) {
+            const uploaderInBuilding = file.uploadedBy
+              ? await tx.leaseTenant.findFirst({
+                  where: {
+                    orgId: params.orgId,
+                    membership: {
+                      userId: file.uploadedBy,
+                      orgId: params.orgId,
+                    },
+                    lease: {
+                      unit: {
+                        buildingId: { in: buildingIds },
+                      },
+                    },
+                  },
+                })
+              : null;
+            if (!uploaderInBuilding) {
+              throw ApiError.notFound('File not found');
+            }
+          }
+        } else if (file.kind === 'receipt_pdf') {
+          const receipt = await tx.receipt.findFirst({
+            where: {
+              orgId: params.orgId,
+              fileId: file.id,
+              payment: {
+                lease: {
+                  unit: {
+                    buildingId: { in: buildingIds },
+                  },
+                },
+              },
+            },
+          });
+          if (!receipt) {
             throw ApiError.notFound('File not found');
           }
+        } else if (file.kind === 'maintenance_photo') {
+          const event = await tx.maintenanceEvent.findFirst({
+            where: {
+              orgId: params.orgId,
+              fileId: file.id,
+              request: {
+                buildingId: { in: buildingIds },
+              },
+            },
+          });
+          if (!event && file.uploadedBy !== params.userId) {
+            const uploaderInBuilding = file.uploadedBy
+              ? await tx.leaseTenant.findFirst({
+                  where: {
+                    orgId: params.orgId,
+                    membership: {
+                      userId: file.uploadedBy,
+                      orgId: params.orgId,
+                    },
+                    lease: {
+                      unit: {
+                        buildingId: { in: buildingIds },
+                      },
+                    },
+                  },
+                })
+              : null;
+            if (!uploaderInBuilding) {
+              throw ApiError.notFound('File not found');
+            }
+          }
+        } else {
+          // Any other file kind (statement_pdf, settlement_pdf, etc.)
+          throw ApiError.notFound('File not found');
+        }
+      }
 
-          const caretakerBuildings = await tx.caretakerBuilding.findMany({
+      // Tenant permission check: own files or linked payment/receipt on their leases
+      if (params.role === 'tenant') {
+        let allowed = false;
+        if (file.uploadedBy === params.userId) {
+          allowed = true;
+        } else {
+          const tenantLeases = await tx.leaseTenant.findMany({
             where: {
               orgId: params.orgId,
               membership: {
@@ -242,159 +371,64 @@ export class FilesService {
                 orgId: params.orgId,
               },
             },
-            select: { buildingId: true },
+            select: { leaseId: true },
           });
-          const buildingIds = caretakerBuildings.map((b: { buildingId: string }) => b.buildingId);
+          const leaseIds = tenantLeases.map((l: { leaseId: string }) => l.leaseId);
 
-          if (file.kind === 'payment_proof') {
-            const payment = await tx.payment.findFirst({
+          if (leaseIds.length > 0) {
+            const paymentProof = await tx.payment.findFirst({
               where: {
                 orgId: params.orgId,
+                leaseId: { in: leaseIds },
                 proofFileId: file.id,
-                lease: {
-                  unit: {
-                    buildingId: { in: buildingIds },
-                  },
-                },
               },
             });
-            if (!payment && file.uploadedBy !== params.userId) {
-              const uploaderInBuilding = file.uploadedBy
-                ? await tx.leaseTenant.findFirst({
-                    where: {
-                      orgId: params.orgId,
-                      membership: {
-                        userId: file.uploadedBy,
-                        orgId: params.orgId,
-                      },
-                      lease: {
-                        unit: {
-                          buildingId: { in: buildingIds },
-                        },
-                      },
-                    },
-                  })
-                : null;
-              if (!uploaderInBuilding) {
-                throw ApiError.notFound('File not found');
-              }
-            }
-          } else if (file.kind === 'receipt_pdf') {
-            const receipt = await tx.receipt.findFirst({
-              where: {
-                orgId: params.orgId,
-                fileId: file.id,
-                payment: {
-                  lease: {
-                    unit: {
-                      buildingId: { in: buildingIds },
-                    },
-                  },
-                },
-              },
-            });
-            if (!receipt) {
-              throw ApiError.notFound('File not found');
-            }
-          } else if (file.kind === 'maintenance_photo') {
-            const event = await tx.maintenanceEvent.findFirst({
-              where: {
-                orgId: params.orgId,
-                fileId: file.id,
-                request: {
-                  buildingId: { in: buildingIds },
-                },
-              },
-            });
-            if (!event && file.uploadedBy !== params.userId) {
-              const uploaderInBuilding = file.uploadedBy
-                ? await tx.leaseTenant.findFirst({
-                    where: {
-                      orgId: params.orgId,
-                      membership: {
-                        userId: file.uploadedBy,
-                        orgId: params.orgId,
-                      },
-                      lease: {
-                        unit: {
-                          buildingId: { in: buildingIds },
-                        },
-                      },
-                    },
-                  })
-                : null;
-              if (!uploaderInBuilding) {
-                throw ApiError.notFound('File not found');
-              }
-            }
-          } else {
-            // Any other file kind (statement_pdf, settlement_pdf, etc.)
-            throw ApiError.notFound('File not found');
-          }
-        }
-
-        // Tenant permission check: own files or linked payment/receipt on their leases
-        if (params.role === 'tenant') {
-          let allowed = false;
-          if (file.uploadedBy === params.userId) {
-            allowed = true;
-          } else {
-            const tenantLeases = await tx.leaseTenant.findMany({
-              where: {
-                orgId: params.orgId,
-                membership: {
-                  userId: params.userId,
-                  orgId: params.orgId,
-                },
-              },
-              select: { leaseId: true },
-            });
-            const leaseIds = tenantLeases.map((l: { leaseId: string }) => l.leaseId);
-
-            if (leaseIds.length > 0) {
-              const paymentProof = await tx.payment.findFirst({
+            if (paymentProof) {
+              allowed = true;
+            } else {
+              const receiptFile = await tx.receipt.findFirst({
                 where: {
                   orgId: params.orgId,
-                  leaseId: { in: leaseIds },
-                  proofFileId: file.id,
+                  fileId: file.id,
+                  payment: {
+                    leaseId: { in: leaseIds },
+                  },
                 },
               });
-              if (paymentProof) {
+              if (receiptFile) {
                 allowed = true;
-              } else {
-                const receiptFile = await tx.receipt.findFirst({
+              } else if (file.kind === 'document') {
+                const docFile = await tx.document.findFirst({
                   where: {
                     orgId: params.orgId,
                     fileId: file.id,
-                    payment: {
-                      leaseId: { in: leaseIds },
-                    },
+                    leaseId: { in: leaseIds },
                   },
                 });
-                if (receiptFile) {
+                if (docFile) {
                   allowed = true;
                 }
               }
             }
           }
-
-          if (!allowed) {
-            throw ApiError.notFound('File not found');
-          }
         }
 
-        const variant = params.variant === 'thumb' && file.resourceType === 'image' ? 'thumb' : undefined;
+        if (!allowed) {
+          throw ApiError.notFound('File not found');
+        }
+      }
 
-        return await storage.getSignedUrl({
-          fileId: file.id,
-          publicId: file.publicId,
-          resourceType: file.resourceType as 'image' | 'raw',
-          format: file.format,
-          expiresInSeconds: 300,
-          variant,
-        });
-      },
-    );
+      const variant = params.variant === 'thumb' && file.resourceType === 'image' ? 'thumb' : undefined;
+
+      return await storage.getSignedUrl({
+        fileId: file.id,
+        publicId: file.publicId,
+        resourceType: file.resourceType as 'image' | 'raw',
+        format: file.format,
+        expiresInSeconds: 300,
+        variant,
+      });
+    });
   }
 
   async serveLocalFile(params: { fileId: string; exp: string; sig: string; variant?: string }) {

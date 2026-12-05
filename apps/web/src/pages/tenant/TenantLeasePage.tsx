@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { useActiveLease } from '../../lib/api/leases';
 import { useOrg } from '../../lib/api/org';
+import { DocumentList } from '../../components/domain/DocumentList';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -155,6 +156,9 @@ export default function TenantLeasePage() {
           </div>
         </div>
       </div>
+
+      {/* Lease Documents (view/upload own; delete not allowed) */}
+      <DocumentList leaseId={lease.id} canUpload canDelete={false} isTenantView />
 
       {/* Building Management / Landlord Info */}
       <div className="card card--tight">

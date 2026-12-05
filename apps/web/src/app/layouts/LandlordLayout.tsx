@@ -8,7 +8,7 @@ import {
   CreditCard,
   Wrench,
   CheckSquare,
-  Bell,
+  Megaphone,
   User,
   Users,
   Settings,
@@ -34,7 +34,7 @@ export function LandlordLayout() {
             { to: '/c/billing', label: t('nav.billing'), icon: Receipt, end: false },
             { to: '/c/payments', label: t('nav.payments'), icon: CreditCard, end: false },
             { to: '/c/maintenance', label: t('nav.maintenance'), icon: Wrench, end: false },
-            { to: '/c/notices', label: t('nav.notices'), icon: Bell, end: false },
+            { to: '/c/notices', label: t('nav.notices'), icon: Megaphone, end: false },
           ]
         : [
             { to: '/l', label: t('nav.dashboard'), icon: LayoutDashboard, end: true },
@@ -44,6 +44,14 @@ export function LandlordLayout() {
             { to: '/l/maintenance', label: t('nav.maintenance'), icon: Wrench, end: false },
           ],
     [isCaretaker, t],
+  );
+
+  const sidebarNavItems = useMemo(
+    () =>
+      isCaretaker
+        ? navItems
+        : [...navItems, { to: '/l/notices', label: t('nav.notices'), icon: Megaphone, end: false }],
+    [isCaretaker, navItems, t],
   );
 
   const orgNavItems = useMemo(
@@ -58,8 +66,8 @@ export function LandlordLayout() {
   );
 
   useEffect(() => {
-    idlePreloadRoutes([...navItems.map((item) => item.to), ...orgNavItems.map((item) => item.to)]);
-  }, [navItems, orgNavItems]);
+    idlePreloadRoutes([...sidebarNavItems.map((item) => item.to), ...orgNavItems.map((item) => item.to)]);
+  }, [sidebarNavItems, orgNavItems]);
 
   return (
     <div className="min-h-dvh flex flex-col md:flex-row bg-bg text-fg">
@@ -78,7 +86,7 @@ export function LandlordLayout() {
           </PrefetchLink>
         </div>
         <nav className="flex-1 p-4 space-y-1">
-          {navItems.map((item) => {
+          {sidebarNavItems.map((item) => {
             const Icon = item.icon;
             return (
               <PrefetchLink

@@ -1,8 +1,9 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import type { Building } from '@bm/shared/api/buildings';
 import { useAuth } from './auth/AuthContext';
-import { runSingleFlightRefresh } from '../lib/api/client';
+import { apiFetch, runSingleFlightRefresh } from '../lib/api/client';
 import { keys } from '../lib/api/keys';
 import { connectSocket, type AppSocket } from '../lib/socket';
 
@@ -29,11 +30,24 @@ export interface RealtimeProviderProps {
 
 export function RealtimeProvider({ children }: RealtimeProviderProps) {
   const { t } = useTranslation();
-  const { status, signOut } = useAuth();
+  const { status, activeOrg, role, signOut } = useAuth();
   const queryClient = useQueryClient();
   const [reconnecting, setReconnecting] = useState(false);
+  const [isConnected, setIsConnected] = useState(false);
   const hasConnectedRef = useRef(false);
   const signOutRef = useRef(signOut);
+  const socketRef = useRef<AppSocket | null>(null);
+  const joinedBuildingsRef = useRef<Set<string>>(new Set());
+
+  const orgId = activeOrg?.orgId ?? null;
+  const { data: buildings } = useQuery({
+    queryKey: keys.buildings(),
+    queryFn: () =>
+      apiFetch<Building[]>('/api/buildings', {
+        headers: orgId ? { 'X-Org-Id': orgId } : undefined,
+      }),
+    enabled: status === 'signedIn' && Boolean(orgId) && role !== 'admin',
+  });
 
   useEffect(() => {
     signOutRef.current = signOut;
@@ -42,6 +56,7 @@ export function RealtimeProvider({ children }: RealtimeProviderProps) {
   useEffect(() => {
     if (status !== 'signedIn') {
       hasConnectedRef.current = false;
+      joinedBuildingsRef.current.clear();
       return;
     }
 
@@ -66,15 +81,25 @@ export function RealtimeProvider({ children }: RealtimeProviderProps) {
           return;
         }
         activeSocket = socket;
+        socketRef.current = socket;
 
-        socket.on('connect', () => {
+        const handleConnect = () => {
           hasConnectedRef.current = true;
           authRetryAttempt = 0;
           clearReconnectTimer();
+          joinedBuildingsRef.current.clear();
           setReconnecting(false);
-        });
+          setIsConnected(true);
+        };
+
+        socket.on('connect', handleConnect);
+        if (socket.connected) {
+          handleConnect();
+        }
 
         socket.on('disconnect', () => {
+          joinedBuildingsRef.current.clear();
+          setIsConnected(false);
           if (hasConnectedRef.current && !stopped) {
             setReconnecting(true);
           }
@@ -121,9 +146,12 @@ export function RealtimeProvider({ children }: RealtimeProviderProps) {
             });
         });
 
-        socket.on('notification:new', () => {
+        socket.on('notification:new', (payload) => {
           void queryClient.invalidateQueries({ queryKey: keys.notifications() });
           void queryClient.invalidateQueries({ queryKey: keys.unreadNotificationCount() });
+          if (payload?.type === 'notice.posted') {
+            void queryClient.invalidateQueries({ queryKey: ['notices'] });
+          }
         });
 
         socket.on('bill:updated', () => {
@@ -135,6 +163,10 @@ export function RealtimeProvider({ children }: RealtimeProviderProps) {
           void queryClient.invalidateQueries({ queryKey: ['payments'] });
           void queryClient.invalidateQueries({ queryKey: ['bills'] });
           void queryClient.invalidateQueries({ queryKey: keys.dues() });
+        });
+
+        socket.on('notice:posted', () => {
+          void queryClient.invalidateQueries({ queryKey: ['notices'] });
         });
 
         socket.on('session:revoked', () => {
@@ -149,14 +181,44 @@ export function RealtimeProvider({ children }: RealtimeProviderProps) {
       cancelled = true;
       stopped = true;
       hasConnectedRef.current = false;
+      setIsConnected(false);
+      joinedBuildingsRef.current.clear();
       clearReconnectTimer();
       setReconnecting(false);
+      if (socketRef.current === activeSocket) {
+        socketRef.current = null;
+      }
       if (activeSocket) {
         activeSocket.disconnect();
         activeSocket = null;
       }
     };
   }, [status, queryClient]);
+
+  useEffect(() => {
+    const socket = socketRef.current;
+    if (
+      status !== 'signedIn' ||
+      !isConnected ||
+      !socket ||
+      typeof socket.emit !== 'function' ||
+      !buildings?.length
+    ) {
+      return;
+    }
+
+    for (const building of buildings) {
+      if (joinedBuildingsRef.current.has(building.id)) {
+        continue;
+      }
+      joinedBuildingsRef.current.add(building.id);
+      socket.emit('room:join', { type: 'building', id: building.id }, (ack) => {
+        if (ack && !ack.ok) {
+          joinedBuildingsRef.current.delete(building.id);
+        }
+      });
+    }
+  }, [status, isConnected, buildings, activeOrg?.orgId]);
 
   return (
     <>

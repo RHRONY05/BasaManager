@@ -1,0 +1,6 @@
+# V13 round 2 (lead run)
+
+1. tests/e2e/notices.spec.ts:184 (desktop + mobile): after the landlord posts a notice, the tenant's bell count becomes 1 (live) but `getByTestId('tenant-home-notice')` never appears within 8 s on the tenant home. Find why in apps/web: tenant HomePage notices query (pinned-only filter vs the test's notice being unpinned? check what 06-UI says: "latest pinned notice" — if the test posts an unpinned notice, decide per 06-UI and make app+test agree; prefer: home shows the latest pinned notice, else the latest notice), and invalidation on `notice:posted` (is the tenant joined to `building:<id>`? does RealtimeProvider invalidate the key HomePage uses?). Fix the app; adjust the test only if it contradicts 06-UI.
+2. docs/features/documents.md:261 mentions apps/api/src/modules/files/files.routes.test.ts which does not exist: point to the real test file that proves that edge case (search apps/api/test and apps/api/src/modules/files for it).
+Ignore: V7 tenant portal en-XA overflow (fixed on V12, arrives with the merge) and "no mail ... matching /verify/" (mailbox wiped by a parallel run).
+You cannot run commands; only edit files. Do not commit. Reply with root cause and files changed.

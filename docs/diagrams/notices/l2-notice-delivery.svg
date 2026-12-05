@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1700 900" width="1700" height="900" font-family="'Segoe UI', Inter, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1f1f1f"/>
+    </marker>
+  </defs>
+
+  <rect width="1700" height="900" fill="#ffffff"/>
+
+  <!-- Title & Subtitle -->
+  <text x="40" y="52" font-size="28" font-weight="700" fill="#1f1f1f">Notice Delivery, level 2: Post -&gt; Outbox -&gt; Worker Fan-Out -&gt; Channels</text>
+  <text x="40" y="82" font-size="16" fill="#3a3a3a">Transactional notice + outbox write, instant building:&lt;id&gt; socket refresh, and worker expansion to live-lease tenants by preference.</text>
+
+  <!-- Legend -->
+  <g font-size="15" fill="#3a3a3a">
+    <line x1="1100" y1="36" x2="1160" y2="36" stroke="#1f1f1f" stroke-width="2.4" marker-end="url(#arrow)"/>
+    <text x="1172" y="41">call / next step</text>
+    <line x1="1100" y1="64" x2="1160" y2="64" stroke="#1f1f1f" stroke-width="2.4" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <text x="1172" y="69">write / async emit</text>
+    <rect x="1335" y="24" width="24" height="18" rx="3" fill="#FEC8C3"/><text x="1367" y="39">external</text>
+    <rect x="1450" y="24" width="24" height="18" rx="7" fill="#BFE3FD"/><text x="1482" y="39">our code</text>
+    <rect x="1570" y="24" width="24" height="18" rx="3" fill="#FFF1B8"/><text x="1602" y="39">plan / prefs</text>
+    <circle cx="1347" cy="64" r="9" fill="#E3CCFD"/><text x="1367" y="69">data store</text>
+    <rect x="1450" y="55" width="24" height="18" rx="3" fill="#C9F2D6"/><text x="1482" y="69">output</text>
+  </g>
+
+  <!-- Arrows (drawn first) -->
+  <g fill="none" stroke="#1f1f1f" stroke-width="2.4">
+    <!-- 1 -> 2 (after commit) -->
+    <path d="M340,270 H416" marker-end="url(#arrow)"/>
+    <!-- 1 -> outbox (cx=190, cy=560, r=78 -> top 482) -->
+    <path d="M190,355 V478" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <!-- outbox (right=268, y=560) -> 3. Worker (bottom=355, x=955) -->
+    <path d="M268,560 H360 Q372,560 372,548 V418 Q372,406 384,406 H943 Q955,406 955,394 V359" marker-end="url(#arrow)"/>
+    <!-- 3 -> 4 (deduped recipients) -->
+    <path d="M1110,270 H1166" marker-end="url(#arrow)"/>
+    <!-- 4 (x=1210, y=355) -> notifications (cx=570, cy=710, r=78 -> top 632) -->
+    <path d="M1210,355 V528 Q1210,540 1198,540 H582 Q570,540 570,552 V628" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <!-- 4 (x=1260, y=355) -> Email (1316, 485) & Web Push (1316, 610) -->
+    <path d="M1260,355 V473 Q1260,485 1272,485 H1316" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <path d="M1260,473 V598 Q1260,610 1272,610 H1316" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <!-- notifications (cx=570, cy=710, r=78 -> right=648) -> In-App + Socket.io (1316, 710) -->
+    <path d="M648,710 H1316" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+  </g>
+
+  <!-- Top Row Boxes -->
+  <rect x="40" y="185" width="300" height="170" rx="14" fill="#BFE3FD"/>
+  <text x="190" y="218" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">1. NoticesService.createNotice</text>
+  <text x="190" y="246" font-size="13" fill="#3a3a3a" text-anchor="middle">db.$tx(ctx): check building active</text>
+  <text x="190" y="268" font-size="13" fill="#3a3a3a" text-anchor="middle">If caretaker: check assignment</text>
+  <text x="190" y="290" font-size="13" fill="#3a3a3a" text-anchor="middle">tx.notice.create(...)</text>
+  <text x="190" y="314" font-size="13" font-weight="600" fill="#1f1f1f" text-anchor="middle">tx.outboxMessage.createMany</text>
+  <text x="190" y="336" font-size="12" fill="#3a3a3a" text-anchor="middle">1 'notice.posted' row in same $tx</text>
+
+  <rect x="420" y="185" width="300" height="170" rx="14" fill="#BFE3FD"/>
+  <text x="570" y="218" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">2. Instant Socket Emit</text>
+  <text x="570" y="248" font-size="13" fill="#3a3a3a" text-anchor="middle">Runs right after $tx commits:</text>
+  <text x="570" y="272" font-size="13" font-weight="600" fill="#1f1f1f" text-anchor="middle">emitNoticePosted(buildingId, id)</text>
+  <text x="570" y="296" font-size="13" fill="#3a3a3a" text-anchor="middle">Room: building:&lt;buildingId&gt;</text>
+  <text x="570" y="320" font-size="13" fill="#3a3a3a" text-anchor="middle">RealtimeProvider invalidates</text>
+  <text x="570" y="340" font-size="12" fill="#3a3a3a" text-anchor="middle">['notices'] for Home &amp; /t/notices</text>
+
+  <rect x="800" y="185" width="310" height="170" rx="6" fill="#FFF1B8"/>
+  <text x="955" y="218" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">3. Worker: resolveDeliveryPlan</text>
+  <text x="955" y="246" font-size="13" fill="#3a3a3a" text-anchor="middle">runDeliverOutbox (every 15s)</text>
+  <text x="955" y="268" font-size="13" fill="#3a3a3a" text-anchor="middle">Verify notice in orgId (findFirst)</text>
+  <text x="955" y="290" font-size="13" fill="#3a3a3a" text-anchor="middle">Find leases status IN ('active','notice')</text>
+  <text x="955" y="312" font-size="13" fill="#3a3a3a" text-anchor="middle">Filter active memberships + non-deleted</text>
+  <text x="955" y="334" font-size="13" font-weight="600" fill="#1f1f1f" text-anchor="middle">dedupeRecipients(buildingTargets)</text>
+
+  <rect x="1170" y="185" width="480" height="170" rx="6" fill="#FFF1B8"/>
+  <text x="1410" y="218" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">4. Per-User Preference Fan-Out</text>
+  <text x="1410" y="248" font-size="13" fill="#3a3a3a" text-anchor="middle">For each tenant: resolvePreferences(userOverrides)</text>
+  <text x="1410" y="272" font-size="13" fill="#3a3a3a" text-anchor="middle">Evaluates 'notice.posted' across in_app, email, push</text>
+  <text x="1410" y="296" font-size="13" fill="#3a3a3a" text-anchor="middle">Link: /t/notices · Body truncated at 160 chars for alerts</text>
+  <text x="1410" y="322" font-size="13" font-weight="600" fill="#1f1f1f" text-anchor="middle">In-app written first with CAS _delivery checkpoint</text>
+
+  <!-- Bottom Data Stores -->
+  <circle cx="190" cy="560" r="78" fill="#E3CCFD"/>
+  <text x="190" y="546" font-size="19" font-weight="700" fill="#1f1f1f" text-anchor="middle">outbox</text>
+  <text x="190" y="568" font-size="12" fill="#3a3a3a" text-anchor="middle">1 row per notice</text>
+  <text x="190" y="586" font-size="12" fill="#3a3a3a" text-anchor="middle">payload.noticeId</text>
+
+  <circle cx="570" cy="710" r="78" fill="#E3CCFD"/>
+  <text x="570" y="694" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">notifications</text>
+  <text x="570" y="716" font-size="12" fill="#3a3a3a" text-anchor="middle">own_rows RLS</text>
+  <text x="570" y="734" font-size="12" fill="#3a3a3a" text-anchor="middle">CAS _delivery</text>
+
+  <!-- Right Outputs -->
+  <rect x="1320" y="438" width="330" height="94" rx="6" fill="#FEC8C3"/>
+  <text x="1485" y="472" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">Email (SMTP)</text>
+  <text x="1485" y="496" font-size="13" fill="#3a3a3a" text-anchor="middle">GenericNotificationEmail ('Building Notice')</text>
+  <text x="1485" y="516" font-size="12" fill="#3a3a3a" text-anchor="middle">Resumable _delivery.emailKeys (20s timeout)</text>
+
+  <rect x="1320" y="562" width="330" height="94" rx="6" fill="#FEC8C3"/>
+  <text x="1485" y="596" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">Web Push (VAPID)</text>
+  <text x="1485" y="620" font-size="13" fill="#3a3a3a" text-anchor="middle">pushSender.sendNotification() (10s timeout)</text>
+  <text x="1485" y="640" font-size="12" fill="#3a3a3a" text-anchor="middle">Best-effort; 404/410 auto-deletes device</text>
+
+  <rect x="1320" y="676" width="330" height="94" rx="6" fill="#C9F2D6"/>
+  <text x="1485" y="710" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">In-App + Socket.io</text>
+  <text x="1485" y="734" font-size="13" fill="#3a3a3a" text-anchor="middle">notification:new -&gt; user:&lt;id&gt; (bell badge)</text>
+  <text x="1485" y="754" font-size="12" fill="#3a3a3a" text-anchor="middle">notice:posted -&gt; building:&lt;id&gt; (worker backup)</text>
+
+  <!-- Arrow Labels -->
+  <g font-size="13" fill="#1f1f1f" text-anchor="middle">
+    <text x="378" y="258" font-weight="700">commit</text>
+    <text x="178" y="420" text-anchor="end" font-weight="700">1 outbox row</text>
+    <text x="665" y="395" font-weight="700">claim batch (FOR UPDATE SKIP LOCKED)</text>
+    <text x="1138" y="258" font-weight="700">targets</text>
+    <text x="890" y="528" font-weight="700">in_appEnabled -&gt; insert rows first</text>
+    <text x="980" y="698" font-weight="700">Redis Emitter -&gt; user:&lt;id&gt; &amp; building:&lt;id&gt;</text>
+  </g>
+
+  <!-- Footer Note -->
+  <text x="40" y="860" font-size="15" fill="#555">Note: If a building has no active or notice-status leases, deliverOutbox marks the outbox row done with zero recipients.</text>
+</svg>

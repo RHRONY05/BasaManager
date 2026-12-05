@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1700 920" width="1700" height="920" font-family="'Segoe UI', Inter, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1f1f1f"/>
+    </marker>
+  </defs>
+
+  <rect width="1700" height="920" fill="#ffffff"/>
+
+  <!-- Title & Subtitle -->
+  <text x="40" y="52" font-size="28" font-weight="700" fill="#1f1f1f">Document Lifecycle, level 2: Sniff -&gt; Storage -&gt; Signed URL -&gt; Delete &amp; Retention</text>
+  <text x="40" y="82" font-size="16" fill="#3a3a3a">Magic-byte validation, Sharp EXIF removal, 300-second signed URLs, immediate deletion, and daily 365-day retention + retry.</text>
+
+  <!-- Legend -->
+  <g font-size="15" fill="#3a3a3a">
+    <line x1="1100" y1="36" x2="1160" y2="36" stroke="#1f1f1f" stroke-width="2.4" marker-end="url(#arrow)"/>
+    <text x="1172" y="41">next step / read</text>
+    <line x1="1100" y1="64" x2="1160" y2="64" stroke="#1f1f1f" stroke-width="2.4" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <text x="1172" y="69">write / delete / retry</text>
+    <rect x="1335" y="24" width="24" height="18" rx="3" fill="#FEC8C3"/><text x="1367" y="39">external</text>
+    <rect x="1450" y="24" width="24" height="18" rx="7" fill="#BFE3FD"/><text x="1482" y="39">our code</text>
+    <rect x="1570" y="24" width="24" height="18" rx="3" fill="#FFF1B8"/><text x="1602" y="39">guard / job</text>
+    <circle cx="1347" cy="64" r="9" fill="#E3CCFD"/><text x="1367" y="69">data store</text>
+    <rect x="1450" y="55" width="24" height="18" rx="3" fill="#C9F2D6"/><text x="1482" y="69">signed URL</text>
+  </g>
+
+  <!-- Arrows (drawn first) -->
+  <g fill="none" stroke="#1f1f1f" stroke-width="2.4">
+    <!-- 1 -> 2 -> 3 -> 4 -->
+    <path d="M360,260 H426" marker-end="url(#arrow)"/>
+    <path d="M740,260 H806" marker-end="url(#arrow)"/>
+    <path d="M1150,260 H1216" marker-end="url(#arrow)"/>
+
+    <!-- 2 -> Storage (cx=200, cy=560, r=80 -> top 480) -->
+    <path d="M500,345 V406 Q500,418 488,418 H212 Q200,418 200,430 V476" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+
+    <!-- 2 -> files & docs (cx=585, cy=560, r=80 -> top 480) -->
+    <path d="M585,345 V476" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+
+    <!-- 4 -> 5. Retention (x=1435, 345 -> 466) -->
+    <path d="M1435,345 V466" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+
+    <!-- 5. Retention (810, 560) -> files & docs (right=665) -->
+    <path d="M810,560 H669" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+
+    <!-- files & docs (585, 640) -> Storage (200, 640) -->
+    <path d="M585,640 V688 Q585,700 573,700 H212 Q200,700 200,688 V644" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+  </g>
+
+  <!-- Top Row -->
+  <rect x="40" y="175" width="320" height="170" rx="6" fill="#FFF1B8"/>
+  <text x="200" y="208" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">1. Upload &amp; Sniff (POST /files)</text>
+  <text x="200" y="236" font-size="13" fill="#3a3a3a" text-anchor="middle">Multer memoryStorage &lt;= 5 MB (413)</text>
+  <text x="200" y="258" font-size="13" fill="#3a3a3a" text-anchor="middle">detectMime(): block MZ exe (415)</text>
+  <text x="200" y="280" font-size="13" fill="#3a3a3a" text-anchor="middle">Only PDF, JPEG, PNG allowed for doc</text>
+  <text x="200" y="302" font-size="13" fill="#3a3a3a" text-anchor="middle">Check declaredMime === detectedMime</text>
+  <text x="200" y="324" font-size="13" font-weight="600" fill="#1f1f1f" text-anchor="middle">sharp: strip EXIF, 2000px + 400px</text>
+
+  <rect x="430" y="175" width="310" height="170" rx="14" fill="#BFE3FD"/>
+  <text x="585" y="208" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">2. Store &amp; Attach</text>
+  <text x="585" y="236" font-size="13" fill="#3a3a3a" text-anchor="middle">storage.save(type: 'authenticated')</text>
+  <text x="585" y="258" font-size="13" fill="#3a3a3a" text-anchor="middle">INSERT files (compensate on DB fail)</text>
+  <text x="585" y="282" font-size="13" fill="#3a3a3a" text-anchor="middle">POST /leases/:id/documents:</text>
+  <text x="585" y="304" font-size="13" font-weight="600" fill="#1f1f1f" text-anchor="middle">SELECT files ... FOR UPDATE</text>
+  <text x="585" y="326" font-size="13" fill="#3a3a3a" text-anchor="middle">Check owner &amp; 409 -&gt; INSERT doc</text>
+
+  <rect x="810" y="175" width="340" height="170" rx="6" fill="#C9F2D6"/>
+  <text x="980" y="208" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">3. Signed URL (GET /files/:id/url)</text>
+  <text x="980" y="236" font-size="13" fill="#3a3a3a" text-anchor="middle">Service + RLS (no_caretaker_documents)</text>
+  <text x="980" y="258" font-size="13" fill="#3a3a3a" text-anchor="middle">Caretaker or foreign tenant -&gt; 404</text>
+  <text x="980" y="282" font-size="13" font-weight="600" fill="#1f1f1f" text-anchor="middle">expiresInSeconds = 300 (5 minutes)</text>
+  <text x="980" y="304" font-size="13" fill="#3a3a3a" text-anchor="middle">Cloudinary private_download_url()</text>
+  <text x="980" y="326" font-size="13" fill="#3a3a3a" text-anchor="middle">or local HMAC /api/files/local/:id</text>
+
+  <rect x="1220" y="175" width="430" height="170" rx="14" fill="#BFE3FD"/>
+  <text x="1435" y="208" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">4. Delete (DELETE /documents/:id)</text>
+  <text x="1435" y="236" font-size="13" fill="#3a3a3a" text-anchor="middle">Landlord only (own tenant-&gt;403, ct-&gt;404)</text>
+  <text x="1435" y="258" font-size="13" fill="#3a3a3a" text-anchor="middle">Tx1: FOR UPDATE -&gt; delete doc + set files.deleted_at</text>
+  <text x="1435" y="282" font-size="13" font-weight="600" fill="#1f1f1f" text-anchor="middle">Outside Tx: await storage.delete(publicId)</text>
+  <text x="1435" y="304" font-size="13" fill="#3a3a3a" text-anchor="middle">Success: Tx2 hard-deletes files row</text>
+  <text x="1435" y="326" font-size="13" fill="#3a3a3a" text-anchor="middle">Error: keep tombstone (deleted_at set, object_deleted_at null)</text>
+
+  <!-- Bottom Stores & Retention -->
+  <circle cx="200" cy="560" r="80" fill="#E3CCFD"/>
+  <text x="200" y="544" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">Storage</text>
+  <text x="200" y="566" font-size="12" fill="#3a3a3a" text-anchor="middle">Cloudinary auth</text>
+  <text x="200" y="584" font-size="12" fill="#3a3a3a" text-anchor="middle">or local disk</text>
+
+  <circle cx="585" cy="560" r="80" fill="#E3CCFD"/>
+  <text x="585" y="544" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">files &amp; docs</text>
+  <text x="585" y="566" font-size="12" fill="#3a3a3a" text-anchor="middle">deleted_at</text>
+  <text x="585" y="584" font-size="12" fill="#3a3a3a" text-anchor="middle">object_deleted_at</text>
+
+  <rect x="810" y="470" width="840" height="180" rx="6" fill="#FFF1B8"/>
+  <text x="1230" y="504" font-size="19" font-weight="700" fill="#1f1f1f" text-anchor="middle">5. Daily Retention Worker (03:30 Asia/Dhaka — runRetention)</text>
+  <text x="1230" y="534" font-size="13" fill="#3a3a3a" text-anchor="middle">Pass A (Lease Expiry &gt; 365 days): find ended/ended_with_dues leases (active orgs) with end_date &lt; todayDhaka - 365d</text>
+  <text x="1230" y="556" font-size="13" fill="#3a3a3a" text-anchor="middle">-&gt; lock doc FOR UPDATE, delete document + tombstone file, call storage.delete(), then delete file row</text>
+  <text x="1230" y="584" font-size="13" font-weight="600" fill="#1f1f1f" text-anchor="middle">Pass B (Tombstone Retry, up to 100): files WHERE deleted_at IS NOT NULL AND object_deleted_at IS NULL</text>
+  <text x="1230" y="608" font-size="13" fill="#3a3a3a" text-anchor="middle">-&gt; retry storage.delete() -&gt; on success set object_deleted_at = now() -&gt; record stats in job_runs</text>
+
+  <!-- Arrow Labels -->
+  <g font-size="13" fill="#1f1f1f" text-anchor="middle">
+    <text x="393" y="248" font-weight="700">clean</text>
+    <text x="773" y="248" font-weight="700">fileId</text>
+    <text x="1183" y="248" font-weight="700">delete</text>
+    <text x="355" y="408" font-weight="700">save object</text>
+    <text x="598" y="410" text-anchor="start" font-weight="700">insert rows</text>
+    <text x="1447" y="408" text-anchor="start" font-weight="700">if storage.delete fails</text>
+    <text x="738" y="548" font-weight="700">purge / mark</text>
+    <text x="392" y="688" font-weight="700">storage.delete(publicId, resourceType)</text>
+  </g>
+
+  <!-- Footer Note -->
+  <text x="40" y="860" font-size="15" fill="#555">Note: Non-document retention scopes (auth_tokens, sessions, done outbox) are deferred to task V15; retention skips suspended orgs.</text>
+</svg>

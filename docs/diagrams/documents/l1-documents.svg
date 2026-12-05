@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1700 880" width="1700" height="880" font-family="'Segoe UI', Inter, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1f1f1f"/>
+    </marker>
+  </defs>
+
+  <rect width="1700" height="880" fill="#ffffff"/>
+
+  <!-- Title & Subtitle -->
+  <text x="40" y="52" font-size="28" font-weight="700" fill="#1f1f1f">Tenant Documents, level 1: Double Lock (Service + Postgres RLS)</text>
+  <text x="40" y="82" font-size="16" fill="#3a3a3a">How caretaker invisibility, lease membership checks, and two-step upload-then-attach work across API and Postgres.</text>
+
+  <!-- Legend -->
+  <g font-size="15" fill="#3a3a3a">
+    <line x1="1100" y1="36" x2="1160" y2="36" stroke="#1f1f1f" stroke-width="2.4" marker-end="url(#arrow)"/>
+    <text x="1172" y="41">call / read</text>
+    <line x1="1100" y1="64" x2="1160" y2="64" stroke="#1f1f1f" stroke-width="2.4" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+    <text x="1172" y="69">write / sign / delete</text>
+    <rect x="1335" y="24" width="24" height="18" rx="3" fill="#FEC8C3"/><text x="1367" y="39">caller</text>
+    <rect x="1445" y="24" width="24" height="18" rx="7" fill="#BFE3FD"/><text x="1477" y="39">our code</text>
+    <rect x="1565" y="24" width="24" height="18" rx="3" fill="#FFF1B8"/><text x="1597" y="39">security lock</text>
+    <circle cx="1347" cy="64" r="9" fill="#E3CCFD"/><text x="1367" y="69">data store</text>
+    <rect x="1445" y="55" width="24" height="18" rx="3" fill="#C9F2D6"/><text x="1477" y="69">output</text>
+  </g>
+
+  <!-- Arrows (drawn first) -->
+  <g fill="none" stroke="#1f1f1f" stroke-width="2.4">
+    <path d="M270,272 H341" marker-end="url(#arrow)"/>
+    <path d="M625,272 H696" marker-end="url(#arrow)"/>
+    <path d="M995,272 H1066" marker-end="url(#arrow)"/>
+    <path d="M1345,272 H1416" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+
+    <!-- 2. RLS (x=780, y=350) -> documents (cx=485, cy=570, r=76 -> top 494) -->
+    <path d="M780,350 V420 Q780,432 768,432 H497 Q485,432 485,444 V490" marker-end="url(#arrow)"/>
+
+    <!-- 2. RLS (x=850, y=350) -> files (cx=850, cy=570, r=76 -> top 494) -->
+    <path d="M850,350 V490" marker-end="url(#arrow)"/>
+
+    <!-- 3. Attach (x=1207, y=350) -> Storage Driver (cx=1210, cy=570, r=76 -> top 494) -->
+    <path d="M1210,350 V490" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+
+    <!-- 4. View/Delete (1540, 345) -> Storage Driver (cx=1210, cy=570, r=76 -> right 1286) -->
+    <path d="M1540,345 V558 Q1540,570 1528,570 H1290" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+  </g>
+
+  <!-- Top Row -->
+  <rect x="40" y="200" width="230" height="145" rx="6" fill="#FEC8C3"/>
+  <text x="155" y="236" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">Authenticated Caller</text>
+  <text x="155" y="264" font-size="13" fill="#3a3a3a" text-anchor="middle">POST /api/files (document)</text>
+  <text x="155" y="286" font-size="13" fill="#3a3a3a" text-anchor="middle">GET/POST /leases/:id/docs</text>
+  <text x="155" y="308" font-size="13" fill="#3a3a3a" text-anchor="middle">GET /files/:id/url</text>
+  <text x="155" y="328" font-size="13" fill="#3a3a3a" text-anchor="middle">DELETE /documents/:id</text>
+
+  <rect x="345" y="195" width="280" height="155" rx="6" fill="#FFF1B8"/>
+  <text x="485" y="230" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">1. Service Role Lock</text>
+  <text x="485" y="258" font-size="13" fill="#3a3a3a" text-anchor="middle">DocumentsService &amp; FilesService:</text>
+  <text x="485" y="280" font-size="13" font-weight="600" fill="#1f1f1f" text-anchor="middle">caretaker -&gt; 404 (or 403 upload)</text>
+  <text x="485" y="302" font-size="13" fill="#3a3a3a" text-anchor="middle">Landlord: all org leases</text>
+  <text x="485" y="324" font-size="13" fill="#3a3a3a" text-anchor="middle">Tenant: own lease_tenants only</text>
+
+  <rect x="700" y="195" width="295" height="155" rx="6" fill="#FFF1B8"/>
+  <text x="847" y="230" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">2. Postgres RLS Lock</text>
+  <text x="847" y="258" font-size="13" fill="#3a3a3a" text-anchor="middle">db.$tx sets app.org_id, app.role</text>
+  <text x="847" y="280" font-size="13" fill="#3a3a3a" text-anchor="middle">org_isolation (same org only)</text>
+  <text x="847" y="302" font-size="13" font-weight="600" fill="#1f1f1f" text-anchor="middle">+ RESTRICTIVE no_caretaker</text>
+  <text x="847" y="324" font-size="13" font-weight="600" fill="#1f1f1f" text-anchor="middle">+ no_caretaker_documents</text>
+
+  <rect x="1070" y="195" width="275" height="155" rx="14" fill="#BFE3FD"/>
+  <text x="1207" y="230" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">3. Two-Step Attach</text>
+  <text x="1207" y="258" font-size="13" fill="#3a3a3a" text-anchor="middle">POST /files -&gt; fileId</text>
+  <text x="1207" y="280" font-size="13" fill="#3a3a3a" text-anchor="middle">SELECT files FOR UPDATE</text>
+  <text x="1207" y="302" font-size="13" fill="#3a3a3a" text-anchor="middle">Verify kind &amp; uploaded_by</text>
+  <text x="1207" y="324" font-size="13" fill="#3a3a3a" text-anchor="middle">Reject duplicate with 409</text>
+
+  <rect x="1420" y="200" width="240" height="145" rx="6" fill="#C9F2D6"/>
+  <text x="1540" y="236" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">4. View or Delete</text>
+  <text x="1540" y="264" font-size="13" fill="#3a3a3a" text-anchor="middle">View: 300s signed URL</text>
+  <text x="1540" y="286" font-size="13" fill="#3a3a3a" text-anchor="middle">Tenant delete own: 403</text>
+  <text x="1540" y="308" font-size="13" fill="#3a3a3a" text-anchor="middle">Landlord delete: DB row +</text>
+  <text x="1540" y="328" font-size="13" font-weight="600" fill="#1f1f1f" text-anchor="middle">storage.delete() immediately</text>
+
+  <!-- Bottom Data Stores -->
+  <circle cx="485" cy="570" r="76" fill="#E3CCFD"/>
+  <text x="485" y="556" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">documents</text>
+  <text x="485" y="578" font-size="12" fill="#3a3a3a" text-anchor="middle">no_caretaker</text>
+  <text x="485" y="596" font-size="12" fill="#3a3a3a" text-anchor="middle">0 rows if caretaker</text>
+
+  <circle cx="850" cy="570" r="76" fill="#E3CCFD"/>
+  <text x="850" y="556" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">files</text>
+  <text x="850" y="578" font-size="12" fill="#3a3a3a" text-anchor="middle">no_caretaker_docs</text>
+  <text x="850" y="596" font-size="12" fill="#3a3a3a" text-anchor="middle">deleted_at tombstone</text>
+
+  <circle cx="1210" cy="570" r="76" fill="#E3CCFD"/>
+  <text x="1210" y="556" font-size="17" font-weight="700" fill="#1f1f1f" text-anchor="middle">Storage Driver</text>
+  <text x="1210" y="578" font-size="12" fill="#3a3a3a" text-anchor="middle">Cloudinary auth</text>
+  <text x="1210" y="596" font-size="12" fill="#3a3a3a" text-anchor="middle">or local HMAC</text>
+
+  <!-- Arrow Labels -->
+  <g font-size="13" fill="#1f1f1f" text-anchor="middle">
+    <text x="305" y="260" font-weight="700">API</text>
+    <text x="662" y="260" font-weight="700">$tx</text>
+    <text x="1032" y="260" font-weight="700">pass</text>
+    <text x="1382" y="260" font-weight="700">ready</text>
+    <text x="630" y="420" font-weight="700">RESTRICTIVE AND-ed</text>
+    <text x="862" y="420" text-anchor="start" font-weight="700">kind='document' hidden</text>
+    <text x="1222" y="420" text-anchor="start" font-weight="700">save object</text>
+    <text x="1415" y="558" font-weight="700">sign / delete object</text>
+  </g>
+
+  <!-- Footer Note -->
+  <text x="40" y="835" font-size="15" fill="#555">Note: Platform admin requests with X-Org-Id fail at createRequireMembership (404 NOT_FOUND) because admin has no org membership.</text>
+</svg>

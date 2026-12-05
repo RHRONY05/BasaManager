@@ -27,6 +27,8 @@ import {
 import { createPaymentsRoutes } from './modules/payments/payments.routes';
 import { createFilesRoutes } from './modules/files/files.routes';
 import { createNotificationsRoutes } from './modules/notifications/notifications.routes';
+import { createNoticesRoutes } from './modules/notices/notices.routes';
+import { createDocumentsRoutes } from './modules/documents/documents.routes';
 
 export interface AppDeps {
   env: Env;
@@ -181,6 +183,24 @@ export function createApp(deps: AppDeps): Express {
   app.use(
     '/api/files',
     createFilesRoutes({
+      env: deps.env,
+      prisma: deps.prisma,
+      redis: deps.redis,
+    }),
+  );
+
+  const { leaseDocumentsRouter, documentsRouter } = createDocumentsRoutes({
+    env: deps.env,
+    prisma: deps.prisma,
+    redis: deps.redis,
+    logger: deps.logger,
+  });
+  app.use('/api/leases', leaseDocumentsRouter);
+  app.use('/api/documents', documentsRouter);
+
+  app.use(
+    '/api/notices',
+    createNoticesRoutes({
       env: deps.env,
       prisma: deps.prisma,
       redis: deps.redis,

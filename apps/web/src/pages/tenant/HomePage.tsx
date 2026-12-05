@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useActiveLease } from '../../lib/api/leases.js';
 import { useBills, useDues } from '../../lib/api/billing.js';
+import { useNotices } from '../../lib/api/notices.js';
 import { useSubscribePush } from '../../lib/api/notifications.js';
 import { usePublicConfig } from '../../lib/api/publicConfig.js';
 import {
@@ -20,6 +21,7 @@ import {
   isPushSupported,
   subscribeToPush,
 } from '../../lib/push.js';
+import { NoticeCard } from '../../components/domain/NoticeCard.js';
 import { Skeleton } from '../../components/ui/Skeleton.js';
 import { ErrorState } from '../../components/ui/ErrorState.js';
 import { useToast } from '../../components/ui/Toast.js';
@@ -48,6 +50,9 @@ export default function HomePage() {
     refetch: refetchDues,
   } = useDues();
   const { data: bills } = useBills();
+  const { data: noticesData } = useNotices({ limit: 5 });
+  const notices = noticesData?.pages.flatMap((p) => p.data) ?? [];
+  const featuredNotice = notices.find((n) => n.pinned) ?? notices[0] ?? null;
 
   const isIosSafari = isIosSafariNotStandalone();
   const pushSupported = isPushSupported();
@@ -247,6 +252,22 @@ export default function HomePage() {
               <ArrowRight className="h-4 w-4 ml-1.5" />
             </PrefetchLink>
           </div>
+
+          {featuredNotice && (
+            <section
+              className="space-y-3"
+              aria-labelledby="tenant-home-notice-h"
+              data-testid="tenant-home-notice"
+            >
+              <div className="section-head">
+                <h2 id="tenant-home-notice-h">{t('notices.homeHeading')}</h2>
+                <PrefetchLink to="/t/notices" className="btn btn--link">
+                  {t('notices.allNotices')}
+                </PrefetchLink>
+              </div>
+              <NoticeCard notice={featuredNotice} compact headingLevel="h3" />
+            </section>
+          )}
 
           {showPushCard && (
             <section

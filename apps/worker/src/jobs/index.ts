@@ -5,6 +5,7 @@ import { issueRemindersJob } from './issueReminders.js';
 import { renderReceiptsJob } from './renderReceipts.js';
 import { recheckPaymentIntentsJob } from './recheckPaymentIntents.js';
 import { deliverOutboxJob } from './deliverOutbox.js';
+import { retentionJob } from './retention.js';
 import type { Db } from '@bm/api/config/db';
 import type { RedisClient } from '@bm/api/config/redis';
 import type { Env } from '@bm/api/config/env';
@@ -46,6 +47,7 @@ export { issueRemindersJob } from './issueReminders.js';
 export { renderReceiptsJob } from './renderReceipts.js';
 export { recheckPaymentIntentsJob } from './recheckPaymentIntents.js';
 export { deliverOutboxJob } from './deliverOutbox.js';
+export { retentionJob } from './retention.js';
 
 /**
  * Registry of background worker jobs.
@@ -58,4 +60,5 @@ export const jobs: Job[] = [
   renderReceiptsJob,
   recheckPaymentIntentsJob,
   deliverOutboxJob,
+  retentionJob,
 ];

@@ -70,7 +70,7 @@ is new to you and almost every later page assumes it.
 - [ ] [Background jobs & cron](/concepts/background-jobs) (stub, V8)
 - [ ] [Billing](/features/billing) (stub, V8)
 - [ ] [Payments](/features/payments) (stub, V9 and V10)
-- [ ] [File uploads & signed URLs](/concepts/file-uploads-and-signed-urls) (stub, V9)
+- [ ] [File uploads & signed URLs](/concepts/file-uploads-and-signed-urls) (V9, V13)
 - [ ] [PDF generation](/concepts/pdf-generation) (stub, V9)
 - [ ] [Receipts & statements](/features/receipts-and-statements) (stub, V9)
 - [ ] [Payment gateways & webhooks](/concepts/payment-gateways-and-webhooks) (stub, V10)
@@ -82,8 +82,8 @@ is new to you and almost every later page assumes it.
 - [ ] [Web Push from zero](/concepts/web-push-from-zero) (stub, V11)
 - [ ] [Notifications](/features/notifications) (stub, V11)
 - [ ] [Maintenance](/features/maintenance) (stub, V12)
-- [ ] [Notices](/features/notices) (stub, V13)
-- [ ] [Documents](/features/documents) (stub, V13)
+- [ ] [Notices](/features/notices) (V13)
+- [ ] [Documents](/features/documents) (V13)
 
 ## Step 10: Reports, leaving and hardening (tasks V14 to V17)
 

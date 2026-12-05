@@ -2,7 +2,10 @@ import { useState } from 'react';
 import { useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight, User, Plus, Mail, RefreshCw, FileText } from 'lucide-react';
+import { useAuth } from '../../app/auth/AuthContext';
 import { useLease, useResendInvite } from '../../lib/api/leases';
+import { useLeaseDocuments } from '../../lib/api/documents';
+import { DocumentList } from '../../components/domain/DocumentList';
 import { RecordDepositDialog } from './RecordDepositDialog';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { ErrorState } from '../../components/ui/ErrorState';
@@ -12,11 +15,13 @@ import { formatMoney } from '../../lib/format';
 export default function LeaseDetailPage() {
   const { id = '' } = useParams<{ id: string }>();
   const { t } = useTranslation();
+  const { role } = useAuth();
 
   const { data: lease, isPending, isError, error, refetch } = useLease(id);
+  const { data: documents } = useLeaseDocuments(id, role !== 'caretaker');
   const resendMutation = useResendInvite(id);
 
-  const [activeTab, setActiveTab] = useState<'overview' | 'history'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'documents' | 'history'>('overview');
   const [isDepositDialogOpen, setIsDepositDialogOpen] = useState(false);
   const [resendSuccess, setResendSuccess] = useState(false);
 
@@ -166,28 +171,36 @@ export default function LeaseDetailPage() {
       )}
 
       {/* Navigation Tabs */}
-      <div className="flex border-b border-border gap-2 sm:gap-4">
+      <div className="tabs" role="tablist" aria-label={t('headings.leaseDetail')} data-scroll-x>
         <button
           type="button"
+          role="tab"
+          aria-selected={activeTab === 'overview'}
           onClick={() => setActiveTab('overview')}
-          className={`min-h-tap px-3 py-2.5 text-sm font-semibold transition-colors border-b-2 flex items-center justify-center ${
-            activeTab === 'overview'
-              ? 'border-accent text-accent'
-              : 'border-transparent text-fg-muted hover:text-fg'
-          }`}
+          className="tab"
         >
-          {t('leases.overviewTab')}
+          <span>{t('leases.overviewTab')}</span>
         </button>
+        {role !== 'caretaker' && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'documents'}
+            onClick={() => setActiveTab('documents')}
+            className="tab"
+          >
+            <span>{t('documents.tabLabel')}</span>
+            {documents && <span className="tab__count">{documents.length}</span>}
+          </button>
+        )}
         <button
           type="button"
+          role="tab"
+          aria-selected={activeTab === 'history'}
           onClick={() => setActiveTab('history')}
-          className={`min-h-tap px-3 py-2.5 text-sm font-semibold transition-colors border-b-2 flex items-center justify-center ${
-            activeTab === 'history'
-              ? 'border-accent text-accent'
-              : 'border-transparent text-fg-muted hover:text-fg'
-          }`}
+          className="tab"
         >
-          {t('leases.historyTab')}
+          <span>{t('leases.historyTab')}</span>
         </button>
       </div>
 
@@ -352,6 +365,13 @@ export default function LeaseDetailPage() {
             </div>
           </div>
         </>
+      ) : activeTab === 'documents' && role !== 'caretaker' ? (
+        <DocumentList
+          leaseId={lease.id}
+          tenantName={primaryTenant?.fullName}
+          canUpload
+          canDelete={role === 'landlord'}
+        />
       ) : (
         /* History Tab */
         <div className="card min-w-0">

@@ -24,4 +24,7 @@ export const keys = {
     filters ? (['notifications', 'list', filters] as const) : (['notifications', 'list'] as const),
   unreadNotificationCount: () => ['notifications', 'unread-count'] as const,
   notificationPreferences: () => ['notification-preferences'] as const,
+  notices: (filters?: { buildingId?: string; limit?: number }) =>
+    filters ? (['notices', 'list', filters] as const) : (['notices', 'list'] as const),
+  leaseDocuments: (leaseId: string) => ['leases', leaseId, 'documents'] as const,
 };

@@ -147,6 +147,10 @@ export const router = createBrowserRouter([
         path: 'maintenance',
         Component: page('/l/maintenance'),
       },
+      {
+        path: 'notices',
+        Component: page('/l/notices'),
+      },
     ],
   },
   {

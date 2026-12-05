@@ -13,8 +13,9 @@
 import argon2 from 'argon2';
 import { z } from 'zod';
 import { newId } from '@bm/shared/ids';
-import { createPrisma } from '../src/config/db';
+import { createPrisma, type TenantCtx } from '../src/config/db';
 import { clock } from '../src/lib/clock';
+import { NoticesService } from '../src/modules/notices/notices.service';
 import {
   addMember,
   assignCaretaker,
@@ -149,17 +150,20 @@ async function main(): Promise<void> {
 
     // The new org's id must be the transaction's app.org_id, or the org_self_insert policy refuses the insert.
     const orgId = newId();
+    let landlordMembership = '';
+    let villaId = '';
+    let towerId = '';
     await db.$tx({ orgId, userId: landlordId, role: 'landlord' }, async (tx) => {
       await createOrg(tx, { id: orgId, name: 'Rahman Properties', slug: DEMO_ORG_SLUG, isDemo: true, createdBy: landlordId });
-      await addMember(tx, orgId, landlordId, 'landlord');
+      landlordMembership = await addMember(tx, orgId, landlordId, 'landlord');
       const caretakerMembership = await addMember(tx, orgId, caretakerId, 'caretaker');
       const tenantMemberships: string[] = [];
       for (const id of tenantIds) {
         tenantMemberships.push(await addMember(tx, orgId, id, 'tenant'));
       }
 
-      const villaId = await createBuilding(tx, orgId, VILLA);
-      const towerId = await createBuilding(tx, orgId, TOWER);
+      villaId = await createBuilding(tx, orgId, VILLA);
+      towerId = await createBuilding(tx, orgId, TOWER);
       const villaUnitIds: string[] = [];
       for (const u of VILLA_UNITS) villaUnitIds.push(await createUnit(tx, orgId, villaId, u));
       const towerUnitIds: string[] = [];
@@ -260,8 +264,25 @@ async function main(): Promise<void> {
       });
     }, { timeout: 30_000 }); // prettier-ignore
 
+    // V13: 2 building notices created through NoticesService (one pinned in Villa, one timed in Tower).
+    const noticesService = new NoticesService(db);
+    const landlordCtx: TenantCtx = { orgId, userId: landlordId, role: 'landlord', isAdmin: false };
+    await noticesService.createNotice(landlordCtx, landlordMembership, {
+      buildingId: villaId,
+      title: 'Water tank cleaning this Friday',
+      body: 'Overhead tank cleaning runs 9:00 AM to 1:00 PM on Friday. Please store water beforehand.',
+      pinned: true,
+    });
+    await noticesService.createNotice(landlordCtx, landlordMembership, {
+      buildingId: towerId,
+      title: 'Generator servicing next Tuesday',
+      body: 'Backup generator load test from 11:00 AM to 12:30 PM; brief transfer switch interruption expected.',
+      pinned: false,
+      expiresAt: new Date(now.getTime() + 14 * 86_400_000).toISOString(),
+    });
+
     say(
-      `created "Rahman Properties" (${orgId}): ${userCount} users, 2 buildings, ${VILLA_UNITS.length + TOWER_UNITS.length} units, 8 active leases.`,
+      `created "Rahman Properties" (${orgId}): ${userCount} users, 2 buildings, ${VILLA_UNITS.length + TOWER_UNITS.length} units, 8 active leases, 2 notices.`,
     );
   } finally {
     await db.$disconnect();
