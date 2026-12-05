@@ -128,7 +128,7 @@ in CI, so docs and code can't drift.
 | Method & path | Auth | Notes |
 |---|---|---|
 | `POST /maintenance` | T(own lease) | `{leaseId, category, priority, title, description, photoFileIds (≤3)}` |
-| `GET /maintenance?status=&active=&buildingId=&priority=&assignedToMe=` | L, C, T(own) | `active=true` → status in open, assigned, in_progress, resolved (`status` wins if both given) |
+| `GET /maintenance?status=&active=&buildingId=&priority=&assignedToMe=` | L, C, T(own) | `active=true` → status in open, assigned, in_progress, resolved (`status` wins if both given). Order: `status=closed` → `closedAt desc`; tenant callers → `createdAt desc`; staff otherwise → `priority desc, createdAt asc` (working queue); cursor follows the order |
 | `GET /maintenance/:id` | L, C, T(own) | with events timeline |
 | `POST /maintenance/:id/assign` | L, C | `{membershipId}` caretaker of that building |
 | `POST /maintenance/:id/status` | L, C (forward), T (`closed` from `resolved`, `reopen` within 7 days) | `{to: 'in_progress'\|'resolved'\|'closed'\|'open', note?}`; one step forward at a time (staff: `assigned→in_progress→resolved→closed`); `to:'open'` from `resolved` is the tenant's reopen; `assigned` only via `/assign`; reopen clears the assignee. Invalid transition → `CONFLICT` `INVALID_TRANSITION` |
@@ -140,7 +140,7 @@ in CI, so docs and code can't drift.
 | `GET /notices?buildingId=` | L, C, T(own building) | active (not expired/deleted), pinned first |
 | `POST /notices` · `PATCH /notices/:id` | L, C(assigned) | `POST`: outbox `notice.posted`, emit `notice:posted` to `building:<id>` after commit |
 | `DELETE /notices/:id` | L | soft delete (`deleted_at`); assigned caretaker `403`, unassigned or other org `404`; returns `200 {data:{deleted:true}}` (01: caretakers cannot delete anything) |
-| `POST /files` | user + org | multipart `file`, `kind` (`'payment_proof'`\|`'document'`\|`'maintenance_photo'`); returns `{fileId}`; 5 MB, sniffed, EXIF stripped, max 2000 px, 400 px thumbnail; `415` `UNSUPPORTED_MEDIA_TYPE` for executables or unknown types |
+| `POST /files` | user + org | multipart `file`, `kind` (`'payment_proof'`\|`'document'`\|`'maintenance_photo'`); returns `{fileId}`; 5 MB, sniffed, EXIF stripped, max 2000 px, 400 px thumbnail; `415` `UNSUPPORTED_MEDIA_TYPE` for executables or unknown types; `429` `RATE_LIMITED` above 30 uploads per user per 10 minutes |
 | `GET /files/:id/url?variant=thumb` | per file kind rules | expiring signed URL (5 min); `variant=thumb` for image thumbnails |
 | `GET /files/local/:id` | signed query (`exp`, `sig`) | local driver only (dev/test): serves the file if the HMAC and expiry are valid |
 | `GET /leases/:id/documents` · `POST /leases/:id/documents` | L, T(own) | `{kind, fileId}` |
@@ -187,13 +187,13 @@ key `test:clock`). `POST /test/run-job` `{job}` runs a worker job synchronously.
 | Event | Room | Payload |
 |---|---|---|
 | `notification:new` | `user:<id>` | `{id, type, title, link}` |
-| `bill:updated` | `user:<tenantId>`, `org:<id>` | `{billId, status}` |
-| `payment:updated` | `user:<tenantId>`, `org:<id>` | `{paymentId, status}` |
-| `maintenance:updated` | `request:<id>`, `building:<id>` | `{requestId, status, eventId}` |
+| `bill:updated` | `user:<tenantId>`, `org:<id>:landlord`, `building:<buildingId>:staff` | `{billId, status}` |
+| `payment:updated` | `user:<tenantId>`, `org:<id>:landlord`, `building:<buildingId>:staff` | `{paymentId, status}` |
+| `maintenance:updated` | `request:<id>`, `org:<id>:landlord`, `building:<buildingId>:staff` (never plain `building:<id>`, which tenants join) | `{requestId, status, eventId}`; also emitted by `autoCloseRequests` |
 | `notice:posted` | `building:<id>` | `{noticeId}` |
 | `file:ready` | `user:<id>` | `{fileId, kind}` |
 | `session:revoked` | `user:<id>` / `family:<id>` | `{}` → client signs out (reuse detection targets `family:<id>`) |
-Staff (`landlord`/`caretaker`) sockets auto-join `org:<id>` on connect (and leave via `leaveOrgRoom` on removal). Client → server: `room:join` `{type:'request'|'building', id}` (authorised server-side), `room:leave`.
+Staff (`landlord`/`caretaker`) sockets auto-join `org:<id>` on connect (and leave via `leaveOrgRoom` on removal); landlords also auto-join `org:<id>:landlord`, caretakers `building:<id>:staff` for each assigned building. When a lease ends, a caretaker is unassigned or a membership is removed, the server makes that user's sockets leave the affected rooms. The handshake is refused when an `Origin` header is present and differs from `APP_URL`'s origin. Client → server: `room:join` `{type:'request'|'building', id}` (authorised server-side), `room:leave`.
 
 ## Outbox event types
 `user.verify_email`, `user.password_reset`, `user.security_alert`, `invite.sent`, `bill.issued`,

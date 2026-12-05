@@ -850,6 +850,63 @@
         "type": "object",
         "properties": { "deleted": { "type": "boolean" } },
         "required": ["deleted"]
+      },
+      "UploadFileResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "fileId": { "type": "string", "format": "uuid" },
+              "publicId": { "type": "string" },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "maintenance_photo",
+                  "payment_proof",
+                  "document",
+                  "receipt_pdf",
+                  "statement_pdf",
+                  "settlement_pdf"
+                ]
+              },
+              "sizeBytes": { "type": "integer" },
+              "mime": { "type": "string" },
+              "url": { "type": "string" }
+            },
+            "required": ["fileId", "publicId", "kind", "sizeBytes", "mime"]
+          }
+        },
+        "required": ["data"]
+      },
+      "UploadFileMultipart": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "maintenance_photo",
+              "payment_proof",
+              "document",
+              "receipt_pdf",
+              "statement_pdf",
+              "settlement_pdf"
+            ]
+          },
+          "file": { "type": "string", "format": "binary", "description": "PDF, JPEG or PNG; at most 5 MB." }
+        },
+        "required": ["kind", "file"]
+      },
+      "SignedUrlResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": { "url": { "type": "string" }, "expiresAt": { "type": "string" } },
+            "required": ["url", "expiresAt"]
+          }
+        },
+        "required": ["data"]
       }
     },
     "parameters": {}
@@ -3224,6 +3281,90 @@
           },
           "404": {
             "description": "Document not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          }
+        }
+      }
+    },
+    "/api/files": {
+      "post": {
+        "tags": ["Files"],
+        "summary": "Upload a file (document, maintenance photo or payment proof) before attaching it",
+        "description": "Multipart. The type is sniffed from the bytes (PDF, JPEG, PNG); images are re-encoded (EXIF stripped, max 2000 px) with a 400 px thumbnail and stored as `authenticated` (never public). Per-user limit: 30 uploads per 10 minutes.",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": { "schema": { "$ref": "#/components/schemas/UploadFileMultipart" } }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "File stored.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/UploadFileResponse" } }
+            }
+          },
+          "400": {
+            "description": "Validation failed (no file, missing or invalid kind)",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "403": {
+            "description": "Role may not upload this kind",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "413": {
+            "description": "File exceeds 5 MB (PAYLOAD_TOO_LARGE)",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "415": {
+            "description": "Not a PDF, JPEG or PNG (UNSUPPORTED_MEDIA_TYPE)",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "429": {
+            "description": "Too many uploads (RATE_LIMITED)",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          }
+        }
+      }
+    },
+    "/api/files/{id}/url": {
+      "get": {
+        "tags": ["Files"],
+        "summary": "Expiring signed download URL (5 min) after a per-kind permission check",
+        "description": "`variant=thumb` returns the 400 px thumbnail of an image. The URL is never stored or logged.",
+        "parameters": [
+          { "schema": { "type": "string", "format": "uuid" }, "required": true, "name": "id", "in": "path" },
+          {
+            "schema": { "type": "string", "enum": ["thumb", "original"] },
+            "required": false,
+            "name": "variant",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Signed URL.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/SignedUrlResponse" } }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "404": {
+            "description": "File not found or not yours",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
           }
         }

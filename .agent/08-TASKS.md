@@ -107,7 +107,7 @@ V0 Preflight ─▶ V1 Monorepo + CI ─▶ V2 Design ─▶ V3 Infra walking sk
   - **Tests:** state machine unit tests (every valid/invalid transition); integration; `maintenance.spec.ts`.
   - **AC:** two browser contexts show live updates without reload; invalid transition returns 409 and the button isn't shown.
 
-- [ ] **V13 Notices & documents** — N5, D1–D3
+- [x] **V13 Notices & documents** — N5, D1–D3
   - Docs: `features/notices.md`, `features/documents.md` (who can see what, signed URLs, retention).
   - **Tests:** caretaker document invisibility (API + SQL); upload sniffing; `notices.spec.ts`, `documents.spec.ts`.
   - **AC:** caretaker gets 404 for a document URL copied from the landlord; deleted document's object is gone from storage.
@@ -120,6 +120,8 @@ V0 Preflight ─▶ V1 Monorepo + CI ─▶ V2 Design ─▶ V3 Infra walking sk
 
 - [ ] **V15 Move-out, account deletion, retention** — T3, A8
   - Notice, settlement preview + end lease (Rule 7) + settlement PDF; account deletion flow; retention job.
+  - From the Goal 4 bug hunt: issue #37 (part 2) — the `retention` job deletes `files` rows (and storage objects) that were never attached to anything 24 h after upload. AC: an unattached upload older than 24 h is gone from DB and storage; attached files are untouched.
+  - From the Goal 4 bug hunt: issue #40 — when a lease ends (move-out), call `leaveBuildingRooms` so the former tenant's sockets leave `building:*` and `request:*` rooms of that lease. AC: after end of lease the former tenant receives no `notice:posted` for that building.
   - Docs: lifecycle sections across feature pages updated; `concepts/data-lifecycle-and-deletion.md`.
   - **Tests:** settlement unit tests; deletion integration; `move-out.spec.ts`, `account.spec.ts`.
   - **AC:** after a tenant deletes their account, the landlord still sees their payments under "Former user #…", and their NID files are gone.

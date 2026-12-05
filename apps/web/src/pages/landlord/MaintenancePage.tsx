@@ -670,7 +670,7 @@ export default function MaintenancePage() {
           </div>
         ) : isError ? (
           <ErrorState message={error?.message} onRetry={() => void refetch()} />
-        ) : filteredRequests.length === 0 ? (
+        ) : filteredRequests.length === 0 && !closedFailed ? (
           <EmptyState title={t('maintenance.emptyTitle')} description={t('maintenance.emptyStaffDesc')} />
         ) : (
           <div className={`space-y-4${isFetching ? ' is-refreshing' : ''}`} aria-busy={isFetching}>
@@ -689,13 +689,20 @@ export default function MaintenancePage() {
                       className="chip chip--tap"
                     >
                       <span>{label}</span>
-                      <span className="num">{mobileCounts[chip]}</span>
+                      <span className="num">
+                        {chip === 'closed' && closedFailed ? '–' : mobileCounts[chip]}
+                      </span>
                     </button>
                   );
                 })}
               </div>
 
-              {mobileRequests.length === 0 ? (
+              {mobileStatus === 'closed' && closedFailed ? (
+                <ErrorState
+                  message={t('maintenance.closedLoadError')}
+                  onRetry={() => void closedQuery.refetch()}
+                />
+              ) : mobileRequests.length === 0 ? (
                 <EmptyState
                   title={t('maintenance.emptyTitle')}
                   description={t('maintenance.emptyStaffDesc')}

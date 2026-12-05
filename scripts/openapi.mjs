@@ -96,6 +96,10 @@ const {
   createDocumentRequestSchema,
   documentResponseSchema,
   deleteDocumentResponseSchema,
+  uploadFileMultipartSchema,
+  uploadFileEnvelopeSchema,
+  signedUrlQuerySchema,
+  signedUrlEnvelopeSchema,
 } = shared;
 
 // Schemas with `.meta({ id })` in packages/shared become named components automatically.
@@ -976,6 +980,47 @@ registry.registerPath({
     401: errorResponse('Unauthenticated'),
     403: errorResponse('Forbidden'),
     404: errorResponse('Document not found'),
+  },
+});
+
+registry.registerPath({
+  method: 'post',
+  path: '/api/files',
+  tags: ['Files'],
+  summary: 'Upload a file (document, maintenance photo or payment proof) before attaching it',
+  description:
+    'Multipart. The type is sniffed from the bytes (PDF, JPEG, PNG); images are re-encoded (EXIF stripped, max 2000 px) ' +
+    'with a 400 px thumbnail and stored as `authenticated` (never public). Per-user limit: 30 uploads per 10 minutes.',
+  request: {
+    body: { content: { 'multipart/form-data': { schema: uploadFileMultipartSchema } } },
+  },
+  responses: {
+    201: { description: 'File stored.', content: json(uploadFileEnvelopeSchema) },
+    400: errorResponse('Validation failed (no file, missing or invalid kind)'),
+    401: errorResponse('Unauthenticated'),
+    403: errorResponse('Role may not upload this kind'),
+    413: errorResponse('File exceeds 5 MB (PAYLOAD_TOO_LARGE)'),
+    415: errorResponse('Not a PDF, JPEG or PNG (UNSUPPORTED_MEDIA_TYPE)'),
+    429: errorResponse('Too many uploads (RATE_LIMITED)'),
+  },
+});
+
+registry.registerPath({
+  method: 'get',
+  path: '/api/files/{id}/url',
+  tags: ['Files'],
+  summary: 'Expiring signed download URL (5 min) after a per-kind permission check',
+  description: '`variant=thumb` returns the 400 px thumbnail of an image. The URL is never stored or logged.',
+  request: {
+    params: idParam,
+    query: signedUrlQuerySchema,
+  },
+  responses: {
+    200: { description: 'Signed URL.', content: json(signedUrlEnvelopeSchema) },
+    400: errorResponse('Validation failed'),
+    401: errorResponse('Unauthenticated'),
+    403: errorResponse('Forbidden'),
+    404: errorResponse('File not found or not yours'),
   },
 });
 

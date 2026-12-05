@@ -210,6 +210,7 @@ describe('MaintenanceService', () => {
         ],
       });
       expect(emitMaintenanceUpdated).toHaveBeenCalledWith({
+        orgId: ORG_ID,
         requestId: REQ_ID,
         buildingId: BLDG_ID,
         status: 'open',
@@ -342,6 +343,7 @@ describe('MaintenanceService', () => {
       expect(assigned.status).toBe('assigned');
       expect(assigned.assignee).toEqual({ membershipId: CARE_MEM_ID, fullName: 'Caretaker Bob' });
       expect(emitMaintenanceUpdated).toHaveBeenCalledWith({
+        orgId: ORG_ID,
         requestId: REQ_ID,
         buildingId: BLDG_ID,
         status: 'assigned',
@@ -416,6 +418,7 @@ describe('MaintenanceService', () => {
       expect(event.kind).toBe('comment');
       expect(event.body).toBe('Checking');
       expect(emitMaintenanceUpdated).toHaveBeenCalledWith({
+        orgId: ORG_ID,
         requestId: REQ_ID,
         buildingId: BLDG_ID,
         status: 'open',

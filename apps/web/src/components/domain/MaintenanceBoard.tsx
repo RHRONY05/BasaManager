@@ -45,7 +45,10 @@ export function MaintenanceBoard({
       if (status !== 'closed') {
         items.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
       } else {
-        items.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+        items.sort(
+          (a, b) =>
+            new Date(b.closedAt ?? b.updatedAt).getTime() - new Date(a.closedAt ?? a.updatedAt).getTime(),
+        );
       }
       acc[status] = items;
       return acc;

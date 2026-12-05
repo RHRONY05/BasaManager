@@ -41,8 +41,13 @@ export interface ServerToClientEvents {
   'session:revoked': () => void;
 }
 
+export interface RoomAck {
+  ok: boolean;
+  error?: string;
+}
+
 export interface ClientToServerEvents {
-  'room:join': (payload: RoomSubscriptionPayload) => void;
+  'room:join': (payload: RoomSubscriptionPayload, ack?: (res: RoomAck) => void) => void;
   'room:leave': (payload: RoomSubscriptionPayload) => void;
 }
 

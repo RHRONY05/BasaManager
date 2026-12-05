@@ -13,11 +13,18 @@ export interface RateLimiters {
   authSensitiveLimiter: RequestHandler;
   /** Generous per-IP limiter for every other authenticated or session endpoint. */
   generalLimiter: RequestHandler;
+  /** Per-user limiter for `POST /files` (mount after requireUser): caps how fast one account can fill storage. */
+  uploadLimiter: RequestHandler;
 }
+
+/** Uploads allowed per user per window on `POST /files` (04-API.md, issue #37). */
+export const UPLOAD_LIMIT = 30;
+export const UPLOAD_WINDOW_MS = 10 * 60 * 1000;
 
 export interface RateLimitOptions {
   authSensitiveLimit?: number;
   generalLimit?: number;
+  uploadLimit?: number;
 }
 
 /**
@@ -104,7 +111,21 @@ export function createRateLimiters(redis: Redis, options: RateLimitOptions = {})
     },
   });
 
+  const uploadLimiter = rateLimit({
+    windowMs: UPLOAD_WINDOW_MS,
+    limit: options.uploadLimit ?? UPLOAD_LIMIT,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    validate: { keyGeneratorIpFallback: false },
+    keyGenerator: (req: Request) => req.user?.id ?? req.ip ?? '127.0.0.1',
+    store: new RedisStore({ sendCommand, prefix: 'rl:upload:' }),
+    handler: (_req, _res, next) => {
+      next(new ApiError(ErrorCode.RATE_LIMITED, 'Too many uploads. Please try again in a few minutes.'));
+    },
+  });
+
   return {
+    uploadLimiter,
     authSensitiveLimiter,
     generalLimiter,
     loginLimiter,

@@ -100,4 +100,41 @@ describe('TodayPage', () => {
       expect(screen.getByText(/no requests assigned to you right now/i)).toBeInTheDocument();
     });
   });
+
+  it('hides the pending-claims count and requests active=true when claims fail (#39, #38)', async () => {
+    vi.spyOn(ClientModule, 'apiFetch').mockImplementation(async (url) => {
+      if (String(url).includes('/api/payments')) throw new Error('claims down');
+      return [];
+    });
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ data: [reqLow], page: { nextCursor: null } }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('claims-error')).toBeInTheDocument();
+    });
+    expect(screen.queryByText('0')).not.toBeInTheDocument();
+    const url = String(fetchMock.mock.calls[0]?.[0]);
+    expect(url).toContain('active=true');
+    expect(url).toContain('assignedToMe=true');
+  });
+
+  it('renders Load more when the server has another page (#38)', async () => {
+    vi.spyOn(ClientModule, 'apiFetch').mockResolvedValue([]);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ data: [reqLow], page: { nextCursor: 'next' } }),
+      }),
+    );
+
+    renderPage();
+
+    expect(await screen.findByRole('button', { name: /load more/i })).toBeInTheDocument();
+  });
 });

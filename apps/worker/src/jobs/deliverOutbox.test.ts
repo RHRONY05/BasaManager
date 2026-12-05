@@ -217,11 +217,14 @@ describe('deliverOutbox', () => {
         link: '/t/bills/bill-1',
       },
     });
-    expect(emitted).toContainEqual({
-      room: 'org:org-1',
-      event: 'bill:updated',
-      data: { billId: 'bill-1', status: 'issued' },
-    });
+    // #36: bill events reach the org's landlords and the lease building's staff, never the whole-org room
+    expect(
+      emitted
+        .filter((e) => e.event === 'bill:updated')
+        .map((e) => e.room)
+        .sort(),
+    ).toEqual(['building:bldg-1:staff', 'org:org-1:landlord', 'user:user-tenant-1']);
+    expect(emitted.some((e) => e.room === 'org:org-1')).toBe(false);
     const doneUpdate = outboxUpdates.find((u) => (u.data as Record<string, unknown>).status === 'done');
     expect(doneUpdate).toMatchObject({
       where: { id: 'outbox-1', status: 'processing', lockedAt: row.lockedAt },
@@ -604,7 +607,7 @@ describe('deliverOutbox', () => {
         .filter((e) => e.event === 'bill:updated')
         .map((e) => e.room)
         .sort(),
-    ).toEqual(['org:org-1', 'user:user-a', 'user:user-b']);
+    ).toEqual(['building:bldg-1:staff', 'org:org-1:landlord', 'user:user-a', 'user:user-b']);
 
     // Tick 2: Tenant B's SMTP recovers -> only Tenant B gets email, in-app/socket NOT repeated
     failTenantB = false;
@@ -631,7 +634,7 @@ describe('deliverOutbox', () => {
     expect(stats2).toEqual({ claimed: 1, delivered: 1, skipped: 0, retried: 0, failed: 0 });
     expect(sentEmailsTo).toEqual(['tenant-a@example.com', 'tenant-b@example.com']);
     expect(notificationsAll).toHaveLength(2);
-    expect(emitted.filter((e) => e.event === 'bill:updated')).toHaveLength(3);
+    expect(emitted.filter((e) => e.event === 'bill:updated')).toHaveLength(4);
   });
 
   it('aborts cleanly without creating notifications or counting delivery when CAS lock is lost', async () => {
@@ -927,5 +930,85 @@ describe('deliverOutbox', () => {
       '/l/maintenance?request=req-1',
       '/l/maintenance?request=req-1',
     ]);
+  });
+
+  it('#36: payment events go to the landlord room and the lease building staff room only', async () => {
+    const row = makeOutboxRow({
+      type: 'payment.confirmed',
+      payload: { paymentId: 'pay-1', leaseId: 'lease-1', orgId: 'org-1' },
+    });
+    const { ctx } = makeMockContext([row], {
+      payment: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: 'pay-1',
+          leaseId: 'lease-1',
+          status: 'confirmed',
+          amountPoisha: BigInt(1500000),
+          method: 'cash',
+          receipt: { number: 'R-1' },
+          submittedBy: 'user-tenant-1',
+          rejectedReason: null,
+          voidReason: null,
+        }),
+      },
+    });
+    const emitted: Array<{ room: string; event: string }> = [];
+    const emitter = {
+      to: (room: string) => ({ emit: (event: string) => emitted.push({ room, event }) }),
+    };
+
+    await runDeliverOutbox(ctx, {
+      emailSender: null,
+      pushSender: null,
+      emitter,
+      now: () => new Date('2026-12-05T10:00:00Z'),
+    });
+
+    const rooms = emitted.filter((e) => e.event === 'payment:updated').map((e) => e.room);
+    expect(rooms.sort()).toEqual(['building:bldg-1:staff', 'org:org-1:landlord', 'user:user-tenant-1']);
+    // a caretaker of another building (building:bldg-2:staff) or one sitting in org:org-1 gets nothing
+    expect(emitted.some((e) => e.room === 'org:org-1' || e.room === 'building:bldg-2:staff')).toBe(false);
+  });
+
+  it('#43: the notice.posted expiry check uses the injected clock, not wall-clock time', async () => {
+    const notice = {
+      id: 'notice-1',
+      orgId: 'org-1',
+      buildingId: 'bldg-1',
+      title: 'Water off',
+      body: 'Tank cleaning on Friday',
+      building: { name: 'Rahman Villa' },
+    };
+    const row = makeOutboxRow({
+      type: 'notice.posted',
+      payload: { noticeId: 'notice-1', orgId: 'org-1', recipientUserIds: ['user-tenant-1'] },
+    });
+    const run = async (now: string, expiresAt: string) => {
+      const { ctx, notificationsCreated } = makeMockContext([row], {
+        notice: { findFirst: vi.fn().mockResolvedValue({ ...notice, expiresAt: new Date(expiresAt) }) },
+        user: {
+          findMany: vi
+            .fn()
+            .mockResolvedValue([{ id: 'user-tenant-1', email: 'tenant1@example.com', fullName: 'Karim' }]),
+        },
+      });
+      const stats = await runDeliverOutbox(ctx, {
+        emailSender: null,
+        pushSender: null,
+        emitter: null,
+        now: () => new Date(now),
+      });
+      return { stats, notificationsCreated };
+    };
+
+    // Expired relative to the injected clock but not to wall-clock time: skipped
+    const expired = await run('2040-01-01T12:00:00Z', '2040-01-01T12:00:00Z');
+    expect(expired.stats).toMatchObject({ delivered: 0, skipped: 1 });
+    expect(expired.notificationsCreated).toHaveLength(0);
+
+    // Not yet expired relative to the injected clock although wall-clock time is past it: delivered
+    const live = await run('2020-01-01T11:59:00Z', '2020-01-01T12:00:00Z');
+    expect(live.stats.delivered).toBe(1);
+    expect(live.notificationsCreated).toHaveLength(1);
   });
 });

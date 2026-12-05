@@ -57,6 +57,34 @@ export interface RealtimeProviderProps {
   children: ReactNode;
 }
 
+/**
+ * Emits `room:join` and reads the ack: a transient 'Failed to join room' is retried once, anything else
+ * (e.g. 'Forbidden') marks the room denied so reconnects stop asking, with a single console warning.
+ */
+function requestRoomJoin(
+  socket: AppSocket,
+  room: RoomSubscriptionPayload,
+  denied: Set<string>,
+  retried: Set<string>,
+): void {
+  const key = roomKey(room);
+  if (denied.has(key)) return;
+  socket.emit('room:join', room, (res) => {
+    if (res?.ok) {
+      retried.delete(key);
+      return;
+    }
+    if (res?.error === 'Failed to join room' && !retried.has(key)) {
+      retried.add(key);
+      requestRoomJoin(socket, room, denied, retried);
+      return;
+    }
+    denied.add(key);
+    // eslint-disable-next-line no-console -- a refused room is otherwise invisible; logged once per room
+    console.warn(`[realtime] could not join room ${key}: ${res?.error ?? 'unknown error'}`);
+  });
+}
+
 export function RealtimeProvider({ children }: RealtimeProviderProps) {
   const { t } = useTranslation();
   const { status, activeOrg, role, signOut } = useAuth();
@@ -77,30 +105,43 @@ export function RealtimeProvider({ children }: RealtimeProviderProps) {
     signOutRef.current = signOut;
   }, [signOut]);
 
-  const subscribeRoom = useCallback((room: RoomSubscriptionPayload) => {
-    const key = roomKey(room);
-    const existing = roomCountsRef.current.get(key);
-    if (existing) {
-      existing.count += 1;
-    } else {
-      roomCountsRef.current.set(key, { room, count: 1 });
-      if (socketRef.current?.connected) {
-        socketRef.current.emit('room:join', room);
-      }
-    }
+  // Rooms the server refused (stop retrying them) and rooms already retried once after a transient failure.
+  const deniedRoomsRef = useRef<Set<string>>(new Set());
+  const retriedRoomsRef = useRef<Set<string>>(new Set());
 
-    return () => {
-      const current = roomCountsRef.current.get(key);
-      if (!current) return;
-      current.count -= 1;
-      if (current.count <= 0) {
-        roomCountsRef.current.delete(key);
+  const joinRoom = useCallback((socket: AppSocket, room: RoomSubscriptionPayload) => {
+    requestRoomJoin(socket, room, deniedRoomsRef.current, retriedRoomsRef.current);
+  }, []);
+
+  const subscribeRoom = useCallback(
+    (room: RoomSubscriptionPayload) => {
+      const key = roomKey(room);
+      const existing = roomCountsRef.current.get(key);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        roomCountsRef.current.set(key, { room, count: 1 });
         if (socketRef.current?.connected) {
-          socketRef.current.emit('room:leave', current.room);
+          joinRoom(socketRef.current, room);
         }
       }
-    };
-  }, []);
+
+      return () => {
+        const current = roomCountsRef.current.get(key);
+        if (!current) return;
+        current.count -= 1;
+        if (current.count <= 0) {
+          roomCountsRef.current.delete(key);
+          deniedRoomsRef.current.delete(key);
+          retriedRoomsRef.current.delete(key);
+          if (socketRef.current?.connected) {
+            socketRef.current.emit('room:leave', current.room);
+          }
+        }
+      };
+    },
+    [joinRoom],
+  );
 
   useEffect(() => {
     if (status !== 'signedIn') {
@@ -146,7 +187,7 @@ export function RealtimeProvider({ children }: RealtimeProviderProps) {
           clearReconnectTimer();
           setReconnecting(false);
           for (const entry of roomCountsRef.current.values()) {
-            socket.emit('room:join', entry.room);
+            joinRoom(socket, entry.room);
           }
         });
 
@@ -266,7 +307,7 @@ export function RealtimeProvider({ children }: RealtimeProviderProps) {
         activeSocket = null;
       }
     };
-  }, [status, queryClient]);
+  }, [status, queryClient, joinRoom]);
 
   const orgId = activeOrg?.orgId ?? null;
   const { data: buildings } = useQuery({

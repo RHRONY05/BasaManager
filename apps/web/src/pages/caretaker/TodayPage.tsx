@@ -23,25 +23,25 @@ export default function TodayPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
 
-  const { data: buildings = [] } = useBuildings();
-  const { data: pendingClaims = [] } = usePayments({ status: 'pending_claim' });
-  const { data, isPending, isError, error, refetch } = useMaintenanceRequests({
-    assignedToMe: true,
-    limit: 50,
-  });
+  const { data: buildings = [], isError: buildingsError, refetch: refetchBuildings } = useBuildings();
+  const { data: pendingClaims = [], isError: claimsError } = usePayments({ status: 'pending_claim' });
+  const { data, isPending, isError, error, refetch, hasNextPage, isFetchingNextPage, fetchNextPage } =
+    useMaintenanceRequests({
+      assignedToMe: true,
+      active: true,
+      limit: 50,
+    });
 
   const rooms = useMemo(() => buildings.map((b) => ({ type: 'building' as const, id: b.id })), [buildings]);
   useRealtimeRooms(rooms);
 
   const assignedRequests = useMemo(() => {
     const all = data?.pages.flatMap((p) => p.data) ?? [];
-    return all
-      .filter((r) => r.status !== 'closed')
-      .sort((a, b) => {
-        const prioDiff = PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
-        if (prioDiff !== 0) return prioDiff;
-        return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
-      });
+    return [...all].sort((a, b) => {
+      const prioDiff = PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
+      if (prioDiff !== 0) return prioDiff;
+      return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+    });
   }, [data]);
 
   const pendingCount = Array.isArray(pendingClaims) ? pendingClaims.length : 0;
@@ -69,7 +69,18 @@ export default function TodayPage() {
               <Clock className="h-5 w-5 text-warning-primary" aria-hidden="true" />
               <span className="font-semibold text-sm">{t('maintenance.caretakerPendingClaims')}</span>
             </span>
-            <span className="badge badge--warning num">{pendingCount}</span>
+            {claimsError ? (
+              <span
+                className="badge badge--warning num"
+                data-testid="claims-error"
+                title={t('status.error')}
+                aria-label={t('status.error')}
+              >
+                &ndash;
+              </span>
+            ) : (
+              <span className="badge badge--warning num">{pendingCount}</span>
+            )}
           </div>
         </PrefetchLink>
 
@@ -83,6 +94,8 @@ export default function TodayPage() {
           </div>
         </PrefetchLink>
       </div>
+
+      {buildingsError && <ErrorState onRetry={() => void refetchBuildings()} />}
 
       {/* My assigned requests by priority */}
       <section className="space-y-3" aria-labelledby="my-assigned-heading">
@@ -122,6 +135,18 @@ export default function TodayPage() {
                 onSelect={(id) => navigate(`/c/maintenance?request=${encodeURIComponent(id)}`)}
               />
             ))}
+            {hasNextPage && (
+              <button
+                type="button"
+                onClick={() => void fetchNextPage()}
+                disabled={isFetchingNextPage}
+                aria-busy={isFetchingNextPage}
+                className="btn btn--secondary btn--block"
+              >
+                {isFetchingNextPage && <span className="spinner" aria-hidden="true" />}
+                <span>{t('maintenance.loadMore')}</span>
+              </button>
+            )}
           </div>
         )}
       </section>

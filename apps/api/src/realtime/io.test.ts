@@ -9,10 +9,17 @@ const state = vi.hoisted(() => ({
   adapter: vi.fn(),
   verify: vi.fn(),
   setServer: vi.fn(),
+  opts: null as null | {
+    allowRequest?: (
+      req: { headers: { origin?: string } },
+      cb: (err: string | null | undefined, ok: boolean) => void,
+    ) => void;
+  },
 }));
 
 vi.mock('socket.io', () => ({
-  Server: vi.fn().mockImplementation(function () {
+  Server: vi.fn().mockImplementation(function (_server: unknown, opts: typeof state.opts) {
+    state.opts = opts;
     return {
       adapter: state.adapter,
       use: (fn: (s: unknown, n: Next) => Promise<void>) => {
@@ -27,9 +34,12 @@ vi.mock('socket.io', () => ({
 }));
 vi.mock('@socket.io/redis-adapter', () => ({ createAdapter: vi.fn().mockReturnValue('adapter') }));
 vi.mock('../lib/tokens', () => ({ verifyAccessToken: state.verify }));
-vi.mock('./emit', () => ({ setRealtimeServer: state.setServer }));
+vi.mock('./emit', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./emit')>()),
+  setRealtimeServer: state.setServer,
+}));
 
-import { attachRealtime } from './io';
+import { attachRealtime, isAllowedSocketOrigin } from './io';
 
 const quit = vi.fn().mockResolvedValue('OK');
 const mockSessionFindUnique = vi.fn().mockResolvedValue({ id: 's1', revokedAt: null });
@@ -205,7 +215,12 @@ describe('attachRealtime', () => {
             },
           });
         }
-        return fn({ caretakerBuilding: { findFirst: caretakerAssignFind } });
+        return fn({
+          caretakerBuilding: {
+            findFirst: caretakerAssignFind,
+            findMany: vi.fn().mockResolvedValue([{ buildingId: BLDG_ID }]),
+          },
+        });
       });
       await attachRealtime({} as http.Server, makeDeps(txCaretaker));
       const s2 = makeSock();
@@ -220,7 +235,9 @@ describe('attachRealtime', () => {
       await s2.trigger('room:join', { type: 'building', id: BLDG_ID }, ackDenied);
       expect(ackDenied).toHaveBeenCalledWith({ ok: false, error: 'Forbidden' });
       expect(s2.join).toHaveBeenCalledWith(`org:${ORG_ID}`);
-      expect(s2.join).toHaveBeenCalledTimes(3);
+      expect(s2.join).toHaveBeenCalledWith(`building:${BLDG_ID}:staff`);
+      // user room + org room + staff room on connect, plus the one allowed room:join
+      expect(s2.join).toHaveBeenCalledTimes(4);
 
       const leaseTenantFind = vi.fn().mockResolvedValue({ leaseId: LEASE_ID });
       const txTenant = vi.fn(async (ctx: { orgId: string | null }, fn) => {
@@ -244,18 +261,25 @@ describe('attachRealtime', () => {
       expect(ack3).toHaveBeenCalledWith({ ok: true });
     });
 
-    it('joins org:<id> on connect only for active landlord and caretaker memberships', async () => {
+    it('#36: on connect joins staff rooms: org + org:landlord for landlords, org + building:<id>:staff per assigned building for caretakers', async () => {
       const orgTwo = '77777777-7777-4777-8777-777777777777';
       const orgTenant = '88888888-8888-4888-8888-888888888888';
+      const bldgB = '99999999-9999-4999-8999-999999999999';
       const membershipFindMany = vi.fn().mockResolvedValue([
-        { orgId: ORG_ID, role: 'landlord' },
-        { orgId: orgTwo, role: 'caretaker' },
-        { orgId: orgTenant, role: 'tenant' },
+        { id: 'm-landlord', orgId: ORG_ID, role: 'landlord' },
+        { id: 'm-care', orgId: orgTwo, role: 'caretaker' },
+        { id: 'm-tenant', orgId: orgTenant, role: 'tenant' },
       ]);
+      const caretakerBuildingFindMany = vi.fn().mockResolvedValue([{ buildingId: BLDG_ID }]);
 
       await attachRealtime(
         {} as http.Server,
-        makeDeps(async (_ctx, fn) => fn({ membership: { findMany: membershipFindMany } })),
+        makeDeps(async (_ctx, fn) =>
+          fn({
+            membership: { findMany: membershipFindMany },
+            caretakerBuilding: { findMany: caretakerBuildingFindMany },
+          }),
+        ),
       );
       const s = makeSock();
       s.data.userId = USER_ID;
@@ -263,28 +287,60 @@ describe('attachRealtime', () => {
 
       await vi.waitFor(() => {
         expect(s.join).toHaveBeenCalledWith(`org:${ORG_ID}`);
+        expect(s.join).toHaveBeenCalledWith(`org:${ORG_ID}:landlord`);
         expect(s.join).toHaveBeenCalledWith(`org:${orgTwo}`);
+        expect(s.join).toHaveBeenCalledWith(`building:${BLDG_ID}:staff`);
       });
+      expect(s.join).not.toHaveBeenCalledWith(`org:${orgTwo}:landlord`);
+      expect(s.join).not.toHaveBeenCalledWith(`building:${bldgB}:staff`);
       expect(s.join).not.toHaveBeenCalledWith(`org:${orgTenant}`);
+      expect(s.join).not.toHaveBeenCalledWith(`building:${BLDG_ID}`);
+      expect(caretakerBuildingFindMany).toHaveBeenCalledWith({
+        where: { orgId: orgTwo, membershipId: 'm-care' },
+        select: { buildingId: true },
+      });
       expect(membershipFindMany).toHaveBeenCalledWith({
         where: {
           userId: USER_ID,
           status: 'active',
           role: { in: ['landlord', 'caretaker'] },
         },
-        select: { orgId: true, role: true },
+        select: { id: true, orgId: true, role: true },
       });
     });
 
-    it('leaves org:<id> room if membership disappears between initial query and post-join re-check', async () => {
+    it('a tenant socket joins no staff room on connect', async () => {
+      await attachRealtime(
+        {} as http.Server,
+        makeDeps(async (_ctx, fn) =>
+          fn({
+            membership: {
+              findMany: vi.fn().mockResolvedValue([{ id: MEM_ID, orgId: ORG_ID, role: 'tenant' }]),
+            },
+          }),
+        ),
+      );
+      const s = makeSock();
+      s.data.userId = USER_ID;
+      state.onConn!(s);
+      await new Promise((r) => setTimeout(r, 10));
+      expect(s.join.mock.calls.map((c) => c[0])).toEqual([`user:${USER_ID}`]);
+    });
+
+    it('leaves staff rooms if membership or assignment disappears between initial query and post-join re-check', async () => {
       const membershipFindMany = vi
         .fn()
-        .mockResolvedValueOnce([{ orgId: ORG_ID, role: 'caretaker' }])
+        .mockResolvedValueOnce([{ id: MEM_ID, orgId: ORG_ID, role: 'caretaker' }])
         .mockResolvedValueOnce([]);
 
       await attachRealtime(
         {} as http.Server,
-        makeDeps(async (_ctx, fn) => fn({ membership: { findMany: membershipFindMany } })),
+        makeDeps(async (_ctx, fn) =>
+          fn({
+            membership: { findMany: membershipFindMany },
+            caretakerBuilding: { findMany: vi.fn().mockResolvedValue([{ buildingId: BLDG_ID }]) },
+          }),
+        ),
       );
       const s = makeSock();
       s.data.userId = USER_ID;
@@ -293,8 +349,30 @@ describe('attachRealtime', () => {
       await vi.waitFor(() => {
         expect(s.join).toHaveBeenCalledWith(`org:${ORG_ID}`);
         expect(s.leave).toHaveBeenCalledWith(`org:${ORG_ID}`);
+        expect(s.leave).toHaveBeenCalledWith(`building:${BLDG_ID}:staff`);
       });
       expect(membershipFindMany).toHaveBeenCalledTimes(2);
+    });
+
+    it('#42: the handshake refuses a foreign Origin and accepts the app origin or no Origin', async () => {
+      await attachRealtime({} as http.Server, makeDeps());
+      const allowRequest = state.opts!.allowRequest!;
+      const decide = (origin?: string) =>
+        new Promise<boolean>((resolve) =>
+          allowRequest({ headers: origin === undefined ? {} : { origin } }, (_err, ok) => resolve(ok)),
+        );
+      expect(await decide('http://x')).toBe(true);
+      expect(await decide(undefined)).toBe(true);
+      expect(await decide('https://docs.basamanager.rhrony05.me')).toBe(false);
+      expect(await decide('http://x:8080')).toBe(false);
+      expect(await decide('null')).toBe(false);
+
+      expect(
+        isAllowedSocketOrigin('https://basamanager.rhrony05.me', 'https://basamanager.rhrony05.me/'),
+      ).toBe(true);
+      expect(
+        isAllowedSocketOrigin('https://staging.basamanager.rhrony05.me', 'https://basamanager.rhrony05.me'),
+      ).toBe(false);
     });
 
     it('authorizes request room for landlord, assigned caretaker, and lease tenant, and denies others', async () => {

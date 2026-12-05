@@ -156,11 +156,13 @@ describe('V11: outbox delivery, reminders, and late-fee org suspension', () => {
         link: `/t/bills/${billId}`,
       },
     });
+    // #36: staff-scoped rooms only (landlords + the lease building's staff), never the whole-org room
     expect(emitted).toContainEqual({
-      room: `org:${org.id}`,
+      room: `org:${org.id}:landlord`,
       event: 'bill:updated',
       data: { billId, status: 'issued' },
     });
+    expect(emitted.some((e) => e.room === `org:${org.id}`)).toBe(false);
 
     // Outbox marked done
     const outbox = await q<{ status: string; locked_at: Date | null }>(

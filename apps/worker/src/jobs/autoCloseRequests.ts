@@ -1,12 +1,36 @@
 import { AUTO_CLOSE_DAYS, AUTO_CLOSE_NOTE, shouldAutoClose, type MaintenanceStatus } from '@bm/domain';
 import { withJobLock } from '../lib/jobLock.js';
+import { createGuardedEmitter, sanitizeError, type SocketEmitter } from '../lib/socketEmitter.js';
 import type { Job, JobContext } from './index.js';
 
 const WORKER_SYSTEM_USER_ID = '00000000-0000-4000-8000-000000000000';
 
+export interface AutoCloseRequestsDeps {
+  /** Socket.io emitter; defaults to the guarded Redis emitter built from `ctx.redis`. */
+  emitter?: SocketEmitter | null;
+}
+
+interface ClosedRequest {
+  orgId: string;
+  requestId: string;
+  buildingId: string;
+  eventId: string;
+}
+
+/**
+ * Same rooms as the API's `emitMaintenanceUpdated` (apps/api/src/realtime/emit.ts): the request room, the org's
+ * landlord room and the building's staff room. Never the shared `building:<id>` room (#36).
+ */
+function maintenanceUpdatedRooms(c: ClosedRequest): string[] {
+  return [`request:${c.requestId}`, `org:${c.orgId}:landlord`, `building:${c.buildingId}:staff`];
+}
+
 export async function runAutoCloseRequests(
   ctx: JobContext,
+  deps?: AutoCloseRequestsDeps,
 ): Promise<{ evaluated: number; closed: number; failed: number }> {
+  const emitter = deps && 'emitter' in deps ? (deps.emitter ?? null) : createGuardedEmitter(ctx);
+  const closedRequests: ClosedRequest[] = [];
   const currentDate = ctx.now ? ctx.now() : new Date();
   const cutoff = new Date(currentDate.getTime() - AUTO_CLOSE_DAYS * 24 * 60 * 60 * 1000);
 
@@ -32,9 +56,9 @@ export async function runAutoCloseRequests(
 
   for (const candidate of candidates) {
     try {
-      await ctx.prisma.$tx(
+      const closed = await ctx.prisma.$tx(
         { orgId: candidate.orgId, userId: WORKER_SYSTEM_USER_ID, role: null },
-        async (tx) => {
+        async (tx): Promise<ClosedRequest | null> => {
           await tx.$queryRaw`
             SELECT id FROM maintenance_requests
             WHERE org_id = ${candidate.orgId}::uuid AND id = ${candidate.id}::uuid
@@ -59,11 +83,11 @@ export async function runAutoCloseRequests(
           });
 
           if (!freshReq || freshReq.org?.status === 'suspended') {
-            return;
+            return null;
           }
 
           if (!shouldAutoClose(freshReq.status as MaintenanceStatus, freshReq.resolvedAt, currentDate)) {
-            return;
+            return null;
           }
 
           await tx.maintenanceRequest.update({
@@ -75,7 +99,8 @@ export async function runAutoCloseRequests(
             },
           });
 
-          await tx.maintenanceEvent.create({
+          const event = await tx.maintenanceEvent.create({
+            select: { id: true },
             data: {
               orgId: freshReq.orgId,
               requestId: freshReq.id,
@@ -117,11 +142,38 @@ export async function runAutoCloseRequests(
           });
 
           closedCount++;
+          return {
+            orgId: freshReq.orgId,
+            requestId: freshReq.id,
+            buildingId: freshReq.buildingId,
+            eventId: event.id,
+          };
         },
       );
+      if (closed) closedRequests.push(closed);
     } catch (err) {
       failedCount++;
       ctx.logger.error({ err, requestId: candidate.id }, 'Failed to auto-close maintenance request');
+    }
+  }
+
+  // After commit, tell open pages (tenant detail, board, drawers) so they drop Close/Reopen (#41). Best effort.
+  if (emitter) {
+    for (const c of closedRequests) {
+      try {
+        for (const room of maintenanceUpdatedRooms(c)) {
+          emitter.to(room).emit('maintenance:updated', {
+            requestId: c.requestId,
+            status: 'closed',
+            eventId: c.eventId,
+          });
+        }
+      } catch (err) {
+        ctx.logger.warn(
+          { requestId: c.requestId, errMessage: sanitizeError(err) },
+          'maintenance:updated emit failed; continuing',
+        );
+      }
     }
   }
 

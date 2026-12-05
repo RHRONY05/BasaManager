@@ -1,7 +1,10 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import type { Server } from 'socket.io';
 import {
+  emitMaintenanceUpdated,
+  emitNoticePosted,
   emitSessionRevoked,
+  leaveBuildingRooms,
   leaveOrgRoom,
   updateCaretakerBuildingRooms,
   getRealtimeServer,
@@ -37,25 +40,80 @@ describe('realtime emit', () => {
     expect(io.in).toHaveBeenCalledWith('family:fam-drop');
   });
 
-  it('joins and leaves building rooms for caretaker user sockets', async () => {
+  it('#40: joins and leaves building, staff and request rooms for caretaker user sockets', async () => {
     const socketsLeave = vi.fn().mockResolvedValue(undefined);
     const socketsJoin = vi.fn().mockResolvedValue(undefined);
     const io = { in: vi.fn().mockReturnValue({ socketsLeave, socketsJoin }) } as unknown as Server;
     setRealtimeServer(io);
 
-    await updateCaretakerBuildingRooms('u1', ['b2'], ['b1', 'b2', 'b3']);
+    await updateCaretakerBuildingRooms('u1', ['b2'], ['b1', 'b2', 'b3'], ['r1', 'r2']);
     expect(io.in).toHaveBeenCalledWith('user:u1');
-    expect(socketsLeave).toHaveBeenCalledWith(['building:b1', 'building:b3']);
-    expect(socketsJoin).toHaveBeenCalledWith(['building:b2']);
+    expect(socketsLeave).toHaveBeenCalledWith([
+      'building:b1',
+      'building:b1:staff',
+      'building:b3',
+      'building:b3:staff',
+      'request:r1',
+      'request:r2',
+    ]);
+    expect(socketsJoin).toHaveBeenCalledWith(['building:b2', 'building:b2:staff']);
   });
 
-  it('removes user sockets from an org room via leaveOrgRoom', async () => {
+  it('#40: leaveBuildingRooms removes a user from building and request rooms (lease end)', async () => {
+    const socketsLeave = vi.fn().mockResolvedValue(undefined);
+    const io = { in: vi.fn().mockReturnValue({ socketsLeave }) } as unknown as Server;
+    setRealtimeServer(io);
+
+    await leaveBuildingRooms('u1', ['b1'], ['r1']);
+    expect(io.in).toHaveBeenCalledWith('user:u1');
+    expect(socketsLeave).toHaveBeenCalledWith(['building:b1', 'building:b1:staff', 'request:r1']);
+
+    socketsLeave.mockClear();
+    await leaveBuildingRooms('u1', []);
+    expect(socketsLeave).not.toHaveBeenCalled();
+  });
+
+  it('removes user sockets from the org rooms via leaveOrgRoom', async () => {
     const socketsLeave = vi.fn().mockResolvedValue(undefined);
     const io = { in: vi.fn().mockReturnValue({ socketsLeave }) } as unknown as Server;
     setRealtimeServer(io);
 
     await leaveOrgRoom('u1', 'org-1');
     expect(io.in).toHaveBeenCalledWith('user:u1');
-    expect(socketsLeave).toHaveBeenCalledWith('org:org-1');
+    expect(socketsLeave).toHaveBeenCalledWith(['org:org-1', 'org:org-1:landlord']);
+  });
+
+  it('#36: maintenance:updated goes to the request, landlord and building-staff rooms, never building:<id>', () => {
+    const emit = vi.fn();
+    const to = vi.fn().mockReturnValue({ emit });
+    setRealtimeServer({ to } as unknown as Server);
+
+    emitMaintenanceUpdated({
+      orgId: 'org-1',
+      requestId: 'req-1',
+      buildingId: 'b1',
+      status: 'assigned',
+      eventId: 'evt-1',
+    });
+    expect(to).toHaveBeenCalledTimes(1);
+    const rooms = to.mock.calls[0]![0] as string[];
+    expect(rooms).toEqual(['request:req-1', 'org:org-1:landlord', 'building:b1:staff']);
+    expect(rooms).not.toContain('building:b1');
+    expect(rooms).not.toContain('org:org-1');
+    expect(emit).toHaveBeenCalledWith('maintenance:updated', {
+      requestId: 'req-1',
+      status: 'assigned',
+      eventId: 'evt-1',
+    });
+  });
+
+  it('#36: notice:posted stays on the shared building room', () => {
+    const emit = vi.fn();
+    const to = vi.fn().mockReturnValue({ emit });
+    setRealtimeServer({ to } as unknown as Server);
+
+    emitNoticePosted('b1', 'n1');
+    expect(to).toHaveBeenCalledWith('building:b1');
+    expect(emit).toHaveBeenCalledWith('notice:posted', { noticeId: 'n1' });
   });
 });

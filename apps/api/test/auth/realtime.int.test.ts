@@ -19,7 +19,9 @@ import {
   type TestAgent,
   type TestCtx,
 } from '../helpers/auth';
-import { makeOrg, makeBuilding } from '../helpers/factories';
+import { makeOrg, makeBuilding, makeUnit, makeLease } from '../helpers/factories';
+import { q } from '../helpers/pg';
+import { emitMaintenanceUpdated } from '../../src/realtime/emit';
 import { actorIn, landlordOf } from '../helpers/roles';
 
 describe('auth: socket handshake auth and session:revoked (04 Socket events)', () => {
@@ -204,5 +206,158 @@ describe('auth: socket handshake auth and session:revoked (04 Socket events)', (
     const afterIds = afterMembers.map((m) => m.id);
     expect(afterIds).not.toContain(caretakerSock.id);
     expect(afterIds).toContain(landlordSock.id);
+  });
+
+  /**
+   * Socket ids in a room, polled until `until` holds (default: at least `min` members). Staff rooms are joined
+   * asynchronously after connect, and adapter-wide joins/leaves travel through Redis.
+   */
+  async function membersOf(
+    room: string,
+    until: number | ((ids: string[]) => boolean) = 0,
+  ): Promise<string[]> {
+    const done = typeof until === 'number' ? (ids: string[]) => ids.length >= until : until;
+    let ids: string[] = [];
+    for (let i = 0; i < 40; i++) {
+      ids = (await realtime.io.in(room).fetchSockets()).map((m) => m.id);
+      if (done(ids)) break;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    return ids;
+  }
+  const joinRoom = (s: Socket, type: string, id: string) =>
+    s.emitWithAck('room:join', { type, id }) as Promise<{ ok: boolean; error?: string }>;
+  /** Resolves true if the socket receives `ev` within `ms`. */
+  const receives = (s: Socket, ev: string, ms = 300) =>
+    new Promise<boolean>((resolve) => {
+      const on = () => {
+        clearTimeout(t);
+        resolve(true);
+      };
+      const t = setTimeout(() => {
+        s.off(ev, on);
+        resolve(false);
+      }, ms);
+      s.once(ev, on);
+    });
+
+  describe('#36 staff rooms: tenant and cross-building isolation', () => {
+    it('a tenant in building:<id> does not receive another tenant maintenance:updated; staff of that building do', async () => {
+      const org = await makeOrg();
+      const bA = await makeBuilding(org.id);
+      const bB = await makeBuilding(org.id);
+      const landlord = await landlordOf(ctx, org);
+      const careA = await actorIn(ctx, org.id, 'caretaker', { buildingIds: [bA] });
+      const careB = await actorIn(ctx, org.id, 'caretaker', { buildingIds: [bB] });
+      const t1 = await actorIn(ctx, org.id, 'tenant');
+      const t2 = await actorIn(ctx, org.id, 'tenant');
+      const l1 = await makeLease(org.id, await makeUnit(org.id, bA), org.landlordUserId);
+      const l2 = await makeLease(org.id, await makeUnit(org.id, bA), org.landlordUserId);
+      for (const [l, t] of [
+        [l1, t1],
+        [l2, t2],
+      ] as const) {
+        await q(
+          `insert into lease_tenants (org_id, lease_id, membership_id, is_primary) values ($1,$2,$3,true)`,
+          [org.id, l, t.membershipId],
+        );
+      }
+
+      const sLandlord = await open(cookie(landlord.agent, 'bm_at'));
+      const sCareA = await open(cookie(careA.agent, 'bm_at'));
+      const sCareB = await open(cookie(careB.agent, 'bm_at'));
+      const sT1 = await open(cookie(t1.agent, 'bm_at'));
+      expect(await joinRoom(sT1, 'building', bA)).toEqual({ ok: true });
+      expect(await membersOf(`org:${org.id}:landlord`, 1)).toEqual([sLandlord.id]);
+      expect(await membersOf(`building:${bA}:staff`, 1)).toEqual([sCareA.id]);
+      // staff rooms are server-joined only: room:join accepts building|request types, nothing else
+      expect((await joinRoom(sT1, 'building:staff', bA)).ok).toBe(false);
+
+      const got = {
+        landlord: receives(sLandlord, 'maintenance:updated'),
+        careA: receives(sCareA, 'maintenance:updated'),
+        careB: receives(sCareB, 'maintenance:updated'),
+        t1: receives(sT1, 'maintenance:updated'),
+      };
+      // a request of t2 in building A
+      emitMaintenanceUpdated({
+        orgId: org.id,
+        requestId: '00000000-0000-4000-8000-0000000000aa',
+        buildingId: bA,
+        status: 'assigned',
+        eventId: '00000000-0000-4000-8000-0000000000bb',
+      });
+      expect(await got.landlord).toBe(true);
+      expect(await got.careA).toBe(true);
+      expect(await got.careB).toBe(false);
+      expect(await got.t1).toBe(false);
+    });
+
+    it('a caretaker of building A does not receive bill/payment events of building B', async () => {
+      const org = await makeOrg();
+      const bA = await makeBuilding(org.id);
+      const bB = await makeBuilding(org.id);
+      const landlord = await landlordOf(ctx, org);
+      const careA = await actorIn(ctx, org.id, 'caretaker', { buildingIds: [bA] });
+      const careB = await actorIn(ctx, org.id, 'caretaker', { buildingIds: [bB] });
+      const sLandlord = await open(cookie(landlord.agent, 'bm_at'));
+      const sCareA = await open(cookie(careA.agent, 'bm_at'));
+      const sCareB = await open(cookie(careB.agent, 'bm_at'));
+      await membersOf(`building:${bA}:staff`, 1);
+      await membersOf(`building:${bB}:staff`, 1);
+      await membersOf(`org:${org.id}:landlord`, 1);
+
+      const got = {
+        landlord: receives(sLandlord, 'payment:updated'),
+        careA: receives(sCareA, 'payment:updated'),
+        careB: receives(sCareB, 'payment:updated'),
+      };
+      // the rooms the worker uses for a payment on a lease in building B (deliverOutbox `staffRooms`)
+      realtime.io
+        .to([`org:${org.id}:landlord`, `building:${bB}:staff`])
+        .emit('payment:updated', { paymentId: 'p-1', status: 'confirmed' });
+      expect(await got.landlord).toBe(true);
+      expect(await got.careB).toBe(true);
+      expect(await got.careA).toBe(false);
+    });
+
+    it('#40: unassigning a caretaker moves their open sockets out of that building staff room', async () => {
+      const org = await makeOrg();
+      const bA = await makeBuilding(org.id);
+      const bB = await makeBuilding(org.id);
+      const landlord = await landlordOf(ctx, org);
+      const care = await actorIn(ctx, org.id, 'caretaker', { buildingIds: [bA] });
+      const sCare = await open(cookie(care.agent, 'bm_at'));
+      expect(await membersOf(`building:${bA}:staff`, 1)).toEqual([sCare.id]);
+
+      const res = await landlord.agent
+        .put(`/api/org/members/${care.membershipId}/buildings`)
+        .send({ buildingIds: [bB] });
+      expect(res.status).toBe(200);
+      // socketsLeave/socketsJoin go through the Redis adapter, so the change lands asynchronously
+      expect(await membersOf(`building:${bA}:staff`, (ids) => ids.length === 0)).toEqual([]);
+      expect(await membersOf(`building:${bB}:staff`, 1)).toEqual([sCare.id]);
+      expect(await joinRoom(sCare, 'building', bA)).toEqual({ ok: false, error: 'Forbidden' });
+    });
+  });
+
+  it('#42: a handshake from a foreign Origin is refused even with a valid cookie', async () => {
+    const u = await insertUser();
+    const agent = await loginAs(agentOnServer(), u.email, u.password);
+    const at = cookie(agent, 'bm_at')!;
+    const connectWithOrigin = (origin: string) => {
+      const s = connect(url, {
+        transports: ['websocket'],
+        reconnection: false,
+        extraHeaders: { cookie: `bm_at=${at}`, origin },
+      });
+      sockets.push(s);
+      return new Promise<Socket>((resolve, reject) => {
+        s.once('connect', () => resolve(s));
+        s.once('connect_error', reject);
+      });
+    };
+    await expect(connectWithOrigin('https://docs.basamanager.rhrony05.me')).rejects.toBeTruthy();
+    expect((await connectWithOrigin(ctx.env.APP_URL)).connected).toBe(true);
   });
 });

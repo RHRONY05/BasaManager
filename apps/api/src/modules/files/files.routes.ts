@@ -39,6 +39,7 @@ export function createFilesRoutes(deps: FilesRouteDeps): Router {
     '/',
     rateLimiters.generalLimiter,
     requireUser,
+    rateLimiters.uploadLimiter,
     requireMembership,
     handleFileUploadMiddleware,
     validate({ body: uploadFileBodySchema }),

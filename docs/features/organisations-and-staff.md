@@ -73,7 +73,7 @@ When a landlord updates a caretaker's building assignments:
 2. It verifies that every provided building ID belongs to the current organisation.
 3. In a single atomic database transaction, existing records in `caretaker_buildings` for that membership are deleted, and new records are inserted.
 4. If an empty array is provided, the caretaker has unrestricted access across all buildings in the organization.
-5. Connected sockets for that user join or leave the corresponding building rooms (`building:<id>`), instantly updating real-time event distribution.
+5. Connected sockets for that user join or leave the corresponding building rooms (`building:<id>` and the staff-only `building:<id>:staff`), and leave the `request:<id>` rooms of every building they lost, instantly updating real-time event distribution (a caretaker of building A never hears building B's maintenance, bill or payment events).
 
 ## 6. Sequence diagrams
 

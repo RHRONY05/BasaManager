@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { fileKindSchema } from '../enums';
+import { dataEnvelope } from './common';
 
 export const fileParamsSchema = z.object({
   id: z.string().uuid(),
@@ -38,3 +39,18 @@ export const signedUrlResponseSchema = z.object({
   expiresAt: z.string(),
 });
 export type SignedUrlResponse = z.infer<typeof signedUrlResponseSchema>;
+
+/** The multipart form of `POST /files` (the `file` part is read by multer, `kind` by uploadFileBodySchema). */
+export const uploadFileMultipartSchema = uploadFileBodySchema
+  .extend({
+    file: z.string().meta({ format: 'binary', description: 'PDF, JPEG or PNG; at most 5 MB.' }),
+  })
+  .meta({ id: 'UploadFileMultipart' });
+
+/** Enveloped bodies as sent over the wire (`{ data }`), for the OpenAPI file (#44). */
+export const uploadFileEnvelopeSchema = dataEnvelope(uploadFileResponseSchema).meta({
+  id: 'UploadFileResponse',
+});
+export const signedUrlEnvelopeSchema = dataEnvelope(signedUrlResponseSchema).meta({
+  id: 'SignedUrlResponse',
+});

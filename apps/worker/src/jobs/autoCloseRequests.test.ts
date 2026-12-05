@@ -66,6 +66,65 @@ describe('autoCloseRequests', () => {
     vi.clearAllMocks();
     lockStore.clear();
     mockTx.$queryRaw.mockResolvedValue([{ id: 'req-1' }]);
+    mockTx.maintenanceEvent.create.mockResolvedValue({ id: 'evt-1' });
+  });
+
+  const resolvedRequest = (id: string, resolvedAt: Date) => ({
+    id,
+    orgId: 'org-1',
+    buildingId: 'bldg-1',
+    leaseId: 'lease-1',
+    createdBy: 'user-tenant',
+    title: 'Leaking tap',
+    status: 'resolved',
+    resolvedAt,
+    org: { status: 'active' },
+    unit: { label: '1A' },
+    lease: { tenants: [{ membership: { status: 'active', userId: 'user-tenant' } }] },
+  });
+
+  it('#41: emits maintenance:updated to the request, landlord and building-staff rooms after closing', async () => {
+    const emitted: Array<{ room: string; event: string; data: unknown }> = [];
+    const emitter = {
+      to: (room: string) => ({
+        emit: (event: string, data: unknown) => emitted.push({ room, event, data }),
+      }),
+    };
+    mockTx.maintenanceRequest.findMany.mockResolvedValue([
+      { id: 'req-1', orgId: 'org-1' },
+      { id: 'req-recent', orgId: 'org-1' },
+    ]);
+    mockTx.maintenanceRequest.findFirst
+      .mockResolvedValueOnce(resolvedRequest('req-1', new Date(NOW.getTime() - 8 * DAY)))
+      .mockResolvedValueOnce(resolvedRequest('req-recent', new Date(NOW.getTime() - 2 * DAY)));
+
+    const stats = await runAutoCloseRequests(createCtx(), { emitter });
+
+    expect(stats.closed).toBe(1);
+    const data = { requestId: 'req-1', status: 'closed', eventId: 'evt-1' };
+    expect(emitted).toEqual([
+      { room: 'request:req-1', event: 'maintenance:updated', data },
+      { room: 'org:org-1:landlord', event: 'maintenance:updated', data },
+      { room: 'building:bldg-1:staff', event: 'maintenance:updated', data },
+    ]);
+  });
+
+  it('#41: a failing emitter never fails the job', async () => {
+    const emitter = {
+      to: () => ({
+        emit: () => {
+          throw new Error('redis down');
+        },
+      }),
+    };
+    mockTx.maintenanceRequest.findMany.mockResolvedValue([{ id: 'req-1', orgId: 'org-1' }]);
+    mockTx.maintenanceRequest.findFirst.mockResolvedValueOnce(
+      resolvedRequest('req-1', new Date(NOW.getTime() - 8 * DAY)),
+    );
+
+    const stats = await runAutoCloseRequests(createCtx(), { emitter });
+    expect(stats).toEqual({ evaluated: 1, closed: 1, failed: 0 });
+    expect(mockLogger.warn).toHaveBeenCalled();
   });
 
   it('has expected schedule and ttl', () => {
@@ -105,6 +164,7 @@ describe('autoCloseRequests', () => {
       },
     });
     expect(mockTx.maintenanceEvent.create).toHaveBeenCalledWith({
+      select: { id: true },
       data: {
         orgId: 'org-1',
         requestId: 'req-1',

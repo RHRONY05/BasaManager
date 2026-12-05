@@ -36,15 +36,13 @@ export default function RequestsPage() {
     isFetchingNextPage,
     fetchNextPage,
     refetch,
-  } = useMaintenanceRequests({ status: apiStatus, limit: 50 });
+  } = useMaintenanceRequests(
+    filter === 'active' ? { active: true, limit: 50 } : { status: apiStatus, limit: 50 },
+  );
 
   const items = useMemo(() => {
-    const all = data?.pages.flatMap((p) => p.data) ?? [];
-    if (filter === 'active') {
-      return all.filter((r) => r.status === 'open' || r.status === 'assigned' || r.status === 'in_progress');
-    }
-    return all;
-  }, [data, filter]);
+    return data?.pages.flatMap((p) => p.data) ?? [];
+  }, [data]);
 
   const requestRooms = useMemo(() => items.map((r) => ({ type: 'request' as const, id: r.id })), [items]);
   useRealtimeRooms(requestRooms);
