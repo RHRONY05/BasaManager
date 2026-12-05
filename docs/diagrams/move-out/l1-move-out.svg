@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1520 700" width="1520" height="700" font-family="'Segoe UI', Inter, Helvetica, Arial, sans-serif">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f1f1f"/></marker></defs>
+<rect width="1520" height="700" fill="#ffffff"/>
+<text x="40" y="52" font-size="28" font-weight="700" fill="#1f1f1f">Move-out &amp; settlement, level 1</text>
+<text x="40" y="82" font-size="16" fill="#3a3a3a">The three endpoints, the pure Rule 7 maths, the database, and what happens after the commit.</text>
+<g font-size="14" fill="#3a3a3a"><line x1="1110" y1="36" x2="1170" y2="36" stroke="#1f1f1f" stroke-width="2.4" marker-end="url(#arrow)"/><text x="1182" y="41">call / read</text><line x1="1110" y1="62" x2="1170" y2="62" stroke="#1f1f1f" stroke-width="2.4" stroke-dasharray="8 6" marker-end="url(#arrow)"/><text x="1182" y="67">write / async</text><rect x="1290" y="24" width="24" height="16" rx="3" fill="#FEC8C3"/><text x="1324" y="38">people</text><rect x="1390" y="24" width="24" height="16" rx="7" fill="#BFE3FD"/><text x="1424" y="38">system</text><circle cx="1302" cy="62" r="8" fill="#E3CCFD"/><text x="1324" y="67">data</text><rect x="1390" y="54" width="24" height="16" rx="3" fill="#C9F2D6"/><text x="1424" y="67">output</text></g>
+<g fill="none" stroke="#1f1f1f" stroke-width="2.4">
+<path d="M210,320 H258" marker-end="url(#arrow)"/>
+<path d="M460,320 H518" marker-end="url(#arrow)"/>
+<path d="M900,300 H998" marker-end="url(#arrow)"/>
+<path d="M998,350 H900" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+<path d="M680,462 V532" marker-end="url(#arrow)"/>
+<path d="M740,532 V462" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+<path d="M830,200 V135 H998" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+<path d="M770,640 H1130 V502" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+<path d="M1260,455 H1352" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+</g>
+<rect x="40" y="270" width="170" height="100" rx="6" fill="#FEC8C3"/><text x="125" y="312" font-size="20" font-weight="700" fill="#1f1f1f" text-anchor="middle">Landlord</text><text x="125" y="338" font-size="14" fill="#3a3a3a" text-anchor="middle">or tenant (notice)</text>
+<rect x="260" y="270" width="200" height="100" rx="30" fill="#BFE3FD"/><text x="360" y="308" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">Routes</text><text x="360" y="332" font-size="14" fill="#3a3a3a" text-anchor="middle">leases.routes.ts</text><text x="360" y="352" font-size="14" fill="#3a3a3a" text-anchor="middle">Zod validation</text>
+<rect x="520" y="200" width="380" height="262" rx="44" fill="#BFE3FD"/>
+<text x="710" y="244" font-size="22" font-weight="700" fill="#1f1f1f" text-anchor="middle">MoveOutService</text>
+<text x="710" y="284" font-size="16" fill="#3a3a3a" text-anchor="middle">giveNotice (lock lease, set notice)</text>
+<text x="710" y="314" font-size="16" fill="#3a3a3a" text-anchor="middle">previewSettlement (buildPlan)</text>
+<text x="710" y="344" font-size="16" fill="#3a3a3a" text-anchor="middle">endLease (buildPlan + writes)</text>
+<text x="710" y="384" font-size="14" fill="#3a3a3a" text-anchor="middle">buildPlan reads, writes nothing</text>
+<text x="710" y="412" font-size="14" fill="#3a3a3a" text-anchor="middle">landlord check after the lease lookup</text>
+<rect x="1000" y="250" width="280" height="112" rx="40" fill="#BFE3FD"/><text x="1140" y="292" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">packages/domain</text><text x="1140" y="318" font-size="14" fill="#3a3a3a" text-anchor="middle">computeMoveOutSettlement</text><text x="1140" y="340" font-size="14" fill="#3a3a3a" text-anchor="middle">pure, integer poisha, no clock</text>
+<rect x="1000" y="100" width="280" height="70" rx="6" fill="#C9F2D6"/><text x="1140" y="130" font-size="17" font-weight="700" fill="#1f1f1f" text-anchor="middle">Socket.io rooms</text><text x="1140" y="154" font-size="14" fill="#3a3a3a" text-anchor="middle">former tenant leaves, after commit</text>
+<circle cx="710" cy="600" r="68" fill="#E3CCFD"/><text x="710" y="590" font-size="16" font-weight="700" fill="#1f1f1f" text-anchor="middle">Postgres</text><text x="710" y="612" font-size="13" fill="#3a3a3a" text-anchor="middle">leases, bills,</text><text x="710" y="630" font-size="13" fill="#3a3a3a" text-anchor="middle">deposit, outbox</text>
+<rect x="1000" y="410" width="260" height="90" rx="40" fill="#BFE3FD"/><text x="1130" y="448" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">Worker</text><text x="1130" y="472" font-size="14" fill="#3a3a3a" text-anchor="middle">renderStatements, emails</text>
+<circle cx="1420" cy="455" r="66" fill="#E3CCFD"/><text x="1420" y="450" font-size="15" font-weight="700" fill="#1f1f1f" text-anchor="middle">Settlement</text><text x="1420" y="470" font-size="15" font-weight="700" fill="#1f1f1f" text-anchor="middle">PDF file</text>
+</svg>

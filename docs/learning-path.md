@@ -89,7 +89,8 @@ is new to you and almost every later page assumes it.
 
 - [ ] [Dashboards & reports](/features/dashboards-and-reports) (V14)
 - [ ] [Admin](/features/admin) (V14)
-- [ ] [Data lifecycle & deletion](/concepts/data-lifecycle-and-deletion) (stub, V15)
+- [ ] [Move-out & settlement](/features/move-out) (V15): Rule 7, the final prorated bill and the end-lease transaction.
+- [ ] [Data lifecycle & deletion](/concepts/data-lifecycle-and-deletion) (V15): **new concept, read slowly.** Delete, anonymise or keep; the retention job; account deletion.
 - [ ] [Security checklist](/concepts/security-checklist) (stub, V16)
 - [ ] [Glossary](/overview/glossary) (stub, V17)
 

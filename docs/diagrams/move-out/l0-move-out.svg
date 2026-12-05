@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 580" width="1400" height="580" font-family="'Segoe UI', Inter, Helvetica, Arial, sans-serif">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f1f1f"/></marker></defs>
+<rect width="1400" height="580" fill="#ffffff"/>
+<text x="40" y="52" font-size="28" font-weight="700" fill="#1f1f1f">Move-out &amp; settlement, level 0</text>
+<text x="40" y="82" font-size="16" fill="#3a3a3a">Who starts a move-out, what the system does, and what comes out.</text>
+<g font-size="14" fill="#3a3a3a"><line x1="1010" y1="36" x2="1070" y2="36" stroke="#1f1f1f" stroke-width="2.4" marker-end="url(#arrow)"/><text x="1082" y="41">call / read</text><line x1="1010" y1="62" x2="1070" y2="62" stroke="#1f1f1f" stroke-width="2.4" stroke-dasharray="8 6" marker-end="url(#arrow)"/><text x="1082" y="67">write / async</text><rect x="1190" y="24" width="24" height="16" rx="3" fill="#FEC8C3"/><text x="1224" y="38">people</text><rect x="1290" y="24" width="24" height="16" rx="7" fill="#BFE3FD"/><text x="1324" y="38">system</text><circle cx="1202" cy="62" r="8" fill="#E3CCFD"/><text x="1224" y="67">data</text><rect x="1290" y="54" width="24" height="16" rx="3" fill="#C9F2D6"/><text x="1324" y="67">output</text></g>
+<g fill="none" stroke="#1f1f1f" stroke-width="2.4">
+<path d="M240,230 H410" marker-end="url(#arrow)"/>
+<path d="M240,400 H320 Q332,400 332,388 V310 Q332,298 344,298 H410" marker-end="url(#arrow)"/>
+<path d="M890,260 H1010" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+<path d="M890,330 H1010" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+<path d="M680,422 V477" stroke-dasharray="8 6" marker-end="url(#arrow)"/>
+<path d="M620,422 V477" marker-end="url(#arrow)"/>
+</g>
+<rect x="40" y="190" width="200" height="80" rx="6" fill="#FEC8C3"/><text x="140" y="226" font-size="20" font-weight="700" fill="#1f1f1f" text-anchor="middle">Landlord</text><text x="140" y="250" font-size="14" fill="#3a3a3a" text-anchor="middle">notice, preview, end</text>
+<rect x="40" y="360" width="200" height="80" rx="6" fill="#FEC8C3"/><text x="140" y="396" font-size="20" font-weight="700" fill="#1f1f1f" text-anchor="middle">Tenant</text><text x="140" y="420" font-size="14" fill="#3a3a3a" text-anchor="middle">gives notice only</text>
+<rect x="410" y="170" width="480" height="250" rx="52" fill="#BFE3FD"/>
+<text x="650" y="222" font-size="24" font-weight="700" fill="#1f1f1f" text-anchor="middle">Move-out service</text>
+<text x="650" y="262" font-size="16" fill="#3a3a3a" text-anchor="middle">1 give notice (lease becomes notice)</text>
+<text x="650" y="292" font-size="16" fill="#3a3a3a" text-anchor="middle">2 preview Rule 7 (writes nothing)</text>
+<text x="650" y="322" font-size="16" fill="#3a3a3a" text-anchor="middle">3 end lease (one transaction)</text>
+<text x="650" y="352" font-size="16" fill="#3a3a3a" text-anchor="middle">4 leave rooms after the commit</text>
+<text x="650" y="392" font-size="14" fill="#3a3a3a" text-anchor="middle">moveout.service.ts</text>
+<circle cx="650" cy="510" r="42" fill="#E3CCFD"/><text x="650" y="506" font-size="14" font-weight="600" fill="#1f1f1f" text-anchor="middle">Postgres</text><text x="650" y="524" font-size="12" fill="#3a3a3a" text-anchor="middle">leases, bills</text>
+<rect x="1010" y="220" width="350" height="70" rx="6" fill="#C9F2D6"/><text x="1185" y="250" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">Final bill + deposit entries</text><text x="1185" y="274" font-size="14" fill="#3a3a3a" text-anchor="middle">prorated, issued, ledger rows</text>
+<rect x="1010" y="300" width="350" height="70" rx="6" fill="#C9F2D6"/><text x="1185" y="330" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">Settlement PDF + notice email</text><text x="1185" y="354" font-size="14" fill="#3a3a3a" text-anchor="middle">rendered by the worker later</text>
+</svg>

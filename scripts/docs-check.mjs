@@ -66,6 +66,7 @@ const FEATURES = [
   'documents',
   'dashboards-and-reports',
   'admin',
+  'move-out',
 ];
 
 const CONCEPTS = [

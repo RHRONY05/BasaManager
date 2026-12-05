@@ -196,7 +196,7 @@ sequenceDiagram
 3. **Read / Mark Read**: `POST /api/notifications/:id/read` sets `read_at = clock.now()` only if `read_at` is still `null` (preserving the original read timestamp on repeat clicks). `POST /api/notifications/read-all` updates all rows where `user_id = req.user.id AND read_at IS NULL`.
 4. **Preference Override Storage**: Missing rows in `notification_preferences` mean "use shared default" (`DEFAULT_NOTIFICATION_PREFERENCES`). Toggling a switch upserts `(user_id, type, channel)`.
 5. **Subscription Refresh & Cleanup**: Re-subscribing on the same browser endpoint upserts `push_subscriptions` when the user matches or (across users) when posted `p256dh`/`auth` keys match stored keys (otherwise `409 CONFLICT`). `AuthContext` `signOut` best-effort unsubscribes Web Push and calls `DELETE /api/push/subscriptions` before `/api/auth/logout`. Dead endpoints returning HTTP 404 or 410 are automatically deleted by the worker.
-6. **Account Deletion**: `notification_preferences` and `push_subscriptions` have `ON DELETE CASCADE` on `users(id)` in `apps/api/prisma/schema.prisma`.
+6. **Account Deletion (V15)**: the user row is anonymised, not removed, so the cascade does not fire. `UsersService.deleteAccount` deletes the user's `notification_preferences` and `push_subscriptions` explicitly (and sessions, OAuth links and auth tokens). Their in-app `notifications` rows stay in the table but nobody can read them any more (`own_rows`). **Retention (V15):** the retention job deletes `outbox` rows with `status = 'done'` after 30 days; `pending`, `processing` and `failed` rows are never deleted. See [Data lifecycle & deletion](../concepts/data-lifecycle-and-deletion.md).
 
 ## 10. Edge cases & failure modes
 
