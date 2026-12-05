@@ -1,9 +1,12 @@
 import { Emitter } from '@socket.io/redis-emitter';
 import type { JobContext } from '../jobs/index.js';
 
-/** The part of `@socket.io/redis-emitter` the jobs use (tests pass a fake). */
+/**
+ * The part of `@socket.io/redis-emitter` the jobs use (tests pass a fake). Pass every target room in ONE `to`
+ * call: Socket.io then delivers the event once per socket even when it sits in several of the rooms.
+ */
 export interface SocketEmitter {
-  to(room: string): {
+  to(rooms: string | string[]): {
     emit(event: string, data: unknown): unknown;
   };
 }

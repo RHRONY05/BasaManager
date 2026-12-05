@@ -84,10 +84,10 @@ describe('autoCloseRequests', () => {
   });
 
   it('#41: emits maintenance:updated to the request, landlord and building-staff rooms after closing', async () => {
-    const emitted: Array<{ room: string; event: string; data: unknown }> = [];
+    const emitted: Array<{ rooms: string[]; event: string; data: unknown }> = [];
     const emitter = {
-      to: (room: string) => ({
-        emit: (event: string, data: unknown) => emitted.push({ room, event, data }),
+      to: (rooms: string | string[]) => ({
+        emit: (event: string, data: unknown) => emitted.push({ rooms: [rooms].flat(), event, data }),
       }),
     };
     mockTx.maintenanceRequest.findMany.mockResolvedValue([
@@ -102,10 +102,13 @@ describe('autoCloseRequests', () => {
 
     expect(stats.closed).toBe(1);
     const data = { requestId: 'req-1', status: 'closed', eventId: 'evt-1' };
+    // #46: ONE emit to all three rooms, so a socket in two of them gets the event once
     expect(emitted).toEqual([
-      { room: 'request:req-1', event: 'maintenance:updated', data },
-      { room: 'org:org-1:landlord', event: 'maintenance:updated', data },
-      { room: 'building:bldg-1:staff', event: 'maintenance:updated', data },
+      {
+        rooms: ['request:req-1', 'org:org-1:landlord', 'building:bldg-1:staff'],
+        event: 'maintenance:updated',
+        data,
+      },
     ]);
   });
 

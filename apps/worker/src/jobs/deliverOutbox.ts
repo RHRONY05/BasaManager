@@ -1,7 +1,7 @@
 import nodemailer from 'nodemailer';
 import * as webpush from 'web-push';
 import { tsImport } from 'tsx/esm/api';
-import { formatMoney, resolvePreferences, type NotificationType } from '@bm/shared';
+import { formatMoney, resolvePreferences, staffRooms, type NotificationType } from '@bm/shared';
 import type { Job, JobContext } from './index.js';
 import { withJobLock } from '../lib/jobLock.js';
 import { createGuardedEmitter, sanitizeError, type SocketEmitter } from '../lib/socketEmitter.js';
@@ -473,14 +473,6 @@ async function resolveStaffForBuilding(
     });
   }
   return dedupeRecipients(targets);
-}
-
-/**
- * Staff rooms for a bill/payment event (#36): the org's landlords and the staff of the lease's building only.
- * Never the plain `org:<id>` room, which caretakers of every building join.
- */
-export function staffRooms(orgId: string, buildingId: string | undefined): string[] {
-  return buildingId ? [`org:${orgId}:landlord`, `building:${buildingId}:staff`] : [`org:${orgId}:landlord`];
 }
 
 async function resolveDeliveryPlan(
@@ -1574,9 +1566,8 @@ export async function runDeliverOutbox(
           }
           if (!wasSocketEmitted) {
             for (const broadcast of plan.socketEvents) {
-              for (const room of broadcast.rooms) {
-                emitter.to(room).emit(broadcast.event, broadcast.data);
-              }
+              // One emit to all rooms so a socket in several of them (user + staff rooms) hears it once (#46).
+              emitter.to(broadcast.rooms).emit(broadcast.event, broadcast.data);
             }
           }
         } catch (emitErr) {

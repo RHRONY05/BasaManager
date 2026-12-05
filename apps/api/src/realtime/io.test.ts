@@ -375,6 +375,20 @@ describe('attachRealtime', () => {
       ).toBe(false);
     });
 
+    it('#46: a missing or empty Origin is refused on staging and prod, allowed on dev and test', () => {
+      const app = 'https://basamanager.rhrony05.me';
+      for (const env of ['prod', 'staging'] as const) {
+        expect(isAllowedSocketOrigin(undefined, app, env)).toBe(false);
+        expect(isAllowedSocketOrigin('', app, env)).toBe(false);
+        expect(isAllowedSocketOrigin(app, app, env)).toBe(true);
+      }
+      for (const env of ['test', 'dev'] as const) {
+        expect(isAllowedSocketOrigin(undefined, 'http://x', env)).toBe(true);
+        expect(isAllowedSocketOrigin('', 'http://x', env)).toBe(true);
+        expect(isAllowedSocketOrigin('http://evil', 'http://x', env)).toBe(false);
+      }
+    });
+
     it('authorizes request room for landlord, assigned caretaker, and lease tenant, and denies others', async () => {
       const leaseTenantFindFirst = vi
         .fn()

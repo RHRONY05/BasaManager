@@ -1,4 +1,5 @@
 import type { Server as SocketIOServer } from 'socket.io';
+import { maintenanceUpdatedRooms, rooms } from '@bm/shared/realtime/rooms';
 
 let ioInstance: SocketIOServer | null = null;
 
@@ -10,18 +11,7 @@ export function getRealtimeServer(): SocketIOServer | null {
   return ioInstance;
 }
 
-/**
- * Socket.io room names. `building:<id>` is shared by tenants and staff (notices only); the `:staff` and
- * `:landlord` rooms are joined by the server on connect, never through `room:join` (04-API.md "Socket events").
- */
-export const rooms = {
-  user: (userId: string) => `user:${userId}`,
-  org: (orgId: string) => `org:${orgId}`,
-  orgLandlord: (orgId: string) => `org:${orgId}:landlord`,
-  building: (buildingId: string) => `building:${buildingId}`,
-  buildingStaff: (buildingId: string) => `building:${buildingId}:staff`,
-  request: (requestId: string) => `request:${requestId}`,
-};
+export { rooms };
 
 export interface EmitSessionRevokedOptions {
   onlyFamilyId?: string;
@@ -115,17 +105,7 @@ export interface MaintenanceUpdatedPayload {
 }
 
 /**
- * The rooms that receive `maintenance:updated`: the request room (its tenant(s) and open drawers), the org's
- * landlord room and the building's staff room. Never the shared `building:<id>` room, which other tenants join.
- */
-export function maintenanceUpdatedRooms(
-  p: Pick<MaintenanceUpdatedPayload, 'orgId' | 'requestId' | 'buildingId'>,
-): string[] {
-  return [rooms.request(p.requestId), rooms.orgLandlord(p.orgId), rooms.buildingStaff(p.buildingId)];
-}
-
-/**
- * Emits maintenance:updated after commit (see `maintenanceUpdatedRooms`).
+ * Emits maintenance:updated after commit (rooms from `maintenanceUpdatedRooms` in @bm/shared).
  */
 export function emitMaintenanceUpdated(payload: MaintenanceUpdatedPayload): void {
   if (!ioInstance) return;

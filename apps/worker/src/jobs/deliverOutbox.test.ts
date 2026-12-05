@@ -175,11 +175,12 @@ describe('deliverOutbox', () => {
 
     const sendMail = vi.fn().mockResolvedValue({ messageId: 'm1' });
     const sendNotification = vi.fn().mockResolvedValue({ statusCode: 201 });
-    const emitted: Array<{ room: string; event: string; data: unknown }> = [];
+    const emitted: Array<{ room: string; rooms: string[]; event: string; data: unknown }> = [];
     const emitter = {
-      to: (room: string) => ({
+      to: (target: string | string[]) => ({
         emit: (event: string, data: unknown) => {
-          emitted.push({ room, event, data });
+          const rooms = [target].flat();
+          emitted.push({ room: rooms.join(','), rooms, event, data });
         },
       }),
     };
@@ -209,6 +210,7 @@ describe('deliverOutbox', () => {
     });
     expect(emitted).toContainEqual({
       room: 'user:user-tenant-1',
+      rooms: ['user:user-tenant-1'],
       event: 'notification:new',
       data: {
         id: 'notif-1',
@@ -221,10 +223,12 @@ describe('deliverOutbox', () => {
     expect(
       emitted
         .filter((e) => e.event === 'bill:updated')
-        .map((e) => e.room)
+        .flatMap((e) => e.rooms)
         .sort(),
     ).toEqual(['building:bldg-1:staff', 'org:org-1:landlord', 'user:user-tenant-1']);
-    expect(emitted.some((e) => e.room === 'org:org-1')).toBe(false);
+    expect(emitted.some((e) => e.rooms.includes('org:org-1'))).toBe(false);
+    // #46: one emit for the whole broadcast, so no socket hears bill:updated twice
+    expect(emitted.filter((e) => e.event === 'bill:updated')).toHaveLength(1);
     const doneUpdate = outboxUpdates.find((u) => (u.data as Record<string, unknown>).status === 'done');
     expect(doneUpdate).toMatchObject({
       where: { id: 'outbox-1', status: 'processing', lockedAt: row.lockedAt },
@@ -563,11 +567,12 @@ describe('deliverOutbox', () => {
     });
 
     const notificationsAll: Array<Record<string, unknown>> = [];
-    const emitted: Array<{ room: string; event: string; data: unknown }> = [];
+    const emitted: Array<{ room: string; rooms: string[]; event: string; data: unknown }> = [];
     const emitter = {
-      to: (room: string) => ({
+      to: (target: string | string[]) => ({
         emit: (event: string, data: unknown) => {
-          emitted.push({ room, event, data });
+          const rooms = [target].flat();
+          emitted.push({ room: rooms.join(','), rooms, event, data });
         },
       }),
     };
@@ -605,7 +610,7 @@ describe('deliverOutbox', () => {
     expect(
       emitted
         .filter((e) => e.event === 'bill:updated')
-        .map((e) => e.room)
+        .flatMap((e) => e.rooms)
         .sort(),
     ).toEqual(['building:bldg-1:staff', 'org:org-1:landlord', 'user:user-a', 'user:user-b']);
 
@@ -634,7 +639,7 @@ describe('deliverOutbox', () => {
     expect(stats2).toEqual({ claimed: 1, delivered: 1, skipped: 0, retried: 0, failed: 0 });
     expect(sentEmailsTo).toEqual(['tenant-a@example.com', 'tenant-b@example.com']);
     expect(notificationsAll).toHaveLength(2);
-    expect(emitted.filter((e) => e.event === 'bill:updated')).toHaveLength(4);
+    expect(emitted.filter((e) => e.event === 'bill:updated')).toHaveLength(1);
   });
 
   it('aborts cleanly without creating notifications or counting delivery when CAS lock is lost', async () => {
@@ -952,9 +957,11 @@ describe('deliverOutbox', () => {
         }),
       },
     });
-    const emitted: Array<{ room: string; event: string }> = [];
+    const emitted: Array<{ rooms: string[]; event: string }> = [];
     const emitter = {
-      to: (room: string) => ({ emit: (event: string) => emitted.push({ room, event }) }),
+      to: (target: string | string[]) => ({
+        emit: (event: string) => emitted.push({ rooms: [target].flat(), event }),
+      }),
     };
 
     await runDeliverOutbox(ctx, {
@@ -964,10 +971,12 @@ describe('deliverOutbox', () => {
       now: () => new Date('2026-12-05T10:00:00Z'),
     });
 
-    const rooms = emitted.filter((e) => e.event === 'payment:updated').map((e) => e.room);
+    const rooms = emitted.filter((e) => e.event === 'payment:updated').flatMap((e) => e.rooms);
     expect(rooms.sort()).toEqual(['building:bldg-1:staff', 'org:org-1:landlord', 'user:user-tenant-1']);
     // a caretaker of another building (building:bldg-2:staff) or one sitting in org:org-1 gets nothing
-    expect(emitted.some((e) => e.room === 'org:org-1' || e.room === 'building:bldg-2:staff')).toBe(false);
+    expect(
+      emitted.some((e) => e.rooms.includes('org:org-1') || e.rooms.includes('building:bldg-2:staff')),
+    ).toBe(false);
   });
 
   it('#43: the notice.posted expiry check uses the injected clock, not wall-clock time', async () => {

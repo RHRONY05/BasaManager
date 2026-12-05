@@ -15,4 +15,5 @@ export * from './api/maintenance';
 export * from './notifications';
 export * from './enums';
 export * from './ids';
+export * from './realtime/rooms';
 export * from './money';

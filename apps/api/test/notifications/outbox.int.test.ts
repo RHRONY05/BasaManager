@@ -105,7 +105,7 @@ describe('V11: outbox delivery, reminders, and late-fee org suspension', () => {
       emitter: {
         to: (room) => ({
           emit: (event, data) => {
-            emitted.push({ room, event, data });
+            for (const r of [room].flat()) emitted.push({ room: r, event, data });
           },
         }),
       },

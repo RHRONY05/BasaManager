@@ -50,6 +50,8 @@ async function fetchStaffRooms(prisma: Db, userId: string): Promise<Set<string>>
 
   const staffRooms = new Set<string>();
   for (const m of memberships) {
+    // Plain `org:<id>`: every landlord and caretaker of the org sits in it, so only events safe for ALL of
+    // them may ever be sent there (nothing is today). Building- or landlord-scoped events use the rooms below.
     if (m.role === 'landlord') {
       staffRooms.add(rooms.org(m.orgId));
       staffRooms.add(rooms.orgLandlord(m.orgId));
@@ -99,10 +101,16 @@ async function joinStaffRooms(
 /**
  * Issue #42: browsers always send `Origin` on a WebSocket upgrade / polling request, and a same-site page
  * (another subdomain) would otherwise ride the SameSite=Lax access cookie. Only the app's own origin may connect.
- * A request without `Origin` is a non-browser client (tests, curl) and still has to pass cookie auth.
+ * A request without `Origin` is a non-browser client (tests, curl, scripts): refused on staging and prod (no
+ * smoke test, k6 script or workflow opens a socket without one; the e2e specs use real browsers), allowed
+ * on dev and test, where it still has to pass cookie auth.
  */
-export function isAllowedSocketOrigin(origin: string | undefined, appUrl: string): boolean {
-  if (origin === undefined || origin === '') return true;
+export function isAllowedSocketOrigin(
+  origin: string | undefined,
+  appUrl: string,
+  appEnv: Env['APP_ENV'] = 'dev',
+): boolean {
+  if (origin === undefined || origin === '') return appEnv !== 'staging' && appEnv !== 'prod';
   try {
     return new URL(origin).origin === new URL(appUrl).origin;
   } catch {
@@ -199,7 +207,7 @@ export async function attachRealtime(server: http.Server, deps: RealtimeDeps) {
       credentials: true,
     },
     allowRequest: (req, callback) => {
-      const allowed = isAllowedSocketOrigin(req.headers.origin, deps.env.APP_URL);
+      const allowed = isAllowedSocketOrigin(req.headers.origin, deps.env.APP_URL, deps.env.APP_ENV);
       callback(allowed ? null : 'Origin not allowed', allowed);
     },
   });
@@ -244,7 +252,7 @@ export async function attachRealtime(server: http.Server, deps: RealtimeDeps) {
     const userId = socket.data.userId as string | undefined;
     if (!userId) return;
 
-    void socket.join(`user:${userId}`);
+    void socket.join(rooms.user(userId));
     const familyId = socket.data.familyId as string | undefined;
     if (familyId) {
       void socket.join(`family:${familyId}`);

@@ -1,4 +1,5 @@
 import { AUTO_CLOSE_DAYS, AUTO_CLOSE_NOTE, shouldAutoClose, type MaintenanceStatus } from '@bm/domain';
+import { maintenanceUpdatedRooms } from '@bm/shared';
 import { withJobLock } from '../lib/jobLock.js';
 import { createGuardedEmitter, sanitizeError, type SocketEmitter } from '../lib/socketEmitter.js';
 import type { Job, JobContext } from './index.js';
@@ -15,14 +16,6 @@ interface ClosedRequest {
   requestId: string;
   buildingId: string;
   eventId: string;
-}
-
-/**
- * Same rooms as the API's `emitMaintenanceUpdated` (apps/api/src/realtime/emit.ts): the request room, the org's
- * landlord room and the building's staff room. Never the shared `building:<id>` room (#36).
- */
-function maintenanceUpdatedRooms(c: ClosedRequest): string[] {
-  return [`request:${c.requestId}`, `org:${c.orgId}:landlord`, `building:${c.buildingId}:staff`];
 }
 
 export async function runAutoCloseRequests(
@@ -161,13 +154,12 @@ export async function runAutoCloseRequests(
   if (emitter) {
     for (const c of closedRequests) {
       try {
-        for (const room of maintenanceUpdatedRooms(c)) {
-          emitter.to(room).emit('maintenance:updated', {
-            requestId: c.requestId,
-            status: 'closed',
-            eventId: c.eventId,
-          });
-        }
+        // One emit to all rooms: a socket in several of them (landlord + building staff) hears it once (#46).
+        emitter.to(maintenanceUpdatedRooms(c)).emit('maintenance:updated', {
+          requestId: c.requestId,
+          status: 'closed',
+          eventId: c.eventId,
+        });
       } catch (err) {
         ctx.logger.warn(
           { requestId: c.requestId, errMessage: sanitizeError(err) },
