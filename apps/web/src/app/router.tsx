@@ -151,6 +151,10 @@ export const router = createBrowserRouter([
         path: 'notices',
         Component: page('/l/notices'),
       },
+      {
+        path: 'reports',
+        Component: page('/l/reports'),
+      },
     ],
   },
   {
@@ -243,6 +247,10 @@ export const router = createBrowserRouter([
       {
         index: true,
         Component: page('/a'),
+      },
+      {
+        path: 'health',
+        Component: page('/a/health'),
       },
     ],
   },

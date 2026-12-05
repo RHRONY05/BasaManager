@@ -70,6 +70,7 @@ describe('Staff NoticesPage', () => {
         fullName: 'Staff User',
         phone: null,
         emailVerified: true,
+        isPlatformAdmin: false,
       },
       memberships: [],
       activeOrg: {
@@ -78,6 +79,7 @@ describe('Staff NoticesPage', () => {
         orgName: 'Chowdhury Properties',
         role,
         status: 'active',
+        orgStatus: 'active',
       },
       role,
       switchOrg: vi.fn(),

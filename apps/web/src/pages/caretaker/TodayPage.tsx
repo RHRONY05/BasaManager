@@ -1,12 +1,12 @@
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { ArrowRight, Clock, Wrench } from 'lucide-react';
+import { ArrowRight, Clock, Receipt, Wrench } from 'lucide-react';
 import type { MaintenancePriority } from '@bm/shared';
 import { useRealtimeRooms } from '../../app/RealtimeProvider';
 import { useBuildings } from '../../lib/api/buildings';
+import { useCaretakerDashboard } from '../../lib/api/dashboards';
 import { useMaintenanceRequests } from '../../lib/api/maintenance';
-import { usePayments } from '../../lib/api/payments';
 import { RequestCard } from '../../components/domain/RequestCard';
 import { PrefetchLink } from '../../lib/router/PrefetchLink';
 import { Skeleton } from '../../components/ui/Skeleton';
@@ -24,7 +24,12 @@ export default function TodayPage() {
   const navigate = useNavigate();
 
   const { data: buildings = [], isError: buildingsError, refetch: refetchBuildings } = useBuildings();
-  const { data: pendingClaims = [], isError: claimsError } = usePayments({ status: 'pending_claim' });
+  const {
+    data: dashboard,
+    isPending: dashboardPending,
+    isError: dashboardError,
+  } = useCaretakerDashboard();
+
   const { data, isPending, isError, error, refetch, hasNextPage, isFetchingNextPage, fetchNextPage } =
     useMaintenanceRequests({
       assignedToMe: true,
@@ -44,7 +49,10 @@ export default function TodayPage() {
     });
   }, [data]);
 
-  const pendingCount = Array.isArray(pendingClaims) ? pendingClaims.length : 0;
+  const pendingClaims =
+    dashboard && typeof dashboard.pendingClaims === 'number' ? dashboard.pendingClaims : 0;
+  const readingsMissing =
+    dashboard && typeof dashboard.readingsMissing === 'number' ? dashboard.readingsMissing : 0;
 
   return (
     <div className="space-y-6 max-w-4xl min-w-0">
@@ -52,24 +60,25 @@ export default function TodayPage() {
         <div className="page-head__text">
           <h1 className="t-title text-fg">{t('headings.today')}</h1>
         </div>
-        <PrefetchLink to="/c/maintenance" className="btn btn--secondary shrink-0">
+        <PrefetchLink to="/c/maintenance" className="btn btn--secondary min-h-tap shrink-0">
           <Wrench aria-hidden="true" />
           <span>{t('maintenance.caretakerOpenBoard')}</span>
         </PrefetchLink>
       </div>
 
-      {/* Quick status strip */}
+      {/* Quick status strip from GET /api/dashboard/caretaker */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <PrefetchLink
           to="/c/payments"
           className="card card--tight hover:bg-surface-hover transition-colors no-underline text-fg"
+          data-testid="caretaker-pending-claims-card"
         >
           <div className="row-between">
             <span className="row">
-              <Clock className="h-5 w-5 text-warning-primary" aria-hidden="true" />
+              <Clock className="h-5 w-5 text-warning-primary shrink-0" aria-hidden="true" />
               <span className="font-semibold text-sm">{t('maintenance.caretakerPendingClaims')}</span>
             </span>
-            {claimsError ? (
+            {dashboardError ? (
               <span
                 className="badge badge--warning num"
                 data-testid="claims-error"
@@ -78,8 +87,12 @@ export default function TodayPage() {
               >
                 &ndash;
               </span>
+            ) : dashboardPending ? (
+              <Skeleton className="h-6 w-10 rounded-full" />
             ) : (
-              <span className="badge badge--warning num">{pendingCount}</span>
+              <span className="badge badge--warning num" data-testid="claims-count">
+                {pendingClaims}
+              </span>
             )}
           </div>
         </PrefetchLink>
@@ -87,10 +100,45 @@ export default function TodayPage() {
         <PrefetchLink
           to="/c/billing"
           className="card card--tight hover:bg-surface-hover transition-colors no-underline text-fg"
+          data-testid="caretaker-readings-card"
         >
           <div className="row-between">
-            <span className="font-semibold text-sm">{t('nav.billing')}</span>
-            <ArrowRight className="h-4 w-4 text-fg-muted" aria-hidden="true" />
+            <div className="space-y-0.5 min-w-0">
+              <div className="row">
+                <Receipt className="h-5 w-5 text-accent shrink-0" aria-hidden="true" />
+                <span className="font-semibold text-sm">{t('dashboard.caretakerReadingsMissing')}</span>
+              </div>
+              {!dashboardError && !dashboardPending && (
+                <p className="text-xs text-fg-muted">
+                  {readingsMissing > 0
+                    ? t('dashboard.caretakerReadingsAction')
+                    : t('dashboard.caretakerReadingsAllDone')}
+                </p>
+              )}
+            </div>
+            {dashboardError ? (
+              <span
+                className="badge badge--warning num"
+                data-testid="readings-error"
+                title={t('status.error')}
+                aria-label={t('status.error')}
+              >
+                &ndash;
+              </span>
+            ) : dashboardPending ? (
+              <Skeleton className="h-6 w-10 rounded-full" />
+            ) : (
+              <span
+                className={`badge ${readingsMissing > 0 ? 'badge--warning' : 'badge--success'} num`}
+                data-testid="readings-count"
+              >
+                {readingsMissing}
+              </span>
+            )}
+          </div>
+          <div className="flex items-center justify-end text-xs text-accent-text font-semibold gap-1">
+            <span>{t('nav.billing')}</span>
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </div>
         </PrefetchLink>
       </div>
@@ -120,7 +168,7 @@ export default function TodayPage() {
           <EmptyState
             title={t('maintenance.caretakerAssignedEmpty')}
             action={
-              <PrefetchLink to="/c/maintenance" className="btn btn--secondary">
+              <PrefetchLink to="/c/maintenance" className="btn btn--secondary min-h-tap">
                 {t('maintenance.caretakerOpenBoard')}
               </PrefetchLink>
             }
@@ -141,7 +189,7 @@ export default function TodayPage() {
                 onClick={() => void fetchNextPage()}
                 disabled={isFetchingNextPage}
                 aria-busy={isFetchingNextPage}
-                className="btn btn--secondary btn--block"
+                className="btn btn--secondary btn--block min-h-tap"
               >
                 {isFetchingNextPage && <span className="spinner" aria-hidden="true" />}
                 <span>{t('maintenance.loadMore')}</span>

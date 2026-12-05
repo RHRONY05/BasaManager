@@ -13,7 +13,7 @@ import type {
 } from '@bm/shared/api/payments';
 import type { UploadFileResponse, SignedUrlResponse, SignedUrlQuery } from '@bm/shared/api/files';
 
-export function usePayments(query?: ListPaymentsQuery) {
+export function usePayments(query?: ListPaymentsQuery, options?: { enabled?: boolean }) {
   const searchParams = new URLSearchParams();
   if (query?.status) searchParams.set('status', query.status);
   if (query?.buildingId) searchParams.set('buildingId', query.buildingId);
@@ -26,6 +26,7 @@ export function usePayments(query?: ListPaymentsQuery) {
   return useQuery({
     queryKey: keys.payments(query as Record<string, unknown>),
     queryFn: () => apiFetch<PaymentResponse[]>(url),
+    enabled: options?.enabled ?? true,
   });
 }
 

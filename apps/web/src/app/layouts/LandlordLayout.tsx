@@ -9,6 +9,7 @@ import {
   Wrench,
   CheckSquare,
   Megaphone,
+  FileText,
   User,
   Users,
   Settings,
@@ -50,7 +51,11 @@ export function LandlordLayout() {
     () =>
       isCaretaker
         ? navItems
-        : [...navItems, { to: '/l/notices', label: t('nav.notices'), icon: Megaphone, end: false }],
+        : [
+            ...navItems,
+            { to: '/l/notices', label: t('nav.notices'), icon: Megaphone, end: false },
+            { to: '/l/reports', label: t('nav.reports'), icon: FileText, end: false },
+          ],
     [isCaretaker, navItems, t],
   );
 

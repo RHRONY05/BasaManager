@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useMemo } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Shield, User } from 'lucide-react';
+import { Shield, ShieldCheck, User } from 'lucide-react';
 import { PrefetchLink } from '../../lib/router/PrefetchLink';
 import { idlePreloadRoutes } from '../../lib/router/preload';
 import { TopProgressBar } from '../../components/ui/TopProgressBar';
@@ -14,7 +14,13 @@ export function AdminLayout() {
   const location = useLocation();
   const { t } = useTranslation();
 
-  const navItems = useMemo(() => [{ to: '/a', label: t('nav.organizations'), icon: Shield, end: true }], [t]);
+  const navItems = useMemo(
+    () => [
+      { to: '/a', label: t('nav.organizations'), icon: Shield, end: true },
+      { to: '/a/health', label: t('nav.systemHealth'), icon: ShieldCheck, end: true },
+    ],
+    [t],
+  );
 
   useEffect(() => {
     idlePreloadRoutes(navItems.map((item) => item.to));

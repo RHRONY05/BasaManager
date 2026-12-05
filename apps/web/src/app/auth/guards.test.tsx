@@ -109,6 +109,7 @@ describe('RequireAuth', () => {
         email: 'user@test.com',
         fullName: 'Test User',
         emailVerified: true,
+        isPlatformAdmin: false,
       },
       memberships: [],
       activeOrg: null,
@@ -145,6 +146,7 @@ describe('RequireRole', () => {
         email: 'tenant@test.com',
         fullName: 'Tenant User',
         emailVerified: true,
+        isPlatformAdmin: false,
       },
       memberships: [],
       activeOrg: null,
@@ -183,6 +185,7 @@ describe('RedirectIfSignedIn', () => {
         email: 'll@test.com',
         fullName: 'Landlord User',
         emailVerified: true,
+        isPlatformAdmin: false,
       },
       memberships: [],
       activeOrg: null,
@@ -219,6 +222,7 @@ describe('RedirectIfSignedIn', () => {
         email: 'll@test.com',
         fullName: 'Landlord User',
         emailVerified: true,
+        isPlatformAdmin: false,
       },
       memberships: [],
       activeOrg: null,
@@ -245,5 +249,94 @@ describe('RedirectIfSignedIn', () => {
 
     expect(screen.queryByText('Login Form')).not.toBeInTheDocument();
     expect(screen.getByText('Target Buildings')).toBeInTheDocument();
+  });
+});
+
+describe('RequireRole platform admin & suspended org', () => {
+  it('allows platform admin on admin routes even without org memberships', () => {
+    vi.spyOn(AuthContextModule, 'useAuth').mockReturnValue({
+      status: 'signedIn',
+      user: {
+        id: 'admin-1',
+        email: 'admin@demo.test',
+        fullName: 'Platform Admin',
+        emailVerified: true,
+        isPlatformAdmin: true,
+      },
+      memberships: [],
+      activeOrg: null,
+      role: 'admin',
+      switchOrg: vi.fn(),
+      signOut: vi.fn(),
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/a']}>
+        <Routes>
+          <Route
+            path="/a"
+            element={
+              <RequireRole roles={['admin']}>
+                <div>Admin Console</div>
+              </RequireRole>
+            }
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('Admin Console')).toBeInTheDocument();
+  });
+
+  it('renders SuspendedPage when activeOrg orgStatus is suspended', () => {
+    vi.spyOn(AuthContextModule, 'useAuth').mockReturnValue({
+      status: 'signedIn',
+      user: {
+        id: 'user-ll',
+        email: 'll@test.com',
+        fullName: 'Landlord User',
+        emailVerified: true,
+        isPlatformAdmin: false,
+      },
+      memberships: [
+        {
+          membershipId: 'm1',
+          orgId: 'o1',
+          orgName: 'Suspended Org',
+          role: 'landlord',
+          status: 'active',
+          orgStatus: 'suspended',
+        },
+      ],
+      activeOrg: {
+        membershipId: 'm1',
+        orgId: 'o1',
+        orgName: 'Suspended Org',
+        role: 'landlord',
+        status: 'active',
+        orgStatus: 'suspended',
+      },
+      role: 'landlord',
+      switchOrg: vi.fn(),
+      signOut: vi.fn(),
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/l']}>
+        <Routes>
+          <Route
+            path="/l"
+            element={
+              <RequireRole roles={['landlord']}>
+                <div>Landlord Dashboard</div>
+              </RequireRole>
+            }
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(screen.queryByText('Landlord Dashboard')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /account is suspended/i })).toBeInTheDocument();
   });
 });

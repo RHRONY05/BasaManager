@@ -15,6 +15,7 @@ const mockMe = {
     fullName: 'Farhana Chowdhury',
     phone: '+880 1711-234567',
     emailVerified: true,
+    isPlatformAdmin: false,
   },
   memberships: [
     {
@@ -22,6 +23,7 @@ const mockMe = {
       orgName: 'Chowdhury Properties',
       role: 'landlord',
       status: 'active',
+      orgStatus: 'active',
     },
   ],
 };

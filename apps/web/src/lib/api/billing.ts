@@ -14,7 +14,7 @@ import type {
   DuesResponse,
 } from '@bm/shared/api/billing';
 
-export function useBills(query?: ListBillsQuery) {
+export function useBills(query?: ListBillsQuery, options?: { enabled?: boolean }) {
   const searchParams = new URLSearchParams();
   if (query?.status) searchParams.set('status', query.status);
   if (query?.buildingId) searchParams.set('buildingId', query.buildingId);
@@ -26,6 +26,7 @@ export function useBills(query?: ListBillsQuery) {
   return useQuery({
     queryKey: keys.bills(query as Record<string, unknown>),
     queryFn: () => apiFetch<BillResponse[]>(url),
+    enabled: options?.enabled ?? true,
   });
 }
 

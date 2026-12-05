@@ -62,8 +62,17 @@ describe('TodayPage', () => {
       </QueryClientProvider>,
     );
 
-  it('orders assigned requests with urgent first', async () => {
-    vi.spyOn(ClientModule, 'apiFetch').mockResolvedValue([]);
+  it('shows readingsMissing and pendingClaims from GET /api/dashboard/caretaker and orders assigned requests with urgent first', async () => {
+    vi.spyOn(ClientModule, 'apiFetch').mockImplementation(async (url) => {
+      if (String(url) === '/api/dashboard/caretaker') {
+        return {
+          readingsMissing: 3,
+          pendingClaims: 2,
+          myRequests: [],
+        };
+      }
+      return [];
+    });
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue({
@@ -75,6 +84,8 @@ describe('TodayPage', () => {
     renderPage();
 
     await waitFor(() => {
+      expect(screen.getByTestId('claims-count')).toHaveTextContent('2');
+      expect(screen.getByTestId('readings-count')).toHaveTextContent('3');
       expect(screen.getByText('Urgent gas smell in kitchen')).toBeInTheDocument();
       expect(screen.getByText('Low priority tap drip')).toBeInTheDocument();
     });
@@ -85,7 +96,12 @@ describe('TodayPage', () => {
   });
 
   it('shows empty state when caretaker has no assigned requests', async () => {
-    vi.spyOn(ClientModule, 'apiFetch').mockResolvedValue([]);
+    vi.spyOn(ClientModule, 'apiFetch').mockImplementation(async (url) => {
+      if (String(url) === '/api/dashboard/caretaker') {
+        return { readingsMissing: 0, pendingClaims: 0, myRequests: [] };
+      }
+      return [];
+    });
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue({
@@ -98,12 +114,13 @@ describe('TodayPage', () => {
 
     await waitFor(() => {
       expect(screen.getByText(/no requests assigned to you right now/i)).toBeInTheDocument();
+      expect(screen.getByText(/all meters read/i)).toBeInTheDocument();
     });
   });
 
-  it('hides the pending-claims count and requests active=true when claims fail (#39, #38)', async () => {
+  it('hides counts and requests active=true when caretaker dashboard fails', async () => {
     vi.spyOn(ClientModule, 'apiFetch').mockImplementation(async (url) => {
-      if (String(url).includes('/api/payments')) throw new Error('claims down');
+      if (String(url) === '/api/dashboard/caretaker') throw new Error('dashboard down');
       return [];
     });
     const fetchMock = vi.fn().mockResolvedValue({
@@ -116,15 +133,21 @@ describe('TodayPage', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('claims-error')).toBeInTheDocument();
+      expect(screen.getByTestId('readings-error')).toBeInTheDocument();
     });
-    expect(screen.queryByText('0')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('claims-count')).not.toBeInTheDocument();
     const url = String(fetchMock.mock.calls[0]?.[0]);
     expect(url).toContain('active=true');
     expect(url).toContain('assignedToMe=true');
   });
 
-  it('renders Load more when the server has another page (#38)', async () => {
-    vi.spyOn(ClientModule, 'apiFetch').mockResolvedValue([]);
+  it('renders Load more when the server has another page', async () => {
+    vi.spyOn(ClientModule, 'apiFetch').mockImplementation(async (url) => {
+      if (String(url) === '/api/dashboard/caretaker') {
+        return { readingsMissing: 0, pendingClaims: 0, myRequests: [] };
+      }
+      return [];
+    });
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue({

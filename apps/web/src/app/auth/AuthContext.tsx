@@ -78,7 +78,7 @@ export function AuthProvider({ children, onNavigateToLogin }: AuthProviderProps)
     return firstActive ?? memberships[0] ?? null;
   }, [memberships, currentOrgId]);
 
-  const role = activeOrg?.role ?? null;
+  const role: AppRole | null = user?.isPlatformAdmin ? 'admin' : (activeOrg?.role ?? null);
 
   // Keep API client active org header and localStorage in sync
   useEffect(() => {

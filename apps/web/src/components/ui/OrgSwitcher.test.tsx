@@ -26,6 +26,7 @@ describe('OrgSwitcher', () => {
         email: 'landlord@test.com',
         fullName: 'Landlord User',
         emailVerified: true,
+        isPlatformAdmin: false,
       },
       memberships: [
         {
@@ -33,6 +34,7 @@ describe('OrgSwitcher', () => {
           orgName: 'Single Property Org',
           role: 'landlord',
           status: 'active',
+          orgStatus: 'active',
         },
       ],
     });
@@ -64,6 +66,7 @@ describe('OrgSwitcher', () => {
         email: 'multi@test.com',
         fullName: 'Multi Role User',
         emailVerified: true,
+        isPlatformAdmin: false,
       },
       memberships: [
         {
@@ -71,12 +74,14 @@ describe('OrgSwitcher', () => {
           orgName: 'Chowdhury Properties',
           role: 'landlord',
           status: 'active',
+          orgStatus: 'active',
         },
         {
           orgId: 'org-2',
           orgName: 'Green View Flat',
           role: 'tenant',
           status: 'active',
+          orgStatus: 'active',
         },
       ],
     });
