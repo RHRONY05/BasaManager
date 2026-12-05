@@ -101,6 +101,18 @@ export async function uiLogin(page: Page, email: string, password: string, home 
   await expect(page).toHaveURL(home);
 }
 
+/**
+ * Signs out through the account menu and waits until the app has really landed on /login (the logout request
+ * finished and the session cookies are gone). Navigating earlier races the in-flight logout: /login still sees a
+ * valid session and bounces back to the role home, or the goto is aborted by the app's own redirect.
+ */
+export async function uiSignOut(page: Page): Promise<void> {
+  await page.getByTestId('account-menu-button').filter({ visible: true }).first().click();
+  await page.getByRole('menuitem', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await page.getByLabel('Email').waitFor();
+}
+
 // ── Database (owner connection, fixtures only: an invitation row has no creation route yet) ─────
 
 const requireFromApi = createRequire(new URL('../../apps/api/package.json', import.meta.url));
