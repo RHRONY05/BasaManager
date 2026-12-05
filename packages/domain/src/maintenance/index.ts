@@ -11,6 +11,7 @@ export type MaintenanceAction = 'assign' | 'start' | 'resolve' | 'close' | 'reop
 
 export const REOPEN_WINDOW_DAYS = 7;
 export const AUTO_CLOSE_DAYS = 7;
+export const AUTO_CLOSE_NOTE = 'Closed automatically after 7 days';
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const REOPEN_WINDOW_MS = REOPEN_WINDOW_DAYS * MS_PER_DAY;

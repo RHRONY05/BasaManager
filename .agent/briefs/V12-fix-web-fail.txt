@@ -1,3 +1,0 @@
-apps/web typecheck: src/pages/landlord/MaintenancePage.tsx(512,35): error TS2552: Cannot find name 'MaintenanceRequestResponse'. Did you mean 'MaintenanceDetailResponse'?
-apps/web typecheck: src/pages/landlord/MaintenancePage.tsx(521,34): error TS2552: Cannot find name 'MaintenanceRequestResponse'. Did you mean 'MaintenanceDetailResponse'?
-apps/web typecheck: src/pages/landlord/MaintenancePage.tsx(555,7): error TS7053: Element implicitly has an 'any' type because expression of type 'any' can't be used to index type 'Record<MobileStatusFilter, number>'.

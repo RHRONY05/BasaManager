@@ -1,9 +1,8 @@
-import { AUTO_CLOSE_DAYS, shouldAutoClose, type MaintenanceStatus } from '@bm/domain';
+import { AUTO_CLOSE_DAYS, AUTO_CLOSE_NOTE, shouldAutoClose, type MaintenanceStatus } from '@bm/domain';
 import { withJobLock } from '../lib/jobLock.js';
 import type { Job, JobContext } from './index.js';
 
 const WORKER_SYSTEM_USER_ID = '00000000-0000-4000-8000-000000000000';
-const AUTO_CLOSE_NOTE = 'Closed automatically after 7 days';
 
 export async function runAutoCloseRequests(
   ctx: JobContext,

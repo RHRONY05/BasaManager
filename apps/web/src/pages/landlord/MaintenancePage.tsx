@@ -535,10 +535,11 @@ export default function MaintenancePage() {
     return Array.from(byId.values());
   }, [activeRequests, closedRequests, isLandlord, assigneeFilter]);
 
-  const isPending = activeQuery.isPending && closedQuery.isPending;
+  const isPending = activeQuery.isPending;
   const isFetching = activeQuery.isFetching || closedQuery.isFetching;
-  const isError = activeQuery.isError && closedQuery.isError;
-  const error = activeQuery.error ?? closedQuery.error;
+  const isError = activeQuery.isError;
+  const error = activeQuery.error;
+  const closedFailed = closedQuery.isError && !activeQuery.isError;
   const hasNextPage = mobileStatus === 'closed' ? closedQuery.hasNextPage : activeQuery.hasNextPage;
   const isFetchingNextPage =
     mobileStatus === 'closed' ? closedQuery.isFetchingNextPage : activeQuery.isFetchingNextPage;
@@ -650,7 +651,7 @@ export default function MaintenancePage() {
           </div>
         </section>
 
-        {isPending && !activeQuery.data && !closedQuery.data ? (
+        {isPending && !activeQuery.data ? (
           <div data-skeleton aria-busy="true" className="space-y-4">
             <div className="hidden md:grid grid-cols-2 xl:grid-cols-5 gap-3">
               {Array.from({ length: 5 }).map((_, i) => (
@@ -725,11 +726,13 @@ export default function MaintenancePage() {
                 hasMoreClosed={Boolean(closedQuery.hasNextPage)}
                 isLoadingMoreClosed={closedQuery.isFetchingNextPage}
                 onLoadMoreClosed={() => void closedQuery.fetchNextPage()}
+                closedError={closedFailed}
+                onRetryClosed={() => void closedQuery.refetch()}
               />
             </div>
 
             {hasNextPage && (
-              <div className="md:hidden">
+              <div className={mobileStatus === 'closed' ? 'md:hidden' : undefined}>
                 <button
                   type="button"
                   onClick={() => void fetchNextPage()}
@@ -738,6 +741,20 @@ export default function MaintenancePage() {
                   className="btn btn--secondary btn--block"
                 >
                   {isFetchingNextPage && <span className="spinner" aria-hidden="true" />}
+                  <span>{t('maintenance.loadMore')}</span>
+                </button>
+              </div>
+            )}
+            {activeQuery.hasNextPage && mobileStatus === 'closed' && (
+              <div className="hidden md:block">
+                <button
+                  type="button"
+                  onClick={() => void activeQuery.fetchNextPage()}
+                  disabled={activeQuery.isFetchingNextPage}
+                  aria-busy={activeQuery.isFetchingNextPage}
+                  className="btn btn--secondary btn--block"
+                >
+                  {activeQuery.isFetchingNextPage && <span className="spinner" aria-hidden="true" />}
                   <span>{t('maintenance.loadMore')}</span>
                 </button>
               </div>

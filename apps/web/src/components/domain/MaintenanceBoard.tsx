@@ -21,6 +21,8 @@ export interface MaintenanceBoardProps {
   hasMoreClosed?: boolean;
   isLoadingMoreClosed?: boolean;
   onLoadMoreClosed?: () => void;
+  closedError?: boolean;
+  onRetryClosed?: () => void;
 }
 
 export function MaintenanceBoard({
@@ -31,6 +33,8 @@ export function MaintenanceBoard({
   hasMoreClosed = false,
   isLoadingMoreClosed = false,
   onLoadMoreClosed,
+  closedError = false,
+  onRetryClosed,
 }: MaintenanceBoardProps) {
   const { t } = useTranslation();
   const [showAllClosed, setShowAllClosed] = useState(false);
@@ -81,6 +85,15 @@ export function MaintenanceBoard({
                 onSelect={onSelect}
               />
             ))}
+
+            {status === 'closed' && closedError && (
+              <div role="alert" className="secondary t-sm space-y-2">
+                <p>{t('maintenance.closedLoadError')}</p>
+                <button type="button" onClick={onRetryClosed} className="btn btn--ghost btn--sm">
+                  <span>{t('actions.retry')}</span>
+                </button>
+              </div>
+            )}
 
             {status === 'closed' && (hiddenCount > 0 || hasMoreClosed) && (
               <button

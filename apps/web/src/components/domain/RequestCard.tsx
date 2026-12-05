@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { AUTO_CLOSE_NOTE } from '@bm/domain';
 import {
   Archive,
   ArrowDown,
@@ -245,10 +246,7 @@ export function MaintenanceTimeline({
           metaParts.push(t('maintenance.photosCount', { count: photoCount }));
         }
         if (ev.kind === 'status' || ev.kind === 'assigned') {
-          const actorLabel =
-            ev.body === 'Closed automatically after 7 days'
-              ? t('maintenance.systemActor')
-              : ev.actor.fullName;
+          const actorLabel = ev.body === AUTO_CLOSE_NOTE ? t('maintenance.systemActor') : ev.actor.fullName;
           metaParts.push(actorLabel);
         }
 

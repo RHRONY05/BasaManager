@@ -869,6 +869,7 @@
     "ageJustNow": "Just now",
     "autoClosesOn": "Closes on its own on {{date}}",
     "showMore": "Show more",
+    "closedLoadError": "Couldn't load closed requests.",
     "showMoreCount": "Show {{count}} more",
     "systemActor": "BasaManager",
     "loadMore": "Load more",

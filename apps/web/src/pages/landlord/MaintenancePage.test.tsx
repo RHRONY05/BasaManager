@@ -168,6 +168,38 @@ describe('MaintenancePage', () => {
     });
   });
 
+  it('shows ErrorState with retry when the active query fails even if closed succeeds', async () => {
+    vi.spyOn(ClientModule, 'apiFetch').mockImplementation(async (url) => {
+      if (url === '/api/buildings') return [];
+      if (url === '/api/org/members') return [];
+      return {};
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (url: string) => {
+        if (!String(url).includes('status=closed')) {
+          return {
+            ok: false,
+            status: 500,
+            statusText: 'Server Error',
+            json: async () => ({
+              error: { code: 'INTERNAL', message: 'Active load failed', requestId: 'r-2' },
+            }),
+          };
+        }
+        return { ok: true, json: async () => ({ data: [], page: { nextCursor: null } }) };
+      }),
+    );
+
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(/active load failed/i);
+    });
+    expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument();
+    expect(screen.queryByText(/no maintenance requests/i)).not.toBeInTheDocument();
+  });
+
   it('renders board columns, opens drawer, shows only allowedActions, and transitions status', async () => {
     const apiSpy = vi.spyOn(ClientModule, 'apiFetch').mockImplementation(async (url, opts) => {
       if (url === '/api/buildings') {

@@ -346,6 +346,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@bm/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
       '@bm/shared':
         specifier: workspace:*
         version: link:../../packages/shared
