@@ -50,6 +50,15 @@ export interface PaymentContext {
 export class PaymentsService {
   constructor(private readonly prisma: Db) {}
 
+  /** Locks the proof file row so two payments cannot attach the same file concurrently. */
+  private async lockProofFile(tx: Tx, orgId: string, fileId: string): Promise<void> {
+    await tx.$queryRaw`
+      SELECT id FROM files
+      WHERE org_id = ${orgId}::uuid AND id = ${fileId}::uuid
+      FOR UPDATE
+    `;
+  }
+
   private getTenantCtx(ctx: PaymentContext) {
     return {
       orgId: ctx.orgId,
@@ -102,6 +111,7 @@ export class PaymentsService {
       }
 
       if (input.proofFileId) {
+        await this.lockProofFile(tx, ctx.orgId, input.proofFileId);
         const file = await tx.file.findFirst({
           where: {
             id: input.proofFileId,
@@ -215,6 +225,7 @@ export class PaymentsService {
       }
 
       if (input.proofFileId) {
+        await this.lockProofFile(tx, ctx.orgId, input.proofFileId);
         const file = await tx.file.findFirst({
           where: {
             id: input.proofFileId,
@@ -599,8 +610,13 @@ export class PaymentsService {
           SELECT COALESCE(SUM(amount_poisha), 0) as sum FROM credit_entries WHERE bill_id = ${billId}::uuid AND kind = 'reversed'`;
         const reversedCredit = Number(reversedCreditRow[0]?.sum || 0n);
 
+        // Paid money moved off the bill into lease credit (move-out proration of a paid bill, Rule 7).
+        const movedOffRow = await tx.$queryRaw<Array<{ sum: bigint }>>`
+          SELECT COALESCE(SUM(amount_poisha), 0) as sum FROM credit_entries WHERE bill_id = ${billId}::uuid AND kind = 'overpayment'`;
+        const movedOff = Number(movedOffRow[0]?.sum || 0n);
+
         const netCredit = Math.max(0, appliedCredit - reversedCredit);
-        const newPaidPoisha = allocSum + netCredit;
+        const newPaidPoisha = Math.max(0, allocSum + netCredit - movedOff);
 
         let newStatus: BillStatus;
         if (newPaidPoisha <= 0) {

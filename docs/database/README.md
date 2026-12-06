@@ -24,7 +24,7 @@
 | [public.bill_lines](public.bill_lines.md)                             | 11      | History. Rent, charges, electricity, adjustments, at most one late fee.                                                     | BASE TABLE |
 | [public.payments](public.payments.md)                                 | 17      | History (void, never delete). Cash, bKash, Nagad, bank, SSLCommerz.                                                         | BASE TABLE |
 | [public.payment_allocations](public.payment_allocations.md)           | 7       | History. How a payment is spread over bills.                                                                                | BASE TABLE |
-| [public.credit_entries](public.credit_entries.md)                     | 9       | History. Lease credit ledger (signed).                                                                                      | BASE TABLE |
+| [public.credit_entries](public.credit_entries.md)                     | 10      | History. Lease credit ledger (signed).                                                                                      | BASE TABLE |
 | [public.payment_intents](public.payment_intents.md)                   | 13      | SSLCommerz sessions; only the validated IPN or the re-check job changes them.                                               | BASE TABLE |
 | [public.receipt_counters](public.receipt_counters.md)                 | 5       | Gapless receipt sequence per org and year.                                                                                  | BASE TABLE |
 | [public.receipts](public.receipts.md)                                 | 8       | History. One receipt per payment, numbered BM-YYYY-NNNNNN.                                                                  | BASE TABLE |
@@ -40,6 +40,7 @@
 | [public.job_runs](public.job_runs.md)                                 | 8       | Worker job history for the admin health screen.                                                                             | BASE TABLE |
 | [public.admin_org_overview](public.admin_org_overview.md)             | 10      | Admin view. Orgs with counts; rows only when app.is_admin = 'true'.                                                         | VIEW       |
 | [public.admin_health](public.admin_health.md)                         | 8       | Admin view. Job runs, failed outbox, flagged/stuck intents; admin context only.                                             | VIEW       |
+| [public.admin_outbox_counts](public.admin_outbox_counts.md)           | 2       |                                                                                                                             | VIEW       |
 
 ## Stored procedures and functions
 

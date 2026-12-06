@@ -223,8 +223,18 @@ export const endLeaseSchema = z
   .meta({ id: 'EndLeaseRequest' });
 export type EndLeaseInput = z.infer<typeof endLeaseSchema>;
 
+export const settlementLineKindSchema = z.enum([
+  'rent',
+  'fixed_charge',
+  'electricity',
+  'adjustment',
+  'discount',
+  'late_fee',
+]);
+export type SettlementLineKind = z.infer<typeof settlementLineKindSchema>;
+
 export const settlementLineSchema = z.object({
-  kind: z.enum(['rent', 'fixed_charge', 'electricity', 'adjustment', 'discount']),
+  kind: settlementLineKindSchema,
   label: z.string(),
   amountPoisha: z.number().int(),
 });
@@ -249,6 +259,10 @@ export const settlementSchema = z
     totalDuesPoisha: z.number().int(),
     depositHeldPoisha: z.number().int(),
     creditPoisha: z.number().int(),
+    /** max(0, min(deposit held, total dues)): the part of the deposit that pays the dues. */
+    depositAppliedPoisha: z.number().int().nonnegative(),
+    /** Deposit held minus the applied part: the deposit handed back. */
+    depositRefundedPoisha: z.number().int().nonnegative(),
     settlementPoisha: z.number().int(),
     refundPoisha: z.number().int(),
     amountOwedPoisha: z.number().int(),

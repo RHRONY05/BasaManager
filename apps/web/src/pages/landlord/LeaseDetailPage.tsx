@@ -301,7 +301,7 @@ export default function LeaseDetailPage() {
               </div>
             </div>
 
-            {lease.settlementFileId && (
+            {role === 'landlord' && lease.settlementFileId && (
               <div className="card min-w-0" data-testid="settlement-card">
                 <div className="card__head">
                   <h2 className="card__title">{t('moveOut.settlementTitle')}</h2>

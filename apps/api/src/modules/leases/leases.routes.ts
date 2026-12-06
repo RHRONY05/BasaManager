@@ -10,6 +10,7 @@ import {
   recordDepositSchema,
   settlementPreviewQuerySchema,
 } from '@bm/shared/api/leases';
+import type { Logger } from 'pino';
 import type { Db } from '../../config/db';
 import type { Env } from '../../config/env';
 import type { Redis } from '../../config/redis';
@@ -25,12 +26,13 @@ export interface LeasesRouteDeps {
   env: Env;
   prisma: Db;
   redis: Redis;
+  logger?: Logger;
 }
 
 export function createLeasesRoutes(deps: LeasesRouteDeps): Router {
   const router = Router();
   const service = new LeasesService(deps.prisma);
-  const moveOut = new MoveOutService(deps.prisma, deps.env);
+  const moveOut = new MoveOutService(deps.prisma, deps.env, deps.logger);
   const controller = new LeasesController(service, moveOut);
   const rateLimiters = createRateLimiters(deps.redis);
   const requireUser = createRequireUser(deps.prisma, deps.env);

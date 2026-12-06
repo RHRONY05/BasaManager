@@ -4,6 +4,7 @@ import {
   changePasswordRequestSchema,
   deleteAccountRequestSchema,
 } from '@bm/shared/api/auth';
+import type { Logger } from 'pino';
 import type { Db } from '../../config/db';
 import type { Env } from '../../config/env';
 import type { Redis } from '../../config/redis';
@@ -17,11 +18,12 @@ export interface UsersRouteDeps {
   env: Env;
   prisma: Db;
   redis: Redis;
+  logger?: Logger;
 }
 
 export function createUsersRoutes(deps: UsersRouteDeps): Router {
   const router = Router();
-  const service = new UsersService(deps.prisma);
+  const service = new UsersService(deps.prisma, deps.logger);
   const controller = new UsersController(service, deps.env);
   const rateLimiters = createRateLimiters(deps.redis);
   const requireUser = createRequireUser(deps.prisma, deps.env);

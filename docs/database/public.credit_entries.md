@@ -17,6 +17,7 @@ History. Lease credit ledger (signed).
 | kind          | credit_entry_kind           |                   | false    |          |                                                                                                                                                         |         |
 | created_at    | timestamp(6) with time zone | CURRENT_TIMESTAMP | false    |          |                                                                                                                                                         |         |
 | updated_at    | timestamp(6) with time zone | CURRENT_TIMESTAMP | false    |          |                                                                                                                                                         |         |
+| note          | text                        |                   | true     |          |                                                                                                                                                         |         |
 
 ## Constraints
 

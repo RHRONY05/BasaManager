@@ -10,6 +10,16 @@ function dhakaToday(): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' }).format(new Date());
 }
 
+/** The banner shows the date the way the app formats dates ('26 Dec 2026', Asia/Dhaka). */
+function shownDate(isoDate: string): string {
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Dhaka',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(new Date(isoDate));
+}
+
 function plusDays(isoDate: string, days: number): string {
   const d = new Date(`${isoDate}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
@@ -22,16 +32,17 @@ test.describe('Move-out: notice, settlement and end lease (V15)', () => {
   }) => {
     test.setTimeout(90_000);
     // Rule 7 / Example 7 (07-BILLING), computed by hand:
-    //   monthly rent ৳10,000; move out on 15 Feb 2027 (February 2027 has 28 days, the 15th is the last day lived)
+    //   monthly rent ৳10,000; move out on 15 Feb 2026 (February 2026 has 28 days, the 15th is the last day lived)
+    //   (a past month on purpose: the move-out month may not be later than the current Dhaka month)
     //   final bill   = roundTaka(10,000 x 15 / 28) = roundTaka(5,357.14) = ৳5,357
-    //   unpaid Jan 2027 bill                                             = ৳2,000
+    //   unpaid Jan 2026 bill                                             = ৳2,000
     //   total dues   = 5,357 + 2,000                                     = ৳7,357
     //   deposit held                                                      = ৳24,000, credit ৳0
     //   settlement   = 24,000 - 7,357 + 0                                = ৳16,643 refund to the tenant
     const world = await createLeaseWorld({
       depositPoisha: 2400000,
       monthlyRentPoisha: 1000000,
-      unpaidBills: [['2027-01-01', 200000]],
+      unpaidBills: [['2026-01-01', 200000]],
     });
 
     await uiLogin(page, world.landlord.email, world.landlord.password);
@@ -40,7 +51,7 @@ test.describe('Move-out: notice, settlement and end lease (V15)', () => {
     await page.getByTestId('end-lease-btn').click();
 
     const dialog = page.getByRole('dialog');
-    await dialog.getByLabel('Move-out date').fill('2027-02-15');
+    await dialog.getByLabel('Move-out date').fill('2026-02-15');
 
     await expect(dialog.getByTestId('settlement-final-total')).toHaveText('৳5,357');
     await expect(dialog.getByTestId('settlement-total-dues')).toHaveText('৳7,357');
@@ -72,17 +83,17 @@ test.describe('Move-out: notice, settlement and end lease (V15)', () => {
   });
 
   test('dues larger than the deposit: tenant owes and the lease ends with dues', async ({ page }) => {
-    // Deposit ৳5,000; unpaid Jan ৳12,000; final bill for 15 Feb 2027 = ৳5,357 -> 5,000 - 17,357 = -12,357 owed.
+    // Deposit ৳5,000; unpaid Jan ৳12,000; final bill for 15 Feb 2026 = ৳5,357 -> 5,000 - 17,357 = -12,357 owed.
     const world = await createLeaseWorld({
       depositPoisha: 500000,
       monthlyRentPoisha: 1000000,
-      unpaidBills: [['2027-01-01', 1200000]],
+      unpaidBills: [['2026-01-01', 1200000]],
     });
     await uiLogin(page, world.landlord.email, world.landlord.password);
     await page.goto(`/l/leases/${world.leaseId}`);
     await page.getByTestId('end-lease-btn').click();
     const dialog = page.getByRole('dialog');
-    await dialog.getByLabel('Move-out date').fill('2027-02-15');
+    await dialog.getByLabel('Move-out date').fill('2026-02-15');
     await expect(dialog.getByTestId('settlement-outcome-amount')).toHaveText('৳12,357');
     await expect(dialog.getByText('Tenant still owes')).toBeVisible();
     await dialog.getByTestId('end-lease-confirm').click();
@@ -113,7 +124,7 @@ test.describe('Move-out: notice, settlement and end lease (V15)', () => {
     const dialog = page.getByRole('dialog');
     await dialog.getByLabel('Move-out date').fill(moveOut);
     await dialog.getByRole('button', { name: 'Give notice', exact: true }).click();
-    await expect(page.getByTestId('notice-given-banner')).toContainText(moveOut);
+    await expect(page.getByTestId('notice-given-banner')).toContainText(shownDate(moveOut));
     await expect(page.getByTestId('give-notice-btn')).toHaveCount(0);
     await uiSignOut(page);
 

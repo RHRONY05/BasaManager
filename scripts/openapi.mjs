@@ -511,7 +511,9 @@ registry.registerPath({
   },
   responses: {
     200: { description: 'Rule 7 settlement.', content: json(settlementPreviewResponseSchema) },
-    400: errorResponse('Validation failed'),
+    400: errorResponse(
+      'Validation failed (moveOutDate before the lease start, in a later month than the current Dhaka month, or before the month of the latest bill; moveOutReading missing or too low on a submeter unit)',
+    ),
     403: errorResponse('Forbidden'),
     404: errorResponse('Lease not found'),
     409: errorResponse('Lease is not active or on notice'),
@@ -522,13 +524,16 @@ registry.registerPath({
   method: 'post',
   path: '/api/leases/{id}/end',
   tags: ['Leases'],
-  summary: 'End the lease: prorated final bill, settlement, deposit entries and PDF (Landlord only)',
+  summary:
+    'End the lease: prorated final bill (or proration lines on an issued one), settlement, bills settled from deposit and credit, deposit entries and PDF (Landlord only)',
   request: {
     body: { content: json(endLeaseSchema) },
   },
   responses: {
     200: { description: 'Lease ended.', content: json(endLeaseResponseSchema) },
-    400: errorResponse('Validation failed'),
+    400: errorResponse(
+      'Validation failed (moveOutDate before the lease start, in a later month than the current Dhaka month, or before the month of the latest bill; moveOutReading missing or too low on a submeter unit)',
+    ),
     403: errorResponse('Forbidden'),
     404: errorResponse('Lease not found'),
     409: errorResponse('Lease is not active or on notice'),

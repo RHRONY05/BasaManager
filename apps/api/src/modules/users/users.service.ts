@@ -1,5 +1,6 @@
 import { ErrorCode } from '@bm/shared/errors';
 import type { UpdateMeRequest, ChangePasswordRequest, DeleteAccountRequest } from '@bm/shared/api/auth';
+import type { Logger } from 'pino';
 import type { Db, MembershipRole } from '../../config/db';
 import { storage } from '../../config/storage';
 import { createLogger } from '../../lib/logger';
@@ -8,12 +9,13 @@ import { clock } from '../../lib/clock';
 import { hashPassword, verifyPassword, validatePassword } from '../../lib/passwords';
 import { emitSessionRevoked } from '../../realtime/emit';
 
-const logger = createLogger({ level: 'info' });
-
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export class UsersService {
-  constructor(private readonly prisma: Db) {}
+  constructor(
+    private readonly prisma: Db,
+    private readonly logger: Logger = createLogger({ level: 'info' }),
+  ) {}
 
   /**
    * Retrieves profile of current user and all their active/removed memberships across orgs.
@@ -241,10 +243,18 @@ export class UsersService {
           where: { orgId: m.orgId, membershipId: m.id },
           select: { leaseId: true },
         });
+        // Sole tenant = no other tenant on the lease whose account still exists (deleted co-tenants don't count).
         const soleLeaseIds: string[] = [];
         for (const { leaseId } of tenantLeases) {
-          const tenantCount = await tx.leaseTenant.count({ where: { orgId: m.orgId, leaseId } });
-          if (tenantCount === 1) soleLeaseIds.push(leaseId);
+          const others = await tx.leaseTenant.count({
+            where: {
+              orgId: m.orgId,
+              leaseId,
+              membershipId: { not: m.id },
+              membership: { user: { deletedAt: null } },
+            },
+          });
+          if (others === 0) soleLeaseIds.push(leaseId);
         }
 
         const docs = await tx.document.findMany({
@@ -306,14 +316,19 @@ export class UsersService {
           await tx.file.deleteMany({ where: { id: d.fileId, orgId: d.orgId } });
         });
       } catch (err: unknown) {
-        logger.warn(
+        this.logger.warn(
           { err, fileId: d.fileId },
           'Account deletion: stored object delete failed; retention retries',
         );
       }
     }
 
-    await emitSessionRevoked(userId);
+    // The account is already gone: a socket failure is logged and the response stays 200 (cookies cleared).
+    try {
+      await emitSessionRevoked(userId);
+    } catch (err: unknown) {
+      this.logger.warn({ err, userId }, 'Account deletion: revoking live sockets failed after commit');
+    }
     return { deleted: true as const };
   }
 }

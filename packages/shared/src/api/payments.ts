@@ -10,6 +10,7 @@ import {
   type PaymentIntentStatus,
 } from '../enums';
 import { cursorQuerySchema } from './common';
+import { sharedNow } from '../clock';
 
 export type { PaymentMethod, PaymentStatus, ReceiptStatus, PaymentIntentStatus };
 
@@ -22,7 +23,7 @@ export const isValidCalendarDate = (val: string): boolean => {
 };
 
 export const isNotFarFuture = (val: string): boolean => {
-  const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  const tomorrow = new Date(sharedNow().getTime() + 24 * 60 * 60 * 1000);
   const maxDhakaDate = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Dhaka',
     year: 'numeric',

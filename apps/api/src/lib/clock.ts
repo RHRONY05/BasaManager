@@ -1,3 +1,5 @@
+import { setSharedNow } from '@bm/shared/clock';
+
 /**
  * Injectable clock for testable time across the backend.
  * Honours the CLOCK_OVERRIDE environment variable unless an explicit clock.set() override is active.
@@ -53,6 +55,9 @@ export class Clock {
 }
 
 export const clock = new Clock();
+
+// Request validation in @bm/shared (e.g. "paidOn cannot be in the future") reads the same clock.
+setSharedNow(() => clock.now());
 
 /**
  * Returns the calendar date in Asia/Dhaka formatted as YYYY-MM-DD.

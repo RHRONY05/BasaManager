@@ -833,6 +833,8 @@ model CreditEntry {
   paymentId    String?         @map("payment_id") @db.Uuid
   billId       String?         @map("bill_id") @db.Uuid
   kind         CreditEntryKind
+  /// Why the row exists when it is not a plain payment overpayment (move-out settlement rows).
+  note         String?
   createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 

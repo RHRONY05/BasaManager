@@ -310,45 +310,48 @@
 <!-- public.credit_entries -->
 <g id="node4" class="node">
 <title>public.credit_entries</title>
-<polygon fill="#efefef" stroke="none" points="1418.72,-1648.8 1418.72,-1694.8 1704.66,-1694.8 1704.66,-1648.8 1418.72,-1648.8"/>
-<polygon fill="none" stroke="black" points="1418.72,-1648.8 1418.72,-1694.8 1704.66,-1694.8 1704.66,-1648.8 1418.72,-1648.8"/>
-<text text-anchor="start" x="1425.72" y="-1672.6" font-family="Arial Bold" font-size="18.00">public.credit_entries</text>
-<text text-anchor="start" x="1573.17" y="-1672.6" font-family="Arial" font-size="14.00">    </text>
-<text text-anchor="start" x="1604.28" y="-1672.6" font-family="Arial" font-size="14.00" fill="#666666">[BASE TABLE]</text>
-<text text-anchor="start" x="1447.3" y="-1658.2" font-family="Arial" font-size="14.00" fill="#333333">History. Lease credit ledger (signed).</text>
-<polygon fill="none" stroke="black" points="1418.72,-1618 1418.72,-1648.8 1704.66,-1648.8 1704.66,-1618 1418.72,-1618"/>
-<text text-anchor="start" x="1425.72" y="-1630.2" font-family="Arial" font-size="14.00">id </text>
-<text text-anchor="start" x="1440.51" y="-1630.2" font-family="Arial" font-size="14.00" fill="#666666">[uuid]</text>
-<polygon fill="none" stroke="black" points="1418.72,-1587.2 1418.72,-1618 1704.66,-1618 1704.66,-1587.2 1418.72,-1587.2"/>
-<text text-anchor="start" x="1425.72" y="-1599.4" font-family="Arial" font-size="14.00">org_id </text>
-<text text-anchor="start" x="1468.53" y="-1599.4" font-family="Arial" font-size="14.00" fill="#666666">[uuid]</text>
-<polygon fill="none" stroke="black" points="1418.72,-1556.4 1418.72,-1587.2 1704.66,-1587.2 1704.66,-1556.4 1418.72,-1556.4"/>
-<text text-anchor="start" x="1425.72" y="-1568.6" font-family="Arial" font-size="14.00">lease_id </text>
-<text text-anchor="start" x="1481.76" y="-1568.6" font-family="Arial" font-size="14.00" fill="#666666">[uuid]</text>
-<polygon fill="none" stroke="black" points="1418.72,-1525.6 1418.72,-1556.4 1704.66,-1556.4 1704.66,-1525.6 1418.72,-1525.6"/>
-<text text-anchor="start" x="1425.72" y="-1537.8" font-family="Arial" font-size="14.00">amount_poisha </text>
-<text text-anchor="start" x="1525.35" y="-1537.8" font-family="Arial" font-size="14.00" fill="#666666">[bigint]</text>
-<polygon fill="none" stroke="black" points="1418.72,-1494.8 1418.72,-1525.6 1704.66,-1525.6 1704.66,-1494.8 1418.72,-1494.8"/>
-<text text-anchor="start" x="1425.72" y="-1507" font-family="Arial" font-size="14.00">payment_id </text>
-<text text-anchor="start" x="1501.99" y="-1507" font-family="Arial" font-size="14.00" fill="#666666">[uuid]</text>
-<polygon fill="none" stroke="black" points="1418.72,-1464 1418.72,-1494.8 1704.66,-1494.8 1704.66,-1464 1418.72,-1464"/>
-<text text-anchor="start" x="1425.72" y="-1476.2" font-family="Arial" font-size="14.00">bill_id </text>
-<text text-anchor="start" x="1465.41" y="-1476.2" font-family="Arial" font-size="14.00" fill="#666666">[uuid]</text>
-<polygon fill="none" stroke="black" points="1418.72,-1433.2 1418.72,-1464 1704.66,-1464 1704.66,-1433.2 1418.72,-1433.2"/>
-<text text-anchor="start" x="1425.72" y="-1445.4" font-family="Arial" font-size="14.00">kind </text>
-<text text-anchor="start" x="1455.29" y="-1445.4" font-family="Arial" font-size="14.00" fill="#666666">[credit_entry_kind]</text>
-<polygon fill="none" stroke="black" points="1418.72,-1402.4 1418.72,-1433.2 1704.66,-1433.2 1704.66,-1402.4 1418.72,-1402.4"/>
-<text text-anchor="start" x="1425.72" y="-1414.6" font-family="Arial" font-size="14.00">created_at </text>
-<text text-anchor="start" x="1495.77" y="-1414.6" font-family="Arial" font-size="14.00" fill="#666666">[timestamp(6) with time zone]</text>
-<polygon fill="none" stroke="black" points="1418.72,-1371.6 1418.72,-1402.4 1704.66,-1402.4 1704.66,-1371.6 1418.72,-1371.6"/>
-<text text-anchor="start" x="1425.72" y="-1383.8" font-family="Arial" font-size="14.00">updated_at </text>
-<text text-anchor="start" x="1499.68" y="-1383.8" font-family="Arial" font-size="14.00" fill="#666666">[timestamp(6) with time zone]</text>
+<polygon fill="#efefef" stroke="none" points="1418.72,-1664.2 1418.72,-1710.2 1704.66,-1710.2 1704.66,-1664.2 1418.72,-1664.2"/>
+<polygon fill="none" stroke="black" points="1418.72,-1664.2 1418.72,-1710.2 1704.66,-1710.2 1704.66,-1664.2 1418.72,-1664.2"/>
+<text text-anchor="start" x="1425.72" y="-1688" font-family="Arial Bold" font-size="18.00">public.credit_entries</text>
+<text text-anchor="start" x="1573.17" y="-1688" font-family="Arial" font-size="14.00">    </text>
+<text text-anchor="start" x="1604.28" y="-1688" font-family="Arial" font-size="14.00" fill="#666666">[BASE TABLE]</text>
+<text text-anchor="start" x="1447.3" y="-1673.6" font-family="Arial" font-size="14.00" fill="#333333">History. Lease credit ledger (signed).</text>
+<polygon fill="none" stroke="black" points="1418.72,-1633.4 1418.72,-1664.2 1704.66,-1664.2 1704.66,-1633.4 1418.72,-1633.4"/>
+<text text-anchor="start" x="1425.72" y="-1645.6" font-family="Arial" font-size="14.00">id </text>
+<text text-anchor="start" x="1440.51" y="-1645.6" font-family="Arial" font-size="14.00" fill="#666666">[uuid]</text>
+<polygon fill="none" stroke="black" points="1418.72,-1602.6 1418.72,-1633.4 1704.66,-1633.4 1704.66,-1602.6 1418.72,-1602.6"/>
+<text text-anchor="start" x="1425.72" y="-1614.8" font-family="Arial" font-size="14.00">org_id </text>
+<text text-anchor="start" x="1468.53" y="-1614.8" font-family="Arial" font-size="14.00" fill="#666666">[uuid]</text>
+<polygon fill="none" stroke="black" points="1418.72,-1571.8 1418.72,-1602.6 1704.66,-1602.6 1704.66,-1571.8 1418.72,-1571.8"/>
+<text text-anchor="start" x="1425.72" y="-1584" font-family="Arial" font-size="14.00">lease_id </text>
+<text text-anchor="start" x="1481.76" y="-1584" font-family="Arial" font-size="14.00" fill="#666666">[uuid]</text>
+<polygon fill="none" stroke="black" points="1418.72,-1541 1418.72,-1571.8 1704.66,-1571.8 1704.66,-1541 1418.72,-1541"/>
+<text text-anchor="start" x="1425.72" y="-1553.2" font-family="Arial" font-size="14.00">amount_poisha </text>
+<text text-anchor="start" x="1525.35" y="-1553.2" font-family="Arial" font-size="14.00" fill="#666666">[bigint]</text>
+<polygon fill="none" stroke="black" points="1418.72,-1510.2 1418.72,-1541 1704.66,-1541 1704.66,-1510.2 1418.72,-1510.2"/>
+<text text-anchor="start" x="1425.72" y="-1522.4" font-family="Arial" font-size="14.00">payment_id </text>
+<text text-anchor="start" x="1501.99" y="-1522.4" font-family="Arial" font-size="14.00" fill="#666666">[uuid]</text>
+<polygon fill="none" stroke="black" points="1418.72,-1479.4 1418.72,-1510.2 1704.66,-1510.2 1704.66,-1479.4 1418.72,-1479.4"/>
+<text text-anchor="start" x="1425.72" y="-1491.6" font-family="Arial" font-size="14.00">bill_id </text>
+<text text-anchor="start" x="1465.41" y="-1491.6" font-family="Arial" font-size="14.00" fill="#666666">[uuid]</text>
+<polygon fill="none" stroke="black" points="1418.72,-1448.6 1418.72,-1479.4 1704.66,-1479.4 1704.66,-1448.6 1418.72,-1448.6"/>
+<text text-anchor="start" x="1425.72" y="-1460.8" font-family="Arial" font-size="14.00">kind </text>
+<text text-anchor="start" x="1455.29" y="-1460.8" font-family="Arial" font-size="14.00" fill="#666666">[credit_entry_kind]</text>
+<polygon fill="none" stroke="black" points="1418.72,-1417.8 1418.72,-1448.6 1704.66,-1448.6 1704.66,-1417.8 1418.72,-1417.8"/>
+<text text-anchor="start" x="1425.72" y="-1430" font-family="Arial" font-size="14.00">created_at </text>
+<text text-anchor="start" x="1495.77" y="-1430" font-family="Arial" font-size="14.00" fill="#666666">[timestamp(6) with time zone]</text>
+<polygon fill="none" stroke="black" points="1418.72,-1387 1418.72,-1417.8 1704.66,-1417.8 1704.66,-1387 1418.72,-1387"/>
+<text text-anchor="start" x="1425.72" y="-1399.2" font-family="Arial" font-size="14.00">updated_at </text>
+<text text-anchor="start" x="1499.68" y="-1399.2" font-family="Arial" font-size="14.00" fill="#666666">[timestamp(6) with time zone]</text>
+<polygon fill="none" stroke="black" points="1418.72,-1356.2 1418.72,-1387 1704.66,-1387 1704.66,-1356.2 1418.72,-1356.2"/>
+<text text-anchor="start" x="1425.72" y="-1368.4" font-family="Arial" font-size="14.00">note </text>
+<text text-anchor="start" x="1456.86" y="-1368.4" font-family="Arial" font-size="14.00" fill="#666666">[text]</text>
 </g>
 <!-- public.credit_entries&#45;&gt;public.bills -->
 <g id="edge3" class="edge">
 <title>public.credit_entries:org_id&#45;&gt;public.bills:org_id</title>
-<path fill="none" stroke="black" d="M1407.52,-1600.86C1323.6,-1569.48 1491.69,-1123.2 1388.71,-1123.2"/>
-<polygon fill="black" stroke="black" points="1407.53,-1600.87 1416.64,-1606.98 1412.79,-1601.76 1417.06,-1602.49 1417.06,-1602.49 1417.06,-1602.49 1412.79,-1601.76 1418.15,-1598.11 1407.53,-1600.87"/>
+<path fill="none" stroke="black" d="M1407.46,-1616.31C1320.3,-1584.75 1495.09,-1123.2 1388.71,-1123.2"/>
+<polygon fill="black" stroke="black" points="1407.53,-1616.32 1416.66,-1622.39 1412.79,-1617.19 1417.06,-1617.89 1417.06,-1617.89 1417.06,-1617.89 1412.79,-1617.19 1418.13,-1613.51 1407.53,-1616.32"/>
 </g>
 </g>
 </svg>

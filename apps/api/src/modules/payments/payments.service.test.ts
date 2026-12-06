@@ -183,7 +183,8 @@ describe('PaymentsService', () => {
             status: 'issued',
           },
         ]) // locked unpaid bills
-        .mockResolvedValueOnce([{ last_seq: 1 }]); // receipt counter
+        .mockResolvedValueOnce([{ last_seq: 1 }]) // receipt counter
+        .mockResolvedValueOnce([{ status: 'active', open: '0' }]); // ended_with_dues check
 
       mockTx.paymentAllocation.create.mockResolvedValue({
         id: 'alloc-1',

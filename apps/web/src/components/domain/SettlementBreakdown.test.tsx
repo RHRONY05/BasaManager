@@ -17,6 +17,8 @@ const refund: LeaseSettlement = {
   totalDuesPoisha: 735700,
   depositHeldPoisha: 2400000,
   creditPoisha: 0,
+  depositAppliedPoisha: 735700,
+  depositRefundedPoisha: 1664300,
   settlementPoisha: 1664300,
   refundPoisha: 1664300,
   amountOwedPoisha: 0,
@@ -32,6 +34,10 @@ describe('SettlementBreakdown', () => {
     expect(screen.getByTestId('settlement-deposit')).toHaveTextContent('৳24,000');
     expect(screen.getByText('Refund to tenant')).toBeInTheDocument();
     expect(screen.getByTestId('settlement-outcome-amount')).toHaveTextContent('৳16,643');
+    expect(screen.getByText('Deposit applied to dues')).toBeInTheDocument();
+    expect(screen.getByTestId('settlement-deposit-applied')).toHaveTextContent('৳7,357');
+    expect(screen.getByText('Deposit refunded')).toBeInTheDocument();
+    expect(screen.getByTestId('settlement-deposit-refunded')).toHaveTextContent('৳16,643');
   });
 
   it('shows what the tenant still owes when dues exceed the deposit', () => {
@@ -40,6 +46,8 @@ describe('SettlementBreakdown', () => {
         settlement={{
           ...refund,
           depositHeldPoisha: 500000,
+          depositAppliedPoisha: 500000,
+          depositRefundedPoisha: 0,
           settlementPoisha: -1235700,
           refundPoisha: 0,
           amountOwedPoisha: 1235700,

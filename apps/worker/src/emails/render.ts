@@ -317,7 +317,7 @@ export async function renderOutboxEmail(
       const body =
         asString(payload.body) ??
         `Your lease${unitLabel ? ` for ${unitLabel}` : ''} has ended. You can still view your payment and bill history anytime.`;
-      const ctaUrl = buildAppLink(baseUrl, asString(payload.link) ?? '/t/lease');
+      const ctaUrl = buildAppLink(baseUrl, asString(payload.link) ?? '/account');
       subject = `${title} — BasaManager`;
       element = React.createElement(GenericNotificationEmail, {
         preview: title,
@@ -325,7 +325,7 @@ export async function renderOutboxEmail(
         badgeText: 'Lease Ended',
         badgeTone: 'neutral',
         body,
-        ctaLabel: 'View Lease History',
+        ctaLabel: 'Open your account',
         ctaUrl,
       });
       break;

@@ -79,6 +79,16 @@ export function SettlementBreakdown({ settlement }: { settlement: LeaseSettlemen
           amount={formatMoney(s.depositHeldPoisha)}
           testId="settlement-deposit"
         />
+        <Row
+          label={t('moveOut.depositApplied')}
+          amount={formatMoney(s.depositAppliedPoisha)}
+          testId="settlement-deposit-applied"
+        />
+        <Row
+          label={t('moveOut.depositRefunded')}
+          amount={formatMoney(s.depositRefundedPoisha)}
+          testId="settlement-deposit-refunded"
+        />
         <Row label={t('moveOut.credit')} amount={formatMoney(s.creditPoisha)} testId="settlement-credit" />
         {s.outcome === 'refund' ? (
           <Row

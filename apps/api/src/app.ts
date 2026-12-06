@@ -93,6 +93,7 @@ export function createApp(deps: AppDeps): Express {
       env: deps.env,
       prisma: deps.prisma,
       redis: deps.redis,
+      logger: deps.logger,
     }),
   );
   app.use(
@@ -133,6 +134,7 @@ export function createApp(deps: AppDeps): Express {
       env: deps.env,
       prisma: deps.prisma,
       redis: deps.redis,
+      logger: deps.logger,
     }),
   );
   app.use(

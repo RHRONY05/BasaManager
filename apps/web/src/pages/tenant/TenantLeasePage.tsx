@@ -8,7 +8,7 @@ import { DocumentList } from '../../components/domain/DocumentList';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { EmptyState } from '../../components/ui/EmptyState';
-import { formatMoney } from '../../lib/format';
+import { formatDate, formatMoney } from '../../lib/format';
 
 export default function TenantLeasePage() {
   const { t } = useTranslation();
@@ -88,7 +88,7 @@ export default function TenantLeasePage() {
           className="p-3 bg-warning/10 border border-warning/30 rounded-lg text-sm text-fg"
           data-testid="notice-given-banner"
         >
-          {t('moveOut.noticeGivenBanner', { date: lease.endDate })}
+          {t('moveOut.noticeGivenBanner', { date: formatDate(lease.endDate) })}
         </div>
       )}
 

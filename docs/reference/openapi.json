@@ -358,7 +358,7 @@
                   "properties": {
                     "kind": {
                       "type": "string",
-                      "enum": ["rent", "fixed_charge", "electricity", "adjustment", "discount"]
+                      "enum": ["rent", "fixed_charge", "electricity", "adjustment", "discount", "late_fee"]
                     },
                     "label": { "type": "string" },
                     "amountPoisha": { "type": "integer" }
@@ -385,6 +385,8 @@
           "totalDuesPoisha": { "type": "integer" },
           "depositHeldPoisha": { "type": "integer" },
           "creditPoisha": { "type": "integer" },
+          "depositAppliedPoisha": { "type": "integer", "minimum": 0 },
+          "depositRefundedPoisha": { "type": "integer", "minimum": 0 },
           "settlementPoisha": { "type": "integer" },
           "refundPoisha": { "type": "integer" },
           "amountOwedPoisha": { "type": "integer" },
@@ -398,6 +400,8 @@
           "totalDuesPoisha",
           "depositHeldPoisha",
           "creditPoisha",
+          "depositAppliedPoisha",
+          "depositRefundedPoisha",
           "settlementPoisha",
           "refundPoisha",
           "amountOwedPoisha",
@@ -2401,7 +2405,7 @@
             }
           },
           "400": {
-            "description": "Validation failed",
+            "description": "Validation failed (moveOutDate before the lease start, in a later month than the current Dhaka month, or before the month of the latest bill; moveOutReading missing or too low on a submeter unit)",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
           },
           "403": {
@@ -2422,7 +2426,7 @@
     "/api/leases/{id}/end": {
       "post": {
         "tags": ["Leases"],
-        "summary": "End the lease: prorated final bill, settlement, deposit entries and PDF (Landlord only)",
+        "summary": "End the lease: prorated final bill (or proration lines on an issued one), settlement, bills settled from deposit and credit, deposit entries and PDF (Landlord only)",
         "requestBody": {
           "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EndLeaseRequest" } } }
         },
@@ -2452,7 +2456,7 @@
             }
           },
           "400": {
-            "description": "Validation failed",
+            "description": "Validation failed (moveOutDate before the lease start, in a later month than the current Dhaka month, or before the month of the latest bill; moveOutReading missing or too low on a submeter unit)",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
           },
           "403": {

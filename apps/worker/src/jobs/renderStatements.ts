@@ -64,6 +64,8 @@ const storedSettlementSchema = z.object({
   totalDuesPoisha: z.number(),
   depositHeldPoisha: z.number(),
   creditPoisha: z.number(),
+  depositAppliedPoisha: z.number().optional(),
+  depositRefundedPoisha: z.number().optional(),
   settlementPoisha: z.number(),
   refundPoisha: z.number(),
   amountOwedPoisha: z.number(),
@@ -298,8 +300,11 @@ export async function runRenderStatements(
               if (!lease || !stored) {
                 return { skip: true as const };
               }
+              // Settlements stored before review 1 lack the split: same rule as the API (never negative).
               const held = Math.max(stored.depositHeldPoisha, 0);
-              const applied = Math.min(held, stored.totalDuesPoisha);
+              const applied =
+                stored.depositAppliedPoisha ?? Math.max(0, Math.min(held, stored.totalDuesPoisha));
+              const refunded = stored.depositRefundedPoisha ?? held - applied;
               const html = renderSettlementHtml({
                 orgName: org.name,
                 buildingName: lease.unit.building.name,
@@ -313,7 +318,7 @@ export async function runRenderStatements(
                 depositHeldPoisha: stored.depositHeldPoisha,
                 creditPoisha: stored.creditPoisha,
                 depositAppliedPoisha: applied,
-                depositRefundedPoisha: held - applied,
+                depositRefundedPoisha: refunded,
                 settlementPoisha: stored.settlementPoisha,
                 refundPoisha: stored.refundPoisha,
                 amountOwedPoisha: stored.amountOwedPoisha,

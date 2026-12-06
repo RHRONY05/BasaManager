@@ -1133,7 +1133,8 @@ async function resolveDeliveryPlan(
         recipients,
         title,
         body,
-        link: asString(payload.link) ?? '/t/lease',
+        // Former tenants have lost their membership, so the account page is what they can still open.
+        link: asString(payload.link) ?? '/account',
         emailPayload: { ...payload, title, body, unitLabel },
         socketEvents: [],
       };

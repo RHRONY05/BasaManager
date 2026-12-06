@@ -87,11 +87,15 @@ in CI, so docs and code can't drift.
 | `GET /leases/:id` | L, C, T(own) | lease, tenants, deposit held, credit, dues |
 | `POST /leases/:id/deposit` | L | deposit entry |
 | `POST /leases/:id/notice` | L, T(own) | `{moveOutDate}` → status `notice` |
-| `GET /leases/:id/settlement-preview` | L | Rule 7 numbers for a given `moveOutDate` |
-| `POST /leases/:id/end` | L | `{moveOutDate, moveOutReading?}` final prorated bill + settlement in one tx; PDF queued |
+| `GET /leases/:id/settlement-preview` | L | `?moveOutDate=&moveOutReading=` → the `LeaseSettlement` (below) for that date; writes nothing. Same validation and errors as `end` |
+| `POST /leases/:id/end` | L | `{moveOutDate, moveOutReading?}` → `{leaseId, status, endDate, settlement, settlementFileId}`. One tx: the final bill of the move-out month (created prorated; a draft rewritten prorated; an **issued/paid** one gets `adjustment` lines labelled `Move-out proration: …` (prorated − billed) for rent and each billed fixed charge, plus a move-out `electricity` line on submeter units), deposit entries (`applied_to_dues`, `refunded`), the bills settled oldest first from the applied deposit + lease credit (`credit_entries`, Rule 7), lease → `ended` / `ended_with_dues`, tenants' memberships `removed` (unless they live on in another lease), outbox `lease.ended` (link `/account`) + settlement `pdf.render`. Errors: `VALIDATION_FAILED` `moveOutDate` (before the lease start; in a month after the current Dhaka month; in a month before the latest bill of the lease), `VALIDATION_FAILED` `moveOutReading` (submeter unit without a reading, or lower than the previous reading), `FORBIDDEN` (not landlord), `NOT_FOUND`, `CONFLICT` (lease not `active`/`notice`) |
 | `POST /leases/:id/resend-invite` | L | |
 | `POST /leases/:id/cancel` | L | Cancels pending lease (no held deposit, no accepted tenant) and revokes open invitations (`CONFLICT`, `NOT_FOUND`) |
 | `GET /tenants/:membershipId/history` | L | T5 |
+
+`LeaseSettlement` (Rule 7, `packages/shared/src/api/leases.ts`): `moveOutDate`; `finalBill` `{billId, lines[{kind, label, amountPoisha}], totalPoisha}` or `null` (only when the month's bill is `void`): for an issued month it lists the bill's own lines plus the lines the move-out adds, and `totalPoisha` is the adjusted total; `unpaidBills[{billId, periodMonth, balancePoisha}]` (open bills **other than** the final bill); `totalDuesPoisha` (unpaid balances + the final bill's balance); `depositHeldPoisha`; `creditPoisha` (lease credit, plus what an adjusted paid bill hands back); `depositAppliedPoisha` = max(0, min(held, totalDues)); `depositRefundedPoisha` = held − applied; `settlementPoisha`, `refundPoisha`, `amountOwedPoisha`; `outcome` (`refund`/`tenant_owes`/`even`); `leaseStatus` (`ended`/`ended_with_dues`).
+
+Payments on an `ended`/`ended_with_dues` lease are accepted (Rule 5); when one brings an `ended_with_dues` lease's open balance to 0 the lease becomes `ended` in the same transaction.
 
 ## Billing
 | Method & path | Auth | Notes |
@@ -206,8 +210,8 @@ Staff (`landlord`/`caretaker`) sockets auto-join `org:<id>` on connect (and leav
 | Job | When | Does |
 |---|---|---|
 | `generateBills` | daily 00:10 | For buildings whose `bill_day` is today: Rule 1 for every active lease |
-| `applyLateFees` | daily 00:20 | Rule 4 |
-| `issueReminders` | daily 09:00 | 3 days before, on, +1, +7 days after due → outbox (deduplicated by `(billId, kind)` in Redis + `ON CONFLICT DO NOTHING` on `outbox_reminder_dedupe` index `(payload->>'dedupeKey')`) |
+| `applyLateFees` | daily 00:20 | Rule 4; skips bills of `ended` / `ended_with_dues` leases (no automatic charges after move-out) |
+| `issueReminders` | daily 09:00 | skips bills of `ended` / `ended_with_dues` leases; 3 days before, on, +1, +7 days after due → outbox (deduplicated by `(billId, kind)` in Redis + `ON CONFLICT DO NOTHING` on `outbox_reminder_dedupe` index `(payload->>'dedupeKey')`) |
 | `recheckPaymentIntents` | every 10 min | Rule 8.5; `expired` after 24 h |
 | `autoCloseRequests` | daily 01:00 | `resolved` for ≥ 7 days (`now >= resolved_at + 7 d`, the moment the tenant's reopen window ends) → `closed` |
 | `monthlyStatements` | 1st, 06:00 | building statements for last month (queued as `pdf.render`, rendered by `renderStatements`) → `statement.monthly` "statement ready" email (payload `{ month, buildingId, buildingName, fileId, link, dedupeKey }`) linking to `/l/reports?statement=<fileId>`, where the page polls and offers that exact PDF; a suspended org's queued `pdf.render` rows stay `pending` and render after reactivation |

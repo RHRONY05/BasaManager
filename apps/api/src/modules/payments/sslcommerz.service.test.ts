@@ -290,7 +290,8 @@ describe('SslcommerzService', () => {
             status: 'issued',
           },
         ]) // bills lock
-        .mockResolvedValueOnce([{ last_seq: 42 }]); // receipt counter upsert
+        .mockResolvedValueOnce([{ last_seq: 42 }]) // receipt counter upsert
+        .mockResolvedValueOnce([{ status: 'active', open: '0' }]); // ended_with_dues check
 
       mockTx.payment.create.mockResolvedValue({ id: 'pay-1' });
 
@@ -333,7 +334,8 @@ describe('SslcommerzService', () => {
         .mockResolvedValueOnce([{ id: 'pi-1', status: 'initiated' }]) // lockedIntent
         .mockResolvedValueOnce([{ id: 'l-1' }]) // lease lock
         .mockResolvedValueOnce([]) // bills lock
-        .mockResolvedValueOnce([{ last_seq: 42 }]); // receipt counter upsert
+        .mockResolvedValueOnce([{ last_seq: 42 }]) // receipt counter upsert
+        .mockResolvedValueOnce([{ status: 'active', open: '0' }]); // ended_with_dues check
 
       mockTx.payment.create.mockResolvedValue({ id: 'pay-1' });
 
@@ -373,7 +375,8 @@ describe('SslcommerzService', () => {
         .mockResolvedValueOnce([{ id: 'pi-1', status: 'initiated' }])
         .mockResolvedValueOnce([{ id: 'l-1' }])
         .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([{ last_seq: 1 }]);
+        .mockResolvedValueOnce([{ last_seq: 1 }])
+        .mockResolvedValueOnce([{ status: 'active', open: '0' }]); // ended_with_dues check
 
       const summary = await service.recheckPaymentIntents({ cutoffMinutes: 30 });
       expect(summary.checked).toBe(1);
@@ -411,7 +414,8 @@ describe('SslcommerzService', () => {
         .mockResolvedValueOnce([{ id: 'pi-1', status: 'initiated' }])
         .mockResolvedValueOnce([{ id: 'l-1' }])
         .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([{ last_seq: 1 }]);
+        .mockResolvedValueOnce([{ last_seq: 1 }])
+        .mockResolvedValueOnce([{ status: 'active', open: '0' }]); // ended_with_dues check
 
       const summary = await service.recheckPaymentIntents({ cutoffMinutes: 30 });
       expect(summary.checked).toBe(1);
