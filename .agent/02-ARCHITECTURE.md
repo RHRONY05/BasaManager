@@ -255,8 +255,15 @@ client polls/listens for `file:ready`. Receipt numbers are allocated in the paym
   only **read** it. If it is already *Full* or *Full (strict)*, records are **proxied** (orange cloud). Otherwise
   they're **DNS-only** (grey cloud). Either way Caddy gets its own Let's Encrypt certificates (HTTP-01), which is
   valid in both modes. The chosen mode is recorded in PROGRESS.md "Environment facts".
-- **Caddy:** automatic HTTPS (Let's Encrypt); HSTS, CSP, `X-Content-Type-Options`, `Referrer-Policy`,
+- **Caddy:** automatic HTTPS (Let's Encrypt); HSTS, CSP, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`,
   `Permissions-Policy`; gzip/zstd; long cache for hashed assets, `no-cache` for `index.html` and `sw.js`.
+  **CSP** (V16): app hosts allow `connect-src 'self'`, `wss://<this host>` and the one Sentry ingest host (no bare `wss:`);
+  the docs host has its own stricter policy (`default-src 'none'`, `script-src 'self' 'unsafe-inline'` only because
+  VitePress writes two inline scripts).
+  **Client IP** (V16 H1): `trusted_proxies` lists the Cloudflare ranges, so Caddy's `{client_ip}` is `CF-Connecting-IP`
+  when the TCP peer is Cloudflare (prod) and the peer itself otherwise (staging, DNS-only). The `(app)` snippet sends
+  `header_up X-Forwarded-For {client_ip}`, which **replaces** whatever the visitor sent; the API keeps `trust proxy 1`, so
+  `req.ip` (rate-limit keys, `sessions.ip`) is the visitor, never a Cloudflare edge address and never a forged header.
 - **Images:** `ghcr.io/rhrony05/basamanager-{api,worker,web,docs}:<git-sha>`, multi-stage, non-root user. api and worker run TypeScript with `tsx` (decision V3); web and docs are static files served by a tiny Caddy on :8080. `infra/compose.server.yml` (projects `bm-staging`, `bm-prod`) and `infra/compose.edge.yml` (project `bm-edge`: Caddy + docs); only Caddy publishes ports.
 - **DNS (V3):** only the prod name is proxied: Cloudflare's free certificate covers `*.rhrony05.me` but not `staging.basamanager.…` or `docs.basamanager.…`, so those two are DNS-only (see `infra/cloudflare/dns.sh`).
 - **Secrets in deploys (V3):** GitHub Environment secrets → `infra/scripts/render-env.sh` → `/opt/basamanager/env/<env>.env` (mode 600) written by the workflow over SSH.

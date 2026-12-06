@@ -89,10 +89,17 @@ jobs:
           pnpm --filter @bm/api db:drift
       - run: pnpm test:int
 
-  e2e:
-    name: e2e
+  e2e-shard:
+    # The full Playwright suite takes ~37 min on one runner, so it is split over 3 runners (each starts its own copy of
+    # the test stack: Postgres, Redis, Mailpit, api, web). Branch protection requires a check named `e2e`: that is the
+    # aggregating job below, so the required name never changes when the shard count does.
+    name: e2e-shard (${{ matrix.shard }})
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ['1/3', '2/3', '3/3']
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -116,19 +123,72 @@ jobs:
           key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
       - if: steps.playwright-cache.outputs.cache-hit != 'true'
         run: pnpm exec playwright install chromium
-      - run: pnpm test:e2e
-      - name: Upload Playwright report
+      - name: Playwright (this shard)
+        # blob reporter: the `e2e` job merges the three blobs into one HTML report; `list` keeps the live log readable.
+        run: pnpm test:e2e --shard=${{ matrix.shard }} --reporter=blob,list
+      - name: Upload blob report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-blob-${{ strategy.job-index }}
+          path: blob-report
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: Upload traces and failure artifacts
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report
-          path: |
-            playwright-report
-            test-results
+          name: playwright-test-results-${{ strategy.job-index }}
+          path: test-results
           retention-days: 7
+          if-no-files-found: ignore
       - name: Stop test services
         if: always()
         run: docker compose -f infra/compose.test.yml down -v
+
+  e2e:
+    # Required status check (branch protection): passes only when every shard passed.
+    name: e2e
+    needs: e2e-shard
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Every shard must have succeeded
+        env:
+          RESULT: ${{ needs.e2e-shard.result }}
+        run: |
+          echo "e2e-shard result: $RESULT"
+          test "$RESULT" = success
+      - uses: actions/checkout@v4
+        if: ${{ failure() }}
+      - uses: pnpm/action-setup@v4
+        if: ${{ failure() }}
+      - uses: actions/setup-node@v4
+        if: ${{ failure() }}
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - name: Download the shard blobs
+        if: ${{ failure() }}
+        uses: actions/download-artifact@v4
+        with:
+          pattern: playwright-blob-*
+          path: all-blob-reports
+          merge-multiple: true
+      - name: Merge into one HTML report
+        if: ${{ failure() }}
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec playwright merge-reports --reporter html ./all-blob-reports
+      - name: Upload Playwright report
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report
+          retention-days: 7
+          if-no-files-found: ignore
 
   images:
     name: images (build + migrate)

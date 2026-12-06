@@ -87,6 +87,44 @@ Details that trip people up:
 3. `provision-secrets.sh` connects with strict host-key checking, so the VM must already be in your `known_hosts`. Run `ssh -i ~/.ssh/basamanager_deploy_ed25519 deploy@<ip>` once and compare the fingerprint it shows with the VM's own: `az vm run-command invoke -g rg-basamanager -n vm-basamanager --command-id RunShellScript --scripts "ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub"`. Only then type `yes`.
 4. Check that GitHub (Settings, Environments) restricts deployment branches: `staging` to branch `main` only, `production` to tags `v*` only (already set on 2026-11-09 with `gh api repos/<owner>/<repo>/environments/<env>/deployment-branch-policies`). Without this, any branch's workflow could read the production secrets.
 
+## The front door: client IP and security headers
+
+Everything from the internet reaches the apps through one Caddy container (`infra/caddy/Caddyfile`). Two things
+in it matter for security. Change them only in that file, then deploy (a merge to `main` redeploys Caddy; to apply
+only that, see "Apply a Caddyfile change by hand" below).
+
+1. **The visitor's IP address.** The API rate-limits by IP and records an IP on every login session. Behind
+   Cloudflare (production) the TCP peer is a Cloudflare server, so the real visitor is in the `CF-Connecting-IP`
+   header. The Caddyfile trusts that header only when the peer is in Cloudflare's published ranges, and sends the
+   API exactly one `X-Forwarded-For` value: the visitor's IP (`header_up X-Forwarded-For {client_ip}`). Whatever
+   the visitor put in that header is thrown away, so it cannot be forged. Staging is not behind Cloudflare, so
+   there the visitor is the TCP peer.
+   _Check it:_ log in on staging (any demo user), then on the VM:
+   `docker exec bm-staging-postgres-1 psql -U bm_owner -d basamanager_staging -At -c "select ip, created_at from sessions order by created_at desc limit 1"`
+   must show **your** public IP (`curl https://api.ipify.org`), also when you send a fake header:
+   `curl -H 'X-Forwarded-For: 203.0.113.99' ...` must not change it.
+2. **Security headers.** `curl -sI https://staging.basamanager.rhrony05.me/` must show `Strict-Transport-Security`,
+   `Content-Security-Policy`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy` and `Permissions-Policy`.
+   The app's CSP allows connections to itself, to `wss://` on its own host (live updates) and to one Sentry host,
+   nothing else; the docs host has its own stricter policy. If the app suddenly stops showing live updates or error
+   reports, open the browser console: a blocked connection says `violates the following Content Security Policy
+directive: "connect-src ..."`. https://securityheaders.com gives a grade (it sometimes shows a bot check
+   instead of a result; then the `curl -sI` list above is the check).
+
+### Apply a Caddyfile change by hand
+
+Needed when you want the new Caddyfile live without a full pipeline run. From the repo root on your laptop:
+
+```bash
+SHA=<the sha in /opt/basamanager/state/edge.current>      # ssh deploy@<ip> cat /opt/basamanager/state/edge.current
+R=/opt/basamanager/releases/manual-caddy
+ssh deploy@<ip> "mkdir -p $R"; tar czf - infra | ssh deploy@<ip> "tar xzf - -C $R"
+ssh deploy@<ip> "$R/infra/scripts/deploy.sh edge $SHA"
+```
+
+`deploy.sh edge` checks the new Caddyfile with the pinned Caddy image first and refuses to touch the live one if it is
+invalid, then reloads Caddy without dropping connections. **Caddy is shared: this also changes production's headers.**
+
 ## Smoke test and auth
 
 `tests/smoke.ts` checks health (with SHA), ready, public config, the web page and (staging) docs. When auth
