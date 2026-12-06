@@ -6,7 +6,7 @@ import { createPrisma, type Db } from '../../src/config/db';
 import { NotificationsService } from '../../src/modules/notifications/notifications.service';
 import { clock } from '../../src/lib/clock';
 import { createQueryCounter } from '../../../../tests/helpers/queryCounter';
-import { appUrl } from '../helpers/env';
+import { appUrl, workerUrl } from '../helpers/env';
 import { q } from '../helpers/pg';
 import { makeOrg } from '../helpers/factories';
 import {
@@ -184,7 +184,8 @@ describe('V11: notifications, preferences, push subscriptions & outbox atomicity
       expect(rows.every((r) => r.read_at !== null)).toBe(true);
     });
 
-    it('still refuses to insert a notification tagged with another org than the transaction context', async () => {
+    // V16: bm_app can no longer INSERT at all (grant), so the old RLS-specific message is now a permission error.
+    it('refuses to insert a notification as bm_app, tagged with another org than the transaction context or not', async () => {
       const orgOne = await makeOrg();
       const orgTwo = await makeOrg();
       await expect(
@@ -193,7 +194,7 @@ describe('V11: notifications, preferences, push subscriptions & outbox atomicity
             data: { userId: userA.id, orgId: orgTwo.id, type: 'bill.issued', title: 'x' },
           }),
         ),
-      ).rejects.toThrow(/row-level security/);
+      ).rejects.toThrow(/permission denied/);
     });
   });
 
@@ -448,9 +449,10 @@ describe('V11: notifications, preferences, push subscriptions & outbox atomicity
   describe('transactional outbox rollback atomicity', () => {
     it('rolls back both notification and outbox rows when the transaction fails', async () => {
       const org = await makeOrg();
+      const workerDb: Db = createPrisma(workerUrl()); // V16: only the worker creates notifications
 
       await expect(
-        ctx.prisma.$tx({ orgId: org.id, userId: org.landlordUserId, role: 'landlord' }, async (tx) => {
+        workerDb.$tx({ orgId: org.id, userId: org.landlordUserId, role: 'landlord' }, async (tx) => {
           await tx.notification.create({
             data: {
               orgId: org.id,
@@ -476,6 +478,7 @@ describe('V11: notifications, preferences, push subscriptions & outbox atomicity
       const outboxRows = await q(`select id from outbox where org_id = $1`, [org.id]);
       expect(notifRows).toHaveLength(0);
       expect(outboxRows).toHaveLength(0);
+      await workerDb.$disconnect();
     });
   });
 });

@@ -431,3 +431,33 @@ describe('FilesService & detectMime & processImage', () => {
     });
   });
 });
+
+describe('V16 M2: decompression bomb', () => {
+  it('rejects a 16000x16000 PNG (256 Mpx, tiny on the wire) as 415 UNSUPPORTED_MEDIA_TYPE instead of decoding it', async () => {
+    // One flat colour: compresses to a few hundred KB, but decodes to 768 MB of RGB.
+    const bomb = await sharp({
+      create: { width: 16000, height: 16000, channels: 3, background: { r: 10, g: 20, b: 30 } },
+    })
+      .png({ compressionLevel: 9 })
+      .toBuffer();
+    expect(bomb.length).toBeLessThan(5 * 1024 * 1024);
+
+    const err = await processImage(bomb).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).status).toBe(415);
+    expect((err as ApiError).code).toBe('UNSUPPORTED_MEDIA_TYPE');
+  }, 120_000);
+
+  it('still accepts a normal large-ish image (4000x3000) under the 40 Mpx cap', async () => {
+    const big = await sharp({
+      create: { width: 4000, height: 3000, channels: 3, background: { r: 200, g: 100, b: 50 } },
+    })
+      .jpeg()
+      .toBuffer();
+    const out = await processImage(big);
+    expect(out.mime).toBe('image/jpeg');
+  }, 60_000);
+});
