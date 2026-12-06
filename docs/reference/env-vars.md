@@ -49,12 +49,13 @@ An empty string counts as "not set" for every optional variable (`emptyToUndefin
 
 These make unsafe combinations impossible to start, instead of something to remember:
 
-| Rule                                                                  | Why                                                       |
-| --------------------------------------------------------------------- | --------------------------------------------------------- |
-| `SSLCOMMERZ_SANDBOX` must be `true` in every environment              | The project only ever talks to the sandbox gateway.       |
-| `PAYMENTS_MOCK=true` is refused when `APP_ENV` is `staging` or `prod` | A fake gateway must never run where real people pay.      |
-| `CLOCK_OVERRIDE` is refused unless `APP_ENV` is `dev` or `test`       | A frozen clock in production would corrupt billing dates. |
-| `COOKIE_SECURE` must be `true` when `APP_ENV` is `staging` or `prod`  | Session cookies must only travel over HTTPS.              |
+| Rule                                                                                                                                                                                | Why                                                                             |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `SSLCOMMERZ_SANDBOX` must be `true` in every environment                                                                                                                            | The project only ever talks to the sandbox gateway.                             |
+| `PAYMENTS_MOCK=true` is refused when `APP_ENV` is `staging` or `prod`                                                                                                               | A fake gateway must never run where real people pay.                            |
+| `CLOCK_OVERRIDE` is refused unless `APP_ENV` is `dev` or `test`                                                                                                                     | A frozen clock in production would corrupt billing dates.                       |
+| `COOKIE_SECURE` must be `true` when `APP_ENV` is `staging` or `prod`                                                                                                                | Session cookies must only travel over HTTPS.                                    |
+| `JWT_SECRET` and `STORAGE_URL_SECRET` must be set (and differ from the dev values) when `APP_ENV` is `staging` or `prod`; only `dev`/`test` fall back to a built-in dev value (V16) | A forgotten secret must stop the start, never silently become a public default. |
 
 Each rule has a test in `apps/api/src/config/env.test.ts`.
 

@@ -12,6 +12,7 @@ import type { Redis } from '../../config/redis';
 import { validate } from '../../middleware/validate';
 import { createRequireUser } from '../../middleware/auth';
 import { createRateLimiters } from '../../middleware/rateLimit';
+import { createMailLimiter } from '../../lib/mailLimiter';
 import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
 
@@ -23,7 +24,7 @@ export interface AuthRouteDeps {
 
 export function createAuthRoutes(deps: AuthRouteDeps): Router {
   const router = Router();
-  const authService = new AuthService(deps.prisma, deps.env);
+  const authService = new AuthService(deps.prisma, deps.env, createMailLimiter(deps.redis));
   const controller = new AuthController(authService);
   const requireUser = createRequireUser(deps.prisma, deps.env);
   const rateLimiters = createRateLimiters(deps.redis);

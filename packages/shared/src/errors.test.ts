@@ -42,6 +42,7 @@ describe('ErrorCode', () => {
       READING_LOWER_THAN_PREVIOUS: 400,
       DUPLICATE_REFERENCE: 409,
       INVALID_TRANSITION: 409,
+      EMAIL_NOT_VERIFIED: 403,
     });
   });
 

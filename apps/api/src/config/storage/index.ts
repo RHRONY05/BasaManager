@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { v2 as cloudinary } from 'cloudinary';
-import { env } from '../env.js';
+import { env, DEV_STORAGE_URL_SECRET } from '../env.js';
 import { clock } from '../../lib/clock.js';
 
 function isNotFoundError(err: unknown): boolean {
@@ -84,7 +84,7 @@ class LocalStorageDriver implements StorageDriver {
       if (appEnv === 'staging' || appEnv === 'prod') {
         throw new Error('STORAGE_URL_SECRET or JWT_SECRET must be configured in production/staging');
       }
-      return 'local-storage-secret-dev-only';
+      return DEV_STORAGE_URL_SECRET;
     }
     return secret;
   }

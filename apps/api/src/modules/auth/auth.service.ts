@@ -20,7 +20,7 @@ import {
   generateCsrfToken,
   signAccessToken,
 } from '../../lib/tokens';
-import { setAuthCookies, clearAuthCookies, COOKIE_REFRESH_NAME } from '../../lib/cookies';
+import { setAuthCookies, clearAuthCookies, COOKIE_REFRESH_NAME, COOKIE_CSRF_NAME } from '../../lib/cookies';
 import { generateSlug } from '../../lib/slug';
 import { deliverOutboxNow } from '../../config/mailer';
 import { emitSessionRevoked } from '../../realtime/emit';
@@ -29,6 +29,7 @@ import { findInvitationByTokenHash } from '../../config/db';
 import { createLogger } from '../../lib/logger';
 import { linkTenantToLease } from '../leases/lease-activation';
 import { verifyUserPasswordWithLockout } from './auth.helpers';
+import { unlimitedMail, type MailLimiter } from '../../lib/mailLimiter';
 
 const logger = createLogger({ level: 'info' });
 
@@ -36,11 +37,14 @@ export class AuthService {
   constructor(
     private readonly prisma: Db,
     private readonly env: Env,
+    /** Per-recipient mail budget (V16 M1); routes pass the Redis one. */
+    private readonly mailLimiter: MailLimiter = unlimitedMail,
   ) {}
 
   /**
    * Registers a new landlord account, creates organization & membership, issues verification email.
-   * If email is taken, returns identical response without creating anything or setting cookies.
+   * If the email is taken, answers the same 200 body after the same argon2 work and sets the same CSRF cookie,
+   * but creates nothing and sets no session cookies (V16 L1: the one remaining difference, 04-API.md).
    */
   async signup(data: SignupRequest, req: Request, res: Response) {
     validatePassword(data.password, 'password');
@@ -50,14 +54,19 @@ export class AuthService {
       where: { email },
     });
 
+    // Hash before the branch so a taken email costs the same time as a new one.
+    const passwordHash = await hashPassword(data.password);
+
     if (existing) {
-      // Prevent user enumeration: identical success response, no session cookie
+      // Prevent user enumeration: identical success response, no session
+      this.setCsrfOnlyCookie(res);
       return { message: 'Check your email to verify your account' };
     }
 
     const userId = randomUUID();
     const orgId = randomUUID();
-    const passwordHash = await hashPassword(data.password);
+    // A taken mail budget skips the mail only; the account is still created (V16 M1).
+    const sendMail = await this.mailLimiter.allow(email);
     const now = clock.now();
     const verifyToken = generateRandomToken(32);
 
@@ -105,19 +114,21 @@ export class AuthService {
             },
           });
 
-          await tx.outboxMessage.createMany({
-            data: [
-              {
-                orgId,
-                type: 'user.verify_email',
-                payload: {
-                  userId,
-                  email,
-                  token: verifyToken,
+          if (sendMail) {
+            await tx.outboxMessage.createMany({
+              data: [
+                {
+                  orgId,
+                  type: 'user.verify_email',
+                  payload: {
+                    userId,
+                    email,
+                    token: verifyToken,
+                  },
                 },
-              },
-            ],
-          });
+              ],
+            });
+          }
         });
         registered = true;
         break;
@@ -133,6 +144,7 @@ export class AuthService {
           // If a user with this email already exists, it's an email conflict
           const existingUser = await this.prisma.user.findFirst({ where: { email } });
           if (existingUser) {
+            this.setCsrfOnlyCookie(res);
             return { message: 'Check your email to verify your account' };
           }
 
@@ -149,12 +161,14 @@ export class AuthService {
       throw ApiError.internal('Failed to create organization due to slug collision');
     }
 
-    await deliverOutboxNow([
-      {
-        type: 'user.verify_email',
-        payload: { userId, email, token: verifyToken },
-      },
-    ]);
+    if (sendMail) {
+      await deliverOutboxNow([
+        {
+          type: 'user.verify_email',
+          payload: { userId, email, token: verifyToken },
+        },
+      ]);
+    }
 
     // Create session family for initial sign-in
     const familyId = randomUUID();
@@ -178,6 +192,17 @@ export class AuthService {
     setAuthCookies(res, this.env, { accessToken, refreshToken, csrfToken });
 
     return { message: 'Check your email to verify your account' };
+  }
+
+  /** The duplicate-signup answer sets the CSRF cookie a real signup sets; never a session (no bm_at / bm_rt). */
+  private setCsrfOnlyCookie(res: Response): void {
+    res.cookie(COOKIE_CSRF_NAME, generateCsrfToken(), {
+      httpOnly: false,
+      secure: this.env.COOKIE_SECURE,
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 30 * 24 * 3600 * 1000,
+    });
   }
 
   /**
@@ -214,6 +239,10 @@ export class AuthService {
    * Resends verification email to the current logged-in user.
    */
   async resendVerification(userId: string, email: string) {
+    // Over the per-recipient budget: same answer, no token and no mail (V16 M1).
+    if (!(await this.mailLimiter.allow(email))) {
+      return { sent: true };
+    }
     const token = generateRandomToken(32);
     const now = clock.now();
 
@@ -515,6 +544,8 @@ export class AuthService {
 
     if (user && !user.deletedAt) {
       void (async () => {
+        // Over the per-recipient budget: the answer below is unchanged, only the mail is skipped (V16 M1).
+        if (!(await this.mailLimiter.allow(user.email))) return;
         const token = generateRandomToken(32);
         const now = clock.now();
 

@@ -8,6 +8,7 @@ import { ApiError } from '../../lib/ApiError';
 import { clock } from '../../lib/clock';
 import { hashPassword, verifyPassword, validatePassword } from '../../lib/passwords';
 import { emitSessionRevoked } from '../../realtime/emit';
+import { verifyUserPasswordWithLockout } from '../auth/auth.helpers';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -96,13 +97,17 @@ export class UsersService {
       throw new ApiError(ErrorCode.INVALID_CREDENTIALS, 'Invalid current password');
     }
 
-    const isValid = await verifyPassword(user.passwordHash, data.currentPassword);
-    if (!isValid) {
-      throw new ApiError(ErrorCode.INVALID_CREDENTIALS, 'Invalid current password');
-    }
+    // V16 L3: the same counter and 15-minute lock as login, so a stolen session cannot guess the password.
+    const now = clock.now();
+    await verifyUserPasswordWithLockout(
+      this.prisma,
+      user,
+      data.currentPassword,
+      now,
+      'Invalid current password',
+    );
 
     const newPasswordHash = await hashPassword(data.newPassword);
-    const now = clock.now();
 
     await this.prisma.user.update({
       where: { id: userId },

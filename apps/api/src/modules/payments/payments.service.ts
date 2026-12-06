@@ -59,6 +59,32 @@ export class PaymentsService {
     `;
   }
 
+  /**
+   * A proof file may back exactly one payment, and only the person who uploaded it may attach it (V16 M3).
+   * Locks the file row first, so two parallel payments with the same proof are serialised: the second one
+   * sees the first one's payment and gets 409. Unknown file (or another org's) stays 404.
+   */
+  private async assertProofUsable(tx: Tx, ctx: PaymentContext, fileId: string): Promise<void> {
+    await this.lockProofFile(tx, ctx.orgId, fileId);
+    const file = await tx.file.findFirst({
+      where: { id: fileId, orgId: ctx.orgId, kind: 'payment_proof', deletedAt: null },
+      select: { uploadedBy: true },
+    });
+    if (!file) {
+      throw ApiError.notFound('Proof file not found');
+    }
+    if (file.uploadedBy !== ctx.userId) {
+      throw ApiError.conflict('This proof was uploaded by someone else. Upload your own proof.');
+    }
+    const linked = await tx.payment.findFirst({
+      where: { orgId: ctx.orgId, proofFileId: fileId },
+      select: { id: true },
+    });
+    if (linked) {
+      throw ApiError.conflict('This proof is already attached to another payment.');
+    }
+  }
+
   private getTenantCtx(ctx: PaymentContext) {
     return {
       orgId: ctx.orgId,
@@ -111,19 +137,7 @@ export class PaymentsService {
       }
 
       if (input.proofFileId) {
-        await this.lockProofFile(tx, ctx.orgId, input.proofFileId);
-        const file = await tx.file.findFirst({
-          where: {
-            id: input.proofFileId,
-            orgId: ctx.orgId,
-            kind: 'payment_proof',
-            uploadedBy: ctx.userId,
-            deletedAt: null,
-          },
-        });
-        if (!file) {
-          throw ApiError.notFound('Proof file not found');
-        }
+        await this.assertProofUsable(tx, ctx, input.proofFileId);
       }
 
       let p;
@@ -225,18 +239,7 @@ export class PaymentsService {
       }
 
       if (input.proofFileId) {
-        await this.lockProofFile(tx, ctx.orgId, input.proofFileId);
-        const file = await tx.file.findFirst({
-          where: {
-            id: input.proofFileId,
-            orgId: ctx.orgId,
-            kind: 'payment_proof',
-            deletedAt: null,
-          },
-        });
-        if (!file) {
-          throw ApiError.notFound('Proof file not found');
-        }
+        await this.assertProofUsable(tx, ctx, input.proofFileId);
       }
 
       // Lock lease row

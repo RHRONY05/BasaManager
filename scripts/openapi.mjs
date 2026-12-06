@@ -248,8 +248,9 @@ registry.registerPath({
   responses: {
     201: { description: 'Invitation created.' },
     400: errorResponse('Validation failed'),
-    403: errorResponse('Forbidden'),
+    403: errorResponse('Not the landlord (FORBIDDEN), or email not verified yet (EMAIL_NOT_VERIFIED)'),
     409: errorResponse('Active invitation exists'),
+    429: errorResponse('More than 50 staff invites in 24 hours for this organisation (RATE_LIMITED)'),
   },
 });
 
@@ -299,7 +300,7 @@ registry.registerPath({
   responses: {
     201: { description: 'Building created.', content: json(buildingResponseSchema) },
     400: errorResponse('Validation failed'),
-    403: errorResponse('Forbidden'),
+    403: errorResponse('Not the landlord (FORBIDDEN), or email not verified yet (EMAIL_NOT_VERIFIED)'),
   },
 });
 
@@ -423,7 +424,7 @@ registry.registerPath({
   responses: {
     201: { description: 'Lease created.', content: json(singleLeaseResponseSchema) },
     400: errorResponse('Validation failed'),
-    403: errorResponse('Forbidden'),
+    403: errorResponse('Not the landlord (FORBIDDEN), or email not verified yet (EMAIL_NOT_VERIFIED)'),
     404: errorResponse('Unit not found'),
     409: errorResponse('Unit already has active or pending lease'),
   },
@@ -478,7 +479,7 @@ registry.registerPath({
   summary: 'Resend tenant invite (Landlord only)',
   responses: {
     200: { description: 'Invite resent.' },
-    403: errorResponse('Forbidden'),
+    403: errorResponse('Not the landlord (FORBIDDEN), or email not verified yet (EMAIL_NOT_VERIFIED)'),
     404: errorResponse('Lease not found'),
     409: errorResponse('Lease is no longer pending'),
   },
@@ -550,7 +551,7 @@ registry.registerPath({
   },
   responses: {
     200: { description: 'Account deleted.', content: json(deleteAccountResponseSchema) },
-    400: errorResponse('Confirmation missing'),
+    400: errorResponse('Confirmation missing, or password over 256 characters'),
     401: errorResponse('Wrong password'),
     409: errorResponse('Landlord must transfer the organisation first'),
   },
@@ -1093,7 +1094,7 @@ registry.registerPath({
     401: errorResponse('Unauthenticated'),
     403: errorResponse('Role may not upload this kind'),
     413: errorResponse('File exceeds 5 MB (PAYLOAD_TOO_LARGE)'),
-    415: errorResponse('Not a PDF, JPEG or PNG (UNSUPPORTED_MEDIA_TYPE)'),
+    415: errorResponse('Not a PDF, JPEG or PNG, or an image over 40 megapixels (UNSUPPORTED_MEDIA_TYPE)'),
     429: errorResponse('Too many uploads (RATE_LIMITED)'),
   },
 });

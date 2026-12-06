@@ -106,7 +106,9 @@ describe('AuthService unit tests', () => {
       );
       expect(res.message).toContain('Check your email');
       expect(mockDb.user.create).not.toHaveBeenCalled();
-      expect(mockRes.cookie).not.toHaveBeenCalled();
+      // V16 L1: same CSRF cookie as a real signup, but never a session cookie
+      const names = (mockRes.cookie.mock.calls as unknown[][]).map((c) => c[0]);
+      expect(names).toEqual(['bm_csrf']);
     });
 
     it('creates user, org, membership, token, outbox, and sets auth cookies on fresh email', async () => {

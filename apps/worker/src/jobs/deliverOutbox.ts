@@ -535,9 +535,10 @@ async function resolveDeliveryPlan(
       }
       const recipients: RecipientTarget[] = userId || email ? [{ userId, email, fullName }] : [];
       const reason = asString(payload.reason);
+      const locked = asString(payload.alert) === 'account_locked';
       return {
         recipients,
-        title: 'Security alert: Session revoked',
+        title: locked ? 'Security alert: Account locked' : 'Security alert: Session revoked',
         body: reason ?? 'A security event occurred on your account. Recent sessions may have been revoked.',
         link: '/account',
         emailPayload: { ...payload, email },

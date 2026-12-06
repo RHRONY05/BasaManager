@@ -257,14 +257,14 @@ describe('InvitesService.accept (existing user account)', () => {
     isPlatformAdmin: false,
   };
 
-  it('rejects an existing user whose account is locked', async () => {
+  it('rejects an existing user whose account is locked (V16 L1: as a wrong password, no lock hint)', async () => {
     const lockedUser = {
       ...existingUserRecord,
       lockedUntil: new Date(Date.now() + 600000),
     };
     const { db } = mkDb(row(), { existingUser: lockedUser });
     await expect(new InvitesService(db, env).accept('t', goodBody, undefined, req, mkRes())).rejects.toThrow(
-      /Account locked/,
+      /Invalid email or password/,
     );
   });
 

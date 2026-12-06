@@ -53,6 +53,21 @@ export function renderEmail(
     }
 
     case 'user.security_alert': {
+      if (payload.alert === 'account_locked') {
+        return {
+          to: email,
+          subject: 'Security alert: Account locked - BasaManager',
+          text: `Security Alert: someone entered a wrong password for your BasaManager account 5 times in a row, so the account is locked for 15 minutes. Nobody can sign in during the lock, not even with the right password. If this was not you, change your password once the lock ends.`,
+          html: `
+          <div style="font-family: sans-serif; line-height: 1.5; color: #333;">
+            <h2 style="color: #dc2626;">Security Alert: Account Locked</h2>
+            <p>Someone entered a wrong password for your account 5 times in a row, so it is locked for 15 minutes.</p>
+            <p>Nobody can sign in during the lock, not even with the right password.</p>
+            <p>If this was not you, change your password once the lock ends.</p>
+          </div>
+        `,
+        };
+      }
       return {
         to: email,
         subject: 'Security alert: Session revoked - BasaManager',

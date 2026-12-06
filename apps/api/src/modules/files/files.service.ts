@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import sharp from 'sharp';
 import { fileTypeFromBuffer } from 'file-type';
 import type { Db, Tx, MembershipRole } from '../../config/db.js';
-import { env } from '../../config/env.js';
+import { env, DEV_STORAGE_URL_SECRET } from '../../config/env.js';
 import { clock } from '../../lib/clock.js';
 import { ApiError } from '../../lib/ApiError.js';
 import { ErrorCode } from '@bm/shared/errors';
@@ -52,6 +52,13 @@ export async function detectMime(
   throw new ApiError(ErrorCode.UNSUPPORTED_MEDIA_TYPE, 'Unsupported file type');
 }
 
+/** Largest image we decode (V16 M2): 40 Mpx covers any phone photo; bigger is a decompression bomb. */
+export const MAX_INPUT_PIXELS = 40_000_000;
+const SHARP_INPUT = { limitInputPixels: MAX_INPUT_PIXELS, sequentialRead: true } as const;
+
+// One image decode at a time per process: a burst of uploads cannot multiply libvips memory use.
+sharp.concurrency(1);
+
 export async function processImage(buffer: Buffer): Promise<{
   processedBuffer: Buffer;
   thumbBuffer: Buffer;
@@ -60,11 +67,13 @@ export async function processImage(buffer: Buffer): Promise<{
 }> {
   try {
     // auto-rotate based on EXIF orientation, resize max 2000px, strips EXIF metadata
-    const pipeline = sharp(buffer)
+    const metadata = await sharp(buffer, SHARP_INPUT).metadata();
+    if ((metadata.width ?? 0) * (metadata.height ?? 0) > MAX_INPUT_PIXELS) {
+      throw new ApiError(ErrorCode.UNSUPPORTED_MEDIA_TYPE, 'Image is too large (pixel limit)');
+    }
+    const pipeline = sharp(buffer, SHARP_INPUT)
       .rotate()
       .resize({ width: 2000, height: 2000, fit: 'inside', withoutEnlargement: true });
-
-    const metadata = await sharp(buffer).metadata();
     const format = metadata.format === 'png' ? 'png' : metadata.format === 'webp' ? 'webp' : 'jpeg';
 
     let processedBuffer: Buffer;
@@ -77,7 +86,7 @@ export async function processImage(buffer: Buffer): Promise<{
     }
 
     // 400px thumbnail
-    const thumbPipeline = sharp(processedBuffer).resize({
+    const thumbPipeline = sharp(processedBuffer, SHARP_INPUT).resize({
       width: 400,
       height: 400,
       fit: 'inside',
@@ -475,7 +484,7 @@ export class FilesService {
       throw ApiError.forbidden('Signed URL expired');
     }
 
-    const secret = env.STORAGE_URL_SECRET || env.JWT_SECRET || 'local-storage-secret-dev-only';
+    const secret = env.STORAGE_URL_SECRET || env.JWT_SECRET || DEV_STORAGE_URL_SECRET;
     const variant = params.variant === 'thumb' ? 'thumb' : undefined;
 
     if (!verifyLocalSignature(params.fileId, expNum, params.sig, secret, variant)) {

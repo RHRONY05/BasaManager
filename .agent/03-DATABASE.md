@@ -103,6 +103,7 @@ The architect owns this file and the schema; implementers never change the schem
 | `20261204000100_outbox_reminder_dedupe` | Partial unique index `outbox_reminder_dedupe` on `outbox ((payload->>'dedupeKey')) WHERE payload ? 'dedupeKey'` enforcing idempotent reminder inserts with `ON CONFLICT DO NOTHING` |
 | `20261204000200_outbox_settle_stale_legacy` | One-off deploy cutover: marks stale `pending` outbox rows older than 24 hours (`created_at < now() - interval '24 hours'`) as `done` so the initial V11 worker deploy does not flood users with old backlog notifications |
 | `20261206000100_credit_entry_note` | `credit_entries.note text null`: the reason on the ledger rows the move-out settlement writes (V15 review 1, Rule 7) |
+| `20261207000000_notifications_app_grants` | `bm_app` loses `insert`/`delete` on `notifications` and keeps `update` only on `read_at`, `updated_at` (V16 security review): the worker creates notifications, nothing deletes them |
 
 All expand-only. Staging/prod run `prisma migrate deploy`. Tests build a fresh database per run (09).
 
@@ -110,7 +111,7 @@ All expand-only. Staging/prod run `prisma migrate deploy`. Tests build a fresh d
 | Role | Used by | Rights |
 |---|---|---|
 | `bm_owner` | migrations only | owns all tables, incl. Prisma's `_prisma_migrations` (bm_app/bm_worker: no rights on it; bm_readonly: `select`) |
-| `bm_app` | API | `select/insert/update/delete` on tables, `NOBYPASSRLS`. No `delete` grant on `payments`, `bill_lines`, `payment_allocations`, `receipts`, `maintenance_events`, `credit_entries` (history is never deleted directly by bm_app; Rule 6 voiding removes allocations and overpayment credit via `app_void_payment` SECURITY DEFINER). On `outbox` only `insert` (no select/update/delete). On the admin views only `select` |
+| `bm_app` | API | `select/insert/update/delete` on tables, `NOBYPASSRLS`. No `delete` grant on `payments`, `bill_lines`, `payment_allocations`, `receipts`, `maintenance_events`, `credit_entries` (history is never deleted directly by bm_app; Rule 6 voiding removes allocations and overpayment credit via `app_void_payment` SECURITY DEFINER). On `outbox` only `insert` (no select/update/delete). On `notifications` only `select` + `update (read_at, updated_at)` (no insert/delete: the worker creates them, nothing deletes them; migration 20261207000000, V16). On the admin views only `select` |
 | `bm_worker` | worker | same grants as `bm_app` (incl. no `delete` on history) + full access to `outbox` + `BYPASSRLS` |
 | `bm_readonly` | `db-docs`, backups verification | `select` only (RLS still applies: it sees no org rows) |
 
@@ -204,6 +205,7 @@ create policy own_rows on notifications
   with check (user_id = nullif(current_setting('app.user_id', true), '')::uuid);
 create policy insert_own_org on notifications as restrictive for insert
   with check (org_id is null or org_id = nullif(current_setting('app.org_id', true), '')::uuid);
+-- (since V16 bm_app has no INSERT grant on notifications at all, so insert_own_org guards only roles that do)
 -- memberships: with NO org context, a signed-in user may READ their own memberships in every org
 -- (OR-ed with org_isolation; inside org A only A's rows are visible)
 create policy own_memberships on memberships for select

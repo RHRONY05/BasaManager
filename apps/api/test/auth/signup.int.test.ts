@@ -225,7 +225,7 @@ describe('auth: signup and email verification (A1)', () => {
     expect(res.body.error.code).toBe(ErrorCode.VALIDATION_FAILED);
   });
 
-  it('resend-verification needs a session, sends a new mail, and is limited to 3 per hour', async () => {
+  it('resend-verification needs a session, sends a new mail, and is limited to 3 per hour (per user; mails: 3 per address per hour)', async () => {
     const anon = await newAgent(ctx).post('/api/auth/resend-verification');
     expect(anon.status).toBe(401);
     expect(anon.body.error.code).toBe(ErrorCode.UNAUTHENTICATED);
@@ -236,16 +236,18 @@ describe('auth: signup and email verification (A1)', () => {
     syncCsrf(agent);
     await latestMailTo(email, { subject: /verify/i });
 
+    // V16 M1: the per-recipient mail budget (3/hour) counts the signup mail, so the 3rd resend is answered
+    // 200 like the others but sends nothing (security-v16.int.test.ts covers the silent skip).
     for (let i = 1; i <= 3; i++) {
       const r = await agent.post('/api/auth/resend-verification');
       expect(r.status).toBe(200);
-      await latestMailTo(email, { subject: /verify/i, minCount: i + 1 });
+      if (i < 3) await latestMailTo(email, { subject: /verify/i, minCount: i + 1 });
     }
-    expect(await mailCount(email, /verify/i)).toBe(4);
+    expect(await mailCount(email, /verify/i)).toBe(3);
 
     const fourth = await agent.post('/api/auth/resend-verification');
     expect(fourth.status).toBe(429);
     expect(fourth.body.error.code).toBe(ErrorCode.RATE_LIMITED);
-    expect(await mailCount(email, /verify/i)).toBe(4);
+    expect(await mailCount(email, /verify/i)).toBe(3);
   });
 });

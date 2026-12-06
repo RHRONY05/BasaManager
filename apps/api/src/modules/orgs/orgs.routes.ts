@@ -11,8 +11,9 @@ import type { Env } from '../../config/env';
 import type { Redis } from '../../config/redis';
 import { createRateLimiters } from '../../middleware/rateLimit';
 import { validate } from '../../middleware/validate';
-import { createRequireUser } from '../../middleware/auth';
+import { createRequireUser, requireVerifiedEmail } from '../../middleware/auth';
 import { createRequireMembership, requireRole } from '../../middleware/org';
+import { createMailLimiter } from '../../lib/mailLimiter';
 import { OrgsService } from './orgs.service';
 import { OrgsController } from './orgs.controller';
 
@@ -24,7 +25,7 @@ export interface OrgsRouteDeps {
 
 export function createOrgsRoutes(deps: OrgsRouteDeps): Router {
   const router = Router();
-  const service = new OrgsService(deps.prisma);
+  const service = new OrgsService(deps.prisma, createMailLimiter(deps.redis));
   const controller = new OrgsController(service);
   const rateLimiters = createRateLimiters(deps.redis);
   const requireUser = createRequireUser(deps.prisma, deps.env);
@@ -69,6 +70,7 @@ export function createOrgsRoutes(deps: OrgsRouteDeps): Router {
   router.post(
     '/invites',
     requireRole('landlord'),
+    requireVerifiedEmail,
     validate({ body: inviteCaretakerRequestSchema }),
     controller.inviteCaretaker,
   );

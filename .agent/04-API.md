@@ -15,9 +15,11 @@ in CI, so docs and code can't drift.
   `PAYLOAD_TOO_LARGE` 413 (JSON body over 100 kB; malformed JSON and any other client-caused 4xx such as a bad `%` path or unsupported charset are `VALIDATION_FAILED`) ·
   `ORG_SUSPENDED` 423 · `INTERNAL` 500.
 - Specific codes (one code → one status, `errorStatus` in `errors.ts`): `TOKEN_INVALID` 400 ·
-  `INVALID_CREDENTIALS` 401 · `ACCOUNT_LOCKED` 423 · `SESSION_REVOKED` 401 · `INVITE_EMAIL_MISMATCH` 403 ·
+  `INVALID_CREDENTIALS` 401 · `ACCOUNT_LOCKED` 423 (kept in `ErrorCode` but no route returns it since V16:
+  a locked account answers `INVALID_CREDENTIALS`) · `SESSION_REVOKED` 401 · `INVITE_EMAIL_MISMATCH` 403 ·
   `LANDLORD_MUST_TRANSFER` 409 · `READING_REQUIRED` 409 · `READING_LOWER_THAN_PREVIOUS` 400 (with a
-  `details` entry for `reading`) · `DUPLICATE_REFERENCE` 409 · `INVALID_TRANSITION` 409 · `UNSUPPORTED_MEDIA_TYPE` 415. Where a route
+  `details` entry for `reading`) · `DUPLICATE_REFERENCE` 409 · `INVALID_TRANSITION` 409 · `UNSUPPORTED_MEDIA_TYPE` 415 · `EMAIL_NOT_VERIFIED` 403 (V16: the
+  signed-in user's email is not verified yet; see "Verified email" below). Where a route
   below says "`CONFLICT` `X`", the response code is `X` with status 409. Adding a code = add it to
   `ErrorCode` and `errorStatus` and to this list.
 - Clients branch on `error.code`, never on the status (several codes share 401). The web client tries
@@ -35,26 +37,43 @@ in CI, so docs and code can't drift.
 - Mutations are idempotent where the table says so; clients may send `Idempotency-Key` on payment and
   bill-issue routes (stored 24 h in Redis; a repeat returns the first response).
 - Every unsafe method needs the CSRF header (see 02).
+- **Passwords** (V16 L4): every password field (`signup`, `login`, `reset-password`, `invites/:token/accept`,
+  `me/change-password`, `DELETE /me`) is at most **256 characters**; longer is `VALIDATION_FAILED` before any
+  argon2 work or token check.
+- **Verified email** (V16 M1, 01 A1): `POST /buildings`, `POST /leases`, `POST /leases/:id/resend-invite` and
+  `POST /org/invites` answer **403 `EMAIL_NOT_VERIFIED`** while the signed-in user's email is unverified
+  (`requireVerifiedEmail`, after the role check; nothing is created). Reading stays open.
+- **Mail limits** (V16 M1): the mails anyone can trigger (verification on signup and resend, password reset,
+  staff invites, tenant invites on lease create and resend) are capped at **3 per recipient address per hour**
+  (Redis `rl:mail:<sha256(email)>`). Over the cap the mail is skipped **silently**: the response is exactly the
+  normal one, the account / invite / lease is still created, no outbox row is written.
+- **Login lockout** (V16 L1): 5 wrong passwords in a row lock the account for 15 minutes (`users.failed_login_count`,
+  `locked_until`). While locked, every attempt (even with the right password) answers the **same 401
+  `INVALID_CREDENTIALS`** with the same message as a wrong password, after the same argon2 work, so the response
+  never tells whether an email exists or is locked. The attempt that starts the lock queues one
+  `user.security_alert` (payload `alert: 'account_locked'`, "Account locked" email) to the account owner.
+  `POST /me/change-password` and the existing-user branch of `POST /invites/:token/accept` use the same counter
+  and lock.
 
 ## Auth & account — `/api/auth`, `/api/me`
 | Method & path | Auth | Input | Behaviour | Errors |
 |---|---|---|---|---|
-| `POST /auth/signup` | public | `{email, password, fullName, orgName}` | Creates user + org + landlord membership in one tx; sends verify email; signs in. Returns 200 even if email already exists (no account enumeration; email is not sent) | Weak password |
+| `POST /auth/signup` | public | `{email, password, fullName, orgName}` | Creates user + org + landlord membership in one tx; sends verify email (mail limit); signs in. Returns the same 200 body even if the email already exists (no account enumeration): same argon2 work and the same `bm_csrf` cookie, but nothing is created, no email is sent and **no session cookies** (`bm_at` / `bm_rt`) are set: that missing session is the one difference left (a new session would sign the caller into someone else's account) | Weak password |
 | `POST /auth/verify-email` | public | `{token}` | Marks verified | `TOKEN_INVALID` (expired/used/unknown, one code for all) |
-| `POST /auth/resend-verification` | user | — | Max 3 per hour | `RATE_LIMITED` |
-| `POST /auth/login` | public | `{email, password}` | argon2 verify; on success new session family + cookies; resets fail count | `INVALID_CREDENTIALS` (same for unknown email), `ACCOUNT_LOCKED` after 5 fails (15 min), `RATE_LIMITED` (10/min/IP) |
+| `POST /auth/resend-verification` | user | — | Max 3 per hour per user (`RATE_LIMITED`); the mail also counts against the per-address mail limit (signup mail included), over it the answer is still 200 and nothing is sent | `RATE_LIMITED` |
+| `POST /auth/login` | public | `{email, password}` | argon2 verify; on success new session family + cookies; resets fail count. Lockout: see "Login lockout" above | `INVALID_CREDENTIALS` (same for unknown email, deleted account and a locked account), `RATE_LIMITED` (10/min/IP) |
 | `POST /auth/refresh` | refresh cookie | — | Rotate refresh, new access | `SESSION_REVOKED` (reuse detected → whole family revoked) |
 | `POST /auth/logout` | user | — | Revoke current session, clear cookies | — |
 | `POST /auth/logout-all` | user | — | Revoke all sessions, disconnect sockets | — |
-| `POST /auth/forgot-password` | public | `{email}` | Always 200; email only if the user exists | `RATE_LIMITED` |
+| `POST /auth/forgot-password` | public | `{email}` | Always 200 with the same body; email only if the user exists and the address is under its mail limit | `RATE_LIMITED` |
 | `POST /auth/reset-password` | public | `{token, password}` | Sets password, revokes **all** sessions, signs in on this device | `TOKEN_INVALID` |
 | `GET /auth/google/start` | public | `?invite=<token>` optional | Redirect to Google with state + PKCE | — |
 | `GET /auth/google/callback` | public | code, state | Link / create / accept invite; redirect to app | redirect to `/login?error=google_failed` |
 | `GET /invites/:token` | public | — | Invite preview: org name, role, inviter, email (masked), `emailMatchesCurrentUser`, `userExists` | `TOKEN_INVALID` |
-| `POST /invites/:token/accept` | public or user | `{password?, fullName?}` | New user: create + verify (email proven by the link) + membership. Existing user: verify password + login protections (lockout, active account) + join membership. Signed-in user: email must match | `INVITE_EMAIL_MISMATCH`, `TOKEN_INVALID`, `CONFLICT`, `ACCOUNT_LOCKED` |
+| `POST /invites/:token/accept` | public or user | `{password?, fullName?}` | New user: create + verify (email proven by the link) + membership. Existing user: verify password + login protections (lockout, active account) + join membership. Signed-in user: email must match | `INVITE_EMAIL_MISMATCH`, `TOKEN_INVALID`, `CONFLICT`, `INVALID_CREDENTIALS` (also while locked) |
 | `GET /me` | user | — | `{user, memberships:[{membershipId, orgId, orgName, role, status}]}` | — |
 | `PATCH /me` | user | `{fullName?, phone?}` | | |
-| `POST /me/change-password` | user | `{currentPassword, newPassword}` | Revokes other sessions | `INVALID_CREDENTIALS` |
+| `POST /me/change-password` | user | `{currentPassword, newPassword}` | Revokes other sessions. A wrong `currentPassword` counts toward the login lockout; while locked every attempt is `INVALID_CREDENTIALS` and nothing changes. Per-IP `authSensitive` limit (30/min) | `INVALID_CREDENTIALS`, `RATE_LIMITED` |
 | `DELETE /me` | user | `{password, confirmation:'DELETE'}` (V15: a Google-only account first sets a password via "Forgot password") | A8 deletion flow (03); order: confirmation 400 → password 401 → org owner 409 | `LANDLORD_MUST_TRANSFER` |
 | `GET /me/sessions` · `DELETE /me/sessions/:id` | user | | List devices / revoke one | |
 | `GET /public-config` | public | | `{appEnv, sentryDsn, vapidPublicKey}` | |
@@ -64,7 +83,7 @@ in CI, so docs and code can't drift.
 |---|---|---|
 | `GET /org` · `PATCH /org` | L (C,T read name) | name |
 | `GET /org/members` | L | members with role, status, buildings |
-| `POST /org/invites` | L | `{email, role:'caretaker', buildingIds}` (tenant invites go through leases) → email. `CONFLICT` if an open invite exists |
+| `POST /org/invites` | L (verified email) | `{email, role:'caretaker', buildingIds}` (tenant invites go through leases) → email (mail limit). `CONFLICT` if an open invite exists. `EMAIL_NOT_VERIFIED`. At most **50 staff invites per org per rolling 24 h** (counted from `invitations`), the next is 429 `RATE_LIMITED` |
 | `GET /org/invites` · `DELETE /org/invites/:id` | L | list / revoke (returns `CONFLICT` if already accepted or already revoked) |
 | `PUT /org/members/:membershipId/buildings` | L | `{buildingIds}` caretaker assignment; sockets of that user re-joined |
 | `DELETE /org/members/:membershipId` | L | remove caretaker (tenants are removed by ending leases) |
@@ -73,7 +92,7 @@ in CI, so docs and code can't drift.
 | Method & path | Auth | Notes |
 |---|---|---|
 | `GET /buildings` | L, C (assigned), T (own) | with occupancy counts for L/C |
-| `POST /buildings` · `PATCH /buildings/:id` | L | billing settings validated (03 checks) |
+| `POST /buildings` · `PATCH /buildings/:id` | L | billing settings validated (03 checks). `POST` needs a verified email (`EMAIL_NOT_VERIFIED`) |
 | `POST /buildings/:id/archive` | L | `CONFLICT` if live leases |
 | `GET /buildings/:id/units` | L, C | unit + current lease summary + occupancy |
 | `POST /buildings/:id/units` · `PATCH /units/:id` · `POST /units/:id/archive` | L | charges included as `charges:[{name, amountPoisha}]` |
@@ -81,7 +100,7 @@ in CI, so docs and code can't drift.
 ## Leases & tenants
 | Method & path | Auth | Notes |
 |---|---|---|
-| `POST /leases` | L | `{unitId, tenantEmail, tenantName, startDate, monthlyRentPoisha, depositPoisha, householdSize, charges, moveInReading?}` → lease `pending` + tenant invite email. If the start is after this month's bill day, the first prorated bill is created when the lease becomes `active` (invite accepted or `startDate` reached, whichever is later) |
+| `POST /leases` | L (verified email: `EMAIL_NOT_VERIFIED`) | `{unitId, tenantEmail, tenantName, startDate, monthlyRentPoisha, depositPoisha, householdSize, charges, moveInReading?}` → lease `pending` + tenant invite email. If the start is after this month's bill day, the first prorated bill is created when the lease becomes `active` (invite accepted or `startDate` reached, whichever is later) |
 | `GET /leases?status=&buildingId=` | L, C | |
 | `GET /leases/active?unitId=` | L, C, T(own) | Returns active lease. T passes no query (returns own active lease); L, C pass `?unitId=<uuid>`. `NOT_FOUND` if none |
 | `GET /leases/:id` | L, C, T(own) | lease, tenants, deposit held, credit, dues |
@@ -89,7 +108,7 @@ in CI, so docs and code can't drift.
 | `POST /leases/:id/notice` | L, T(own) | `{moveOutDate}` → status `notice` |
 | `GET /leases/:id/settlement-preview` | L | `?moveOutDate=&moveOutReading=` → the `LeaseSettlement` (below) for that date; writes nothing. Same validation and errors as `end` |
 | `POST /leases/:id/end` | L | `{moveOutDate, moveOutReading?}` → `{leaseId, status, endDate, settlement, settlementFileId}`. One tx: the final bill of the move-out month (created prorated; a draft rewritten prorated; an **issued/paid** one gets `adjustment` lines labelled `Move-out proration: …` (prorated − billed) for rent and each billed fixed charge, plus a move-out `electricity` line on submeter units), deposit entries (`applied_to_dues`, `refunded`), the bills settled oldest first from the applied deposit + lease credit (`credit_entries`, Rule 7), lease → `ended` / `ended_with_dues`, tenants' memberships `removed` (unless they live on in another lease), outbox `lease.ended` (link `/account`) + settlement `pdf.render`. Errors: `VALIDATION_FAILED` `moveOutDate` (before the lease start; in a month after the current Dhaka month; in a month before the latest bill of the lease), `VALIDATION_FAILED` `moveOutReading` (submeter unit without a reading, or lower than the previous reading), `FORBIDDEN` (not landlord), `NOT_FOUND`, `CONFLICT` (lease not `active`/`notice`), `CONFLICT` "Issue or void the draft bills of earlier months first" (a `draft` bill of a month before the move-out month exists) |
-| `POST /leases/:id/resend-invite` | L | |
+| `POST /leases/:id/resend-invite` | L (verified email) | New invite token, old one revoked; mail limit applies. `EMAIL_NOT_VERIFIED` |
 | `POST /leases/:id/cancel` | L | Cancels pending lease (no held deposit, no accepted tenant) and revokes open invitations (`CONFLICT`, `NOT_FOUND`) |
 | `GET /tenants/:membershipId/history` | L | T5 |
 
@@ -115,8 +134,8 @@ Payments on an `ended`/`ended_with_dues` lease are accepted (Rule 5); when one b
 ## Payments & receipts
 | Method & path | Auth | Notes |
 |---|---|---|
-| `POST /payments/claims` | T(own) | `{leaseId, amountPoisha, method:'cash'|'bkash'|'nagad'|'bank', reference?, paidOn, proofFileId?}` → `pending_claim`; outbox to staff. `CONFLICT` `DUPLICATE_REFERENCE` |
-| `POST /payments` | L, C | record a confirmed payment directly (same fields) → Rule 5 allocation + receipt in one tx |
+| `POST /payments/claims` | T(own) | `{leaseId, amountPoisha, method:'cash'|'bkash'|'nagad'|'bank', reference?, paidOn, proofFileId?}` → `pending_claim`; outbox to staff. `CONFLICT` `DUPLICATE_REFERENCE`. `proofFileId` must be the caller's own `payment_proof` upload (`NOT_FOUND` if unknown, `CONFLICT` if someone else uploaded it or it already backs another payment) |
+| `POST /payments` | L, C | record a confirmed payment directly (same fields) → Rule 5 allocation + receipt in one tx. `proofFileId` (V16 M3): the file row is locked; `NOT_FOUND` if unknown, **409 `CONFLICT`** if the caller did not upload it or it is already linked to another payment (no payment is created) |
 | `POST /payments/:id/confirm` · `POST /payments/:id/reject` | L, C | reject needs `{reason}` |
 | `POST /payments/:id/void` | L | `{reason}` Rule 6. `CONFLICT` "Payments of an ended lease can't be voided; record an adjustment instead" when the lease is `ended` / `ended_with_dues` (Rule 7) |
 | `GET /payments?leaseId=&status=` | L, C, T(own) | |
@@ -144,7 +163,7 @@ Payments on an `ended`/`ended_with_dues` lease are accepted (Rule 5); when one b
 | `GET /notices?buildingId=` | L, C, T(own building) | active (not expired/deleted), pinned first |
 | `POST /notices` · `PATCH /notices/:id` | L, C(assigned) | `POST`: outbox `notice.posted`, emit `notice:posted` to `building:<id>` and `building:<id>:staff` after commit |
 | `DELETE /notices/:id` | L | soft delete (`deleted_at`); assigned caretaker `403`, unassigned or other org `404`; returns `200 {data:{deleted:true}}` (01: caretakers cannot delete anything) |
-| `POST /files` | user + org | multipart `file`, `kind` (`'payment_proof'`\|`'document'`\|`'maintenance_photo'`); returns `{fileId}`; 5 MB, sniffed, EXIF stripped, max 2000 px, 400 px thumbnail; `415` `UNSUPPORTED_MEDIA_TYPE` for executables or unknown types; `429` `RATE_LIMITED` above 30 uploads per user per 10 minutes |
+| `POST /files` | user + org | multipart `file`, `kind` (`'payment_proof'`\|`'document'`\|`'maintenance_photo'`); returns `{fileId}`; 5 MB, sniffed, EXIF stripped, max 2000 px, 400 px thumbnail; `415` `UNSUPPORTED_MEDIA_TYPE` for executables or unknown types, and for images over **40 megapixels** (decompression-bomb guard, V16 M2: sharp `limitInputPixels`, `sequentialRead`, one decode at a time) or that sharp cannot read; `429` `RATE_LIMITED` above 30 uploads per user per 10 minutes |
 | `GET /files/:id/url?variant=thumb` | per file kind rules | expiring signed URL (5 min); `variant=thumb` for image thumbnails |
 | `GET /files/local/:id` | signed query (`exp`, `sig`) | local driver only (dev/test): serves the file if the HMAC and expiry are valid |
 | `GET /leases/:id/documents` · `POST /leases/:id/documents` | L, T(own) | `{kind, fileId}` |
