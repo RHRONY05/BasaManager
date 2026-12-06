@@ -543,6 +543,10 @@ export class MoveOutService {
         'Move-out date cannot be before the month of the latest bill of this lease',
       );
     }
+    // A draft of an earlier month is neither a due nor the final bill: the landlord settles it first.
+    if (bills.some((b) => b.status === 'draft' && dateStr(b.periodMonth) < periodMonth)) {
+      throw ApiError.conflict('Issue or void the draft bills of earlier months first');
+    }
 
     let depositHeld = 0;
     for (const d of depositEntries) {
@@ -620,6 +624,7 @@ export class MoveOutService {
     const factor = prorationFactor(proration);
 
     let finalBill: MoveOutPlan['finalBill'] = { mode: 'none' };
+    const warnings: string[] = [];
     let finalBillOut: LeaseSettlement['finalBill'] = null;
     let finalBalance = 0;
     let excess = 0;
@@ -652,7 +657,35 @@ export class MoveOutService {
           }
         };
         reduce('Rent', billed('rent'), Number(lease.monthlyRentPoisha));
-        for (const c of lease.charges) reduce(c.name, billed('fixed_charge', c.name), Number(c.amountPoisha));
+        // Each lease charge is matched to the bill's fixed_charge line by label; a renamed charge falls back to
+        // an unmatched line of the same amount. No match: skipped with a warning (never a silent overcharge).
+        const fixedLines = bill.lines.filter((l) => l.kind === 'fixed_charge');
+        const used = new Set<string>();
+        const unmatched: Array<{ name: string; amountPoisha: number }> = [];
+        for (const c of lease.charges) {
+          const byLabel = fixedLines.filter((l) => l.label === c.name);
+          if (byLabel.length > 0) {
+            for (const l of byLabel) used.add(l.id);
+            reduce(
+              c.name,
+              byLabel.reduce((sum, l) => sum + Number(l.amountPoisha), 0),
+              Number(c.amountPoisha),
+            );
+          } else {
+            unmatched.push({ name: c.name, amountPoisha: Number(c.amountPoisha) });
+          }
+        }
+        for (const c of unmatched) {
+          const line = fixedLines.find((l) => !used.has(l.id) && Number(l.amountPoisha) === c.amountPoisha);
+          if (line) {
+            used.add(line.id);
+            reduce(line.label, Number(line.amountPoisha), c.amountPoisha);
+          } else {
+            warnings.push(
+              `The charge "${c.name}" is not on the issued bill of the move-out month, so it was not prorated. Check the bill and add an adjustment if needed.`,
+            );
+          }
+        }
         if (electricityPoisha > 0) {
           added.push({
             kind: 'electricity',
@@ -761,11 +794,14 @@ export class MoveOutService {
       creditPoisha: creditOut,
       depositAppliedPoisha: split.applied,
       depositRefundedPoisha: split.refunded,
+      // The part of the refund that is lease credit rather than deposit.
+      creditRefundedPoisha: Math.max(Math.max(base.settlementPoisha, 0) - split.refunded, 0),
       settlementPoisha: base.settlementPoisha,
       refundPoisha: Math.max(base.settlementPoisha, 0),
       amountOwedPoisha: Math.max(-base.settlementPoisha, 0),
       outcome: base.outcome,
       leaseStatus: base.leaseStatus,
+      warnings,
     };
 
     return {

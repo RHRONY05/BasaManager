@@ -22,6 +22,8 @@ export interface SettlementTemplateData {
   /** Deposit entries written by the end-lease transaction. */
   depositAppliedPoisha: number;
   depositRefundedPoisha: number;
+  /** Lease credit paid back to the tenant (refund minus the deposit refunded); a row only when > 0. */
+  creditRefundedPoisha?: number;
   settlementPoisha: number;
   refundPoisha: number;
   amountOwedPoisha: number;
@@ -51,7 +53,7 @@ export function renderSettlementHtml(data: SettlementTemplateData): string {
             <td>Final bill total</td>
             <td class="num">${escapeHtml(formatTaka(data.finalBill.totalPoisha))}</td>
           </tr>`
-    : `<tr><td colspan="2" class="empty-row">The move-out month was already billed; its balance is listed below.</td></tr>`;
+    : `<tr><td colspan="2" class="empty-row">No final bill for the move-out month (its bill was voided).</td></tr>`;
 
   const unpaidHtml =
     data.unpaidBills.length > 0
@@ -135,6 +137,11 @@ export function renderSettlementHtml(data: SettlementTemplateData): string {
       <tr class="totals"><td>${escapeHtml(OUTCOME_LABEL[data.outcome])}</td><td class="num">${escapeHtml(formatTaka(headline))}</td></tr>
       <tr><td>Deposit applied to dues</td><td class="num">${escapeHtml(formatTaka(data.depositAppliedPoisha))}</td></tr>
       <tr><td>Deposit refunded</td><td class="num">${escapeHtml(formatTaka(data.depositRefundedPoisha))}</td></tr>
+      ${
+        (data.creditRefundedPoisha ?? 0) > 0
+          ? `<tr><td>Credit refunded</td><td class="num">${escapeHtml(formatTaka(data.creditRefundedPoisha ?? 0))}</td></tr>`
+          : ''
+      }
     </tbody>
   </table>
 

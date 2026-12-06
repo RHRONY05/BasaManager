@@ -387,11 +387,13 @@
           "creditPoisha": { "type": "integer" },
           "depositAppliedPoisha": { "type": "integer", "minimum": 0 },
           "depositRefundedPoisha": { "type": "integer", "minimum": 0 },
+          "creditRefundedPoisha": { "type": "integer", "minimum": 0 },
           "settlementPoisha": { "type": "integer" },
           "refundPoisha": { "type": "integer" },
           "amountOwedPoisha": { "type": "integer" },
           "outcome": { "type": "string", "enum": ["refund", "tenant_owes", "even"] },
-          "leaseStatus": { "type": "string", "enum": ["ended", "ended_with_dues"] }
+          "leaseStatus": { "type": "string", "enum": ["ended", "ended_with_dues"] },
+          "warnings": { "type": "array", "items": { "type": "string" } }
         },
         "required": [
           "moveOutDate",
@@ -402,11 +404,13 @@
           "creditPoisha",
           "depositAppliedPoisha",
           "depositRefundedPoisha",
+          "creditRefundedPoisha",
           "settlementPoisha",
           "refundPoisha",
           "amountOwedPoisha",
           "outcome",
-          "leaseStatus"
+          "leaseStatus",
+          "warnings"
         ]
       },
       "EndLeaseRequest": {

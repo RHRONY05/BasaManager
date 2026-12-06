@@ -19,11 +19,13 @@ const refund: LeaseSettlement = {
   creditPoisha: 0,
   depositAppliedPoisha: 735700,
   depositRefundedPoisha: 1664300,
+  creditRefundedPoisha: 0,
   settlementPoisha: 1664300,
   refundPoisha: 1664300,
   amountOwedPoisha: 0,
   outcome: 'refund',
   leaseStatus: 'ended',
+  warnings: [],
 };
 
 describe('SettlementBreakdown', () => {
@@ -38,6 +40,29 @@ describe('SettlementBreakdown', () => {
     expect(screen.getByTestId('settlement-deposit-applied')).toHaveTextContent('৳7,357');
     expect(screen.getByText('Deposit refunded')).toBeInTheDocument();
     expect(screen.getByTestId('settlement-deposit-refunded')).toHaveTextContent('৳16,643');
+    expect(screen.queryByTestId('settlement-credit-refunded')).toBeNull();
+    expect(screen.queryByTestId('settlement-warnings')).toBeNull();
+  });
+
+  it('shows the credit refunded row and the warnings when there are some', () => {
+    render(
+      <SettlementBreakdown
+        settlement={{
+          ...refund,
+          creditPoisha: 964300,
+          creditRefundedPoisha: 964300,
+          refundPoisha: 2628600,
+          settlementPoisha: 2628600,
+          warnings: [
+            'The charge "Gas" is not on the issued bill of the move-out month, so it was not prorated.',
+          ],
+        }}
+      />,
+    );
+    expect(screen.getByText('Credit refunded')).toBeInTheDocument();
+    expect(screen.getByTestId('settlement-credit-refunded')).toHaveTextContent('৳9,643');
+    expect(screen.getByText('Check before ending')).toBeInTheDocument();
+    expect(screen.getByTestId('settlement-warnings')).toHaveTextContent('"Gas"');
   });
 
   it('shows what the tenant still owes when dues exceed the deposit', () => {

@@ -332,6 +332,50 @@ describe('MoveOutService.buildPlan', () => {
     expect(p.settlement.totalDuesPoisha).toBe(571400);
   });
 
+  it('issued month: a renamed charge matches an unmatched line of the same amount; no match warns, never overcharges', async () => {
+    const feb = bill('2027-02-01', 1680000, {
+      lines: [
+        { id: 'l1', kind: 'rent', label: 'Rent', amountPoisha: 1500000n },
+        { id: 'l2', kind: 'fixed_charge', label: 'Service charge (old name)', amountPoisha: 100000n },
+        { id: 'l3', kind: 'fixed_charge', label: 'Water', amountPoisha: 80000n },
+      ],
+    });
+    const { tx } = makeTx({
+      bills: [feb],
+      charges: [
+        { name: 'Water', amountPoisha: 80000n }, // matched by label
+        { name: 'Service', amountPoisha: 100000n }, // renamed: matched by amount
+        { name: 'Gas', amountPoisha: 50000n }, // on no line: warning
+      ],
+    });
+    const p = await plan(tx);
+    const added = p.finalBill.mode === 'adjust' ? p.finalBill.added : [];
+    expect(added.map((l) => [l.label, l.amountPoisha])).toEqual([
+      ['Move-out proration: Rent', -964300],
+      ['Move-out proration: Water', -51400], // 80,000 x 10/28 = 28,571 -> 28,600
+      ['Move-out proration: Service charge (old name)', -64300],
+    ]);
+    expect(p.settlement.warnings).toEqual([expect.stringContaining('"Gas"')]);
+    expect(p.settlement.finalBill!.totalPoisha).toBe(1680000 - 964300 - 51400 - 64300);
+  });
+
+  it('409 when a draft of an earlier month is still open (issue or void it first)', async () => {
+    const e = await apiError(
+      plan(
+        makeTx({ bills: [bill('2027-01-01', 1500000, { status: 'draft' }), bill('2027-02-01', 1500000)] }).tx,
+      ),
+    );
+    expect(e.code).toBe(ErrorCode.CONFLICT);
+    expect(e.message).toMatch(/draft bills of earlier months/);
+  });
+
+  it('creditRefunded = refund - deposit refunded; no warnings by default', async () => {
+    const p = await plan(makeTx({ credit: 300000n }).tx);
+    expect(p.settlement.warnings).toEqual([]);
+    expect(p.settlement.depositRefundedPoisha).toBe(2400000 - 535700);
+    expect(p.settlement.creditRefundedPoisha).toBe(300000);
+  });
+
   it('issued month on a submeter unit: electricity from the month reading (readings up to the month)', async () => {
     const { tx } = makeTx({ meter: true, bills: [bill('2027-02-01', 1500000)], priorReading: 1100 });
     const p = await plan(tx, MOVE_OUT, 1155);

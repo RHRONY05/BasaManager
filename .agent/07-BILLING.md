@@ -85,6 +85,8 @@ credit ৳3,000 is allocated, balance ৳11,000, status `partially_paid`.
 Delete the payment's allocations, mark the payment `void` (with reason and who did it), recompute the
 affected bills' status, and set the receipt to VOID. Credit created by that payment is removed; if the
 credit was already used, the later bill becomes unpaid again by that amount. One transaction.
+A payment of an `ended` / `ended_with_dues` lease cannot be voided (409): the move-out settlement already
+counted it. A correction after move-out is an adjustment.
 
 ## Rule 7 — Move-out settlement
 `settlement = deposit − (sum of unpaid balances incl. the prorated final bill) + credit`.
@@ -94,7 +96,9 @@ The **final bill** is the bill of the move-out month, prorated to the days lived
 - no bill yet → created, prorated, issued;
 - a `draft` → rewritten prorated (same bill id) and issued; its non-recomputed lines (adjustments) are kept;
 - already `issued`, `partially_paid` or `paid` → **adjusted, never re-created**: for rent and each fixed charge on the
-  bill an `adjustment` line `Move-out proration: <name>` = prorated − billed (only ever negative), plus on a submeter
+  bill an `adjustment` line `Move-out proration: <name>` = prorated − billed (only ever negative; a lease charge is
+  matched to the bill's `fixed_charge` line by label, else to an unmatched line of the same amount, else it is skipped
+  and the settlement carries a warning, so nothing is ever over- or under-prorated silently), plus on a submeter
   unit an `electricity` line for (move-out reading − the latest reading, i.e. the one of that month if taken).
   The total is recomputed; if the bill had been paid above the new total, `paid_poisha` becomes the new total and the
   excess becomes lease credit (`overpayment` with the bill's id), refunded by the settlement;
@@ -102,10 +106,12 @@ The **final bill** is the bill of the move-out month, prorated to the days lived
 
 A bill total is never negative: if a discount pushes the final bill below zero, a balancing `adjustment` line brings it
 to 0 and the amount below zero becomes lease credit the same way. The move-out reading is required on submeter units in
-every case. The move-out month may not be later than the current Dhaka month nor earlier than the lease's latest bill.
+every case. The move-out month may not be later than the current Dhaka month nor earlier than the lease's latest bill,
+and a `draft` bill of an earlier month blocks the settlement (409: issue or void it first).
 
 **Deposit split.** `applied = max(0, min(deposit held, total dues))`, `refunded = held − applied`
-(deposit entries `applied_to_dues` and `refunded`).
+(deposit entries `applied_to_dues` and `refunded`). `creditRefunded = max(0, refund − deposit refunded)`: the part
+of the refund that is lease credit.
 
 **The bills are settled at the end**, in the same transaction: the applied deposit is written as lease credit
 (`overpayment`, note "deposit applied at move-out"), then the lease's whole credit is applied to its open bills

@@ -1230,6 +1230,8 @@
     "depositHeld": "Deposit held",
     "depositApplied": "Deposit applied to dues",
     "depositRefunded": "Deposit refunded",
+    "creditRefunded": "Credit refunded",
+    "warningsTitle": "Check before ending",
     "credit": "Credit",
     "refund": "Refund to tenant",
     "tenantOwes": "Tenant still owes",

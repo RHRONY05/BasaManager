@@ -499,7 +499,16 @@ export class PaymentsService {
       }
 
       // Lock lease row
-      await tx.$queryRaw`SELECT id FROM leases WHERE org_id = ${ctx.orgId}::uuid AND id = ${p.lease_id}::uuid FOR UPDATE`;
+      const lockedLease = await tx.$queryRaw<Array<{ status: string }>>`
+        SELECT status::text AS status FROM leases
+        WHERE org_id = ${ctx.orgId}::uuid AND id = ${p.lease_id}::uuid FOR UPDATE`;
+
+      // The move-out settlement already used this money (Rule 7): un-paying bills of an ended lease would
+      // break `amountOwed = open balance`. Corrections after move-out are adjustments, not voids.
+      const leaseStatus = lockedLease?.[0]?.status;
+      if (leaseStatus === 'ended' || leaseStatus === 'ended_with_dues') {
+        throw ApiError.conflict("Payments of an ended lease can't be voided; record an adjustment instead");
+      }
 
       // Find allocations to know which bills were paid by this payment
       const existingAllocations = await tx.paymentAllocation.findMany({

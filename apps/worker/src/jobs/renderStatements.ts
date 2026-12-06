@@ -66,6 +66,7 @@ const storedSettlementSchema = z.object({
   creditPoisha: z.number(),
   depositAppliedPoisha: z.number().optional(),
   depositRefundedPoisha: z.number().optional(),
+  creditRefundedPoisha: z.number().optional(),
   settlementPoisha: z.number(),
   refundPoisha: z.number(),
   amountOwedPoisha: z.number(),
@@ -305,6 +306,8 @@ export async function runRenderStatements(
               const applied =
                 stored.depositAppliedPoisha ?? Math.max(0, Math.min(held, stored.totalDuesPoisha));
               const refunded = stored.depositRefundedPoisha ?? held - applied;
+              const creditRefunded =
+                stored.creditRefundedPoisha ?? Math.max(stored.refundPoisha - refunded, 0);
               const html = renderSettlementHtml({
                 orgName: org.name,
                 buildingName: lease.unit.building.name,
@@ -319,6 +322,7 @@ export async function runRenderStatements(
                 creditPoisha: stored.creditPoisha,
                 depositAppliedPoisha: applied,
                 depositRefundedPoisha: refunded,
+                creditRefundedPoisha: creditRefunded,
                 settlementPoisha: stored.settlementPoisha,
                 refundPoisha: stored.refundPoisha,
                 amountOwedPoisha: stored.amountOwedPoisha,

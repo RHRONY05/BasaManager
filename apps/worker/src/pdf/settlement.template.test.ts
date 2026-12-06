@@ -47,8 +47,21 @@ describe('Settlement PDF template', () => {
     expect(html).toContain('৳10,357.00');
   });
 
-  it('explains a move-out month that was already billed', () => {
+  it('explains a move-out month without a final bill (voided bill)', () => {
     const html = renderSettlementHtml({ ...base, finalBill: null });
-    expect(html).toContain('already billed');
+    expect(html).toContain('No final bill for the move-out month');
+  });
+
+  it('shows a "Credit refunded" row only when lease credit is paid back', () => {
+    expect(renderSettlementHtml(base)).not.toContain('Credit refunded');
+    const html = renderSettlementHtml({
+      ...base,
+      creditPoisha: 964_300,
+      creditRefundedPoisha: 964_300,
+      settlementPoisha: 2_628_600,
+      refundPoisha: 2_628_600,
+    });
+    expect(html).toContain('Credit refunded');
+    expect(html).toContain('৳9,643.00');
   });
 });

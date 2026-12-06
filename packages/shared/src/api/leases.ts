@@ -263,11 +263,15 @@ export const settlementSchema = z
     depositAppliedPoisha: z.number().int().nonnegative(),
     /** Deposit held minus the applied part: the deposit handed back. */
     depositRefundedPoisha: z.number().int().nonnegative(),
+    /** Refund minus the deposit refunded: lease credit paid back to the tenant. */
+    creditRefundedPoisha: z.number().int().nonnegative(),
     settlementPoisha: z.number().int(),
     refundPoisha: z.number().int(),
     amountOwedPoisha: z.number().int(),
     outcome: z.enum(['refund', 'tenant_owes', 'even']),
     leaseStatus: z.enum(['ended', 'ended_with_dues']),
+    /** Things the landlord should check (e.g. a lease charge not found on an issued move-out bill). */
+    warnings: z.array(z.string()),
   })
   .meta({ id: 'LeaseSettlement' });
 export type LeaseSettlement = z.infer<typeof settlementSchema>;

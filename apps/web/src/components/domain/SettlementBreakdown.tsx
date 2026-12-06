@@ -33,6 +33,22 @@ export function SettlementBreakdown({ settlement }: { settlement: LeaseSettlemen
   const s = settlement;
   return (
     <div className="space-y-4 min-w-0" data-testid="settlement-breakdown">
+      {s.warnings.length > 0 && (
+        <div
+          role="status"
+          className="p-3 bg-warning/10 border border-warning/30 rounded-lg text-sm text-fg min-w-0"
+          data-testid="settlement-warnings"
+        >
+          <p className="font-semibold">{t('moveOut.warningsTitle')}</p>
+          <ul className="list-disc pl-5 mt-1 space-y-1">
+            {s.warnings.map((w) => (
+              <li key={w} className="break-words">
+                {w}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <section aria-labelledby="settlement-final-heading" className="min-w-0">
         <h3 id="settlement-final-heading" className="text-sm font-bold text-fg mb-1">
           {t('moveOut.finalBill')}
@@ -89,6 +105,13 @@ export function SettlementBreakdown({ settlement }: { settlement: LeaseSettlemen
           amount={formatMoney(s.depositRefundedPoisha)}
           testId="settlement-deposit-refunded"
         />
+        {s.creditRefundedPoisha > 0 && (
+          <Row
+            label={t('moveOut.creditRefunded')}
+            amount={formatMoney(s.creditRefundedPoisha)}
+            testId="settlement-credit-refunded"
+          />
+        )}
         <Row label={t('moveOut.credit')} amount={formatMoney(s.creditPoisha)} testId="settlement-credit" />
         {s.outcome === 'refund' ? (
           <Row
