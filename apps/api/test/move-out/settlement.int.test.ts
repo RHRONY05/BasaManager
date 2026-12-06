@@ -278,13 +278,13 @@ describe('V15 T3: settlement preview and end lease (Rule 7)', () => {
       const reread = await w.landlord.agent.get(`/api/leases/${w.leaseId}`);
       expect(reread.body.data.settlementFileId).toBe(d.settlementFileId);
 
-      // the final prorated bill: Feb 2027, issued, one rent line of 5,357
+      // the final prorated bill: Feb 2027, one rent line of 5,357; the deposit covers it, so it is paid (review 1, decision 2)
       const bills = await q<{ id: string; status: string; total_poisha: string; issued_at: Date | null }>(
         `select id, status, total_poisha::text, issued_at from bills where lease_id=$1 and period_month='2027-02-01'`,
         [w.leaseId],
       );
       expect(bills).toHaveLength(1);
-      expect(bills[0]).toEqual(expect.objectContaining({ status: 'issued', total_poisha: '535700' }));
+      expect(bills[0]).toEqual(expect.objectContaining({ status: 'paid', total_poisha: '535700' }));
       expect(bills[0]!.issued_at).not.toBeNull();
       expect(d.settlement.finalBill.billId).toBe(bills[0]!.id);
       const lines = await q<{ kind: string; amount_poisha: string }>(
@@ -358,7 +358,8 @@ describe('V15 T3: settlement preview and end lease (Rule 7)', () => {
         `select id, status, total_poisha::text from bills where lease_id=$1 and period_month='2027-02-01'`,
         [w.leaseId],
       );
-      expect(bills).toEqual([{ id: draft, status: 'issued', total_poisha: '535700' }]);
+      // issued, then paid from the deposit (review 1, decision 2)
+      expect(bills).toEqual([{ id: draft, status: 'paid', total_poisha: '535700' }]);
       expect(res.body.data.settlement.finalBill.billId).toBe(draft);
     });
 
