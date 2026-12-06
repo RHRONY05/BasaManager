@@ -42,6 +42,7 @@ test.describe('Layout Audit Specs', () => {
               const targetUrl = lng === 'en-XA' ? `${route.path}?lng=en-XA` : route.path;
               await page.goto(targetUrl);
               await page.locator('h1').waitFor({ state: 'visible' });
+              await page.evaluate(() => document.fonts.ready); // measure with the final fonts, not the fallback
 
               const violations = await auditLayout(page);
               if (violations.length > 0) {
@@ -256,6 +257,7 @@ test.describe('Auth pages layout (stress states)', () => {
 
           for (const width of AUTH_WIDTHS) {
             await page.setViewportSize({ width, height: 844 });
+            await page.evaluate(() => document.fonts.ready); // measure with the final fonts, not the fallback
             const violations = await auditLayout(page);
             if (violations.length > 0) {
               console.error(
@@ -422,6 +424,7 @@ test.describe('V7 Lease & tenant pages layout (stress states)', () => {
 
           for (const width of AUTH_WIDTHS) {
             await page.setViewportSize({ width, height: 844 });
+            await page.evaluate(() => document.fonts.ready); // measure with the final fonts, not the fallback
             const violations = await auditLayout(page);
             if (violations.length > 0) {
               console.error(
@@ -636,6 +639,7 @@ test.describe('V9 Payment pages layout (stress states)', () => {
 
           for (const width of AUTH_WIDTHS) {
             await page.setViewportSize({ width, height: 844 });
+            await page.evaluate(() => document.fonts.ready); // measure with the final fonts, not the fallback
             const violations = await auditLayout(page);
             if (violations.length > 0) {
               console.error(
@@ -859,6 +863,7 @@ test.describe('V12 Maintenance pages layout (stress states)', () => {
 
           for (const width of scenario.widths) {
             await page.setViewportSize({ width, height: 844 });
+            await page.evaluate(() => document.fonts.ready); // measure with the final fonts, not the fallback
             const violations = await auditLayout(page);
             if (violations.length > 0) {
               console.error(
@@ -1071,6 +1076,7 @@ test.describe('V13 Notices & Documents layout (stress states)', () => {
 
           for (const width of AUTH_WIDTHS) {
             await page.setViewportSize({ width, height: 844 });
+            await page.evaluate(() => document.fonts.ready); // measure with the final fonts, not the fallback
             const violations = await auditLayout(page);
             if (violations.length > 0) {
               console.error(
@@ -1282,6 +1288,7 @@ test.describe('V14 Dashboards, Reports & Admin Layout Audit', () => {
 
           for (const width of V14_WIDTHS) {
             await page.setViewportSize({ width, height: 844 });
+            await page.evaluate(() => document.fonts.ready); // measure with the final fonts, not the fallback
             const violations = await auditLayout(page);
             if (violations.length > 0) {
               console.error(
@@ -1307,7 +1314,7 @@ test.describe('V15 Move-out & account deletion layout (stress states)', () => {
       tenantName: STRESS_NAMES[0],
       buildingName: STRESS_BUILDING,
       depositPoisha: 12500000,
-      unpaidBills: [['2027-01-01', 200000]],
+      unpaidBills: [['2026-01-01', 200000]],
     });
     noticeWorld = await createLeaseWorld({ tenantName: STRESS_NAMES[2], buildingName: STRESS_BUILDING });
     // The tenant of this lease has already given notice, so the banner state is audited too.
@@ -1347,7 +1354,7 @@ test.describe('V15 Move-out & account deletion layout (stress states)', () => {
         await page.goto(`/l/leases/${world.leaseId}${q}`);
         await page.getByTestId('end-lease-btn').click();
         const dialog = page.getByRole('dialog');
-        await dialog.locator('input[type="date"]').fill('2027-02-15');
+        await dialog.locator('input[type="date"]').fill('2026-02-15');
         await dialog.getByTestId('settlement-breakdown').waitFor();
       },
     },
@@ -1403,6 +1410,7 @@ test.describe('V15 Move-out & account deletion layout (stress states)', () => {
 
           for (const width of V15_WIDTHS) {
             await page.setViewportSize({ width, height: 844 });
+            await page.evaluate(() => document.fonts.ready); // measure with the final fonts, not the fallback
             const violations = await auditLayout(page);
             if (violations.length > 0) {
               console.error(

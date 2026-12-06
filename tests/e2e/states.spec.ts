@@ -620,7 +620,7 @@ test.describe('V15 move-out states under a slow network', () => {
     page,
   }) => {
     await clearRateLimits();
-    const world = await createLeaseWorld({ depositPoisha: 2400000, unpaidBills: [['2027-01-01', 200000]] });
+    const world = await createLeaseWorld({ depositPoisha: 2400000, unpaidBills: [['2026-01-01', 200000]] });
     await uiLogin(page, world.landlord.email, world.landlord.password, /\/l$/);
 
     await page.route('**/api/leases/**', async (route) => {
@@ -640,7 +640,7 @@ test.describe('V15 move-out states under a slow network', () => {
     await expect(dialog).toBeVisible({ timeout: 300 });
     await expect(dialog.locator('[data-skeleton]').first()).toBeVisible({ timeout: 300 });
     await expect(dialog.getByTestId('end-lease-confirm')).toBeDisabled();
-    await dialog.getByLabel('Move-out date').fill('2027-02-15');
+    await dialog.getByLabel('Move-out date').fill('2026-02-15');
     await expect(dialog.getByTestId('settlement-breakdown')).toBeVisible({ timeout: 6000 });
     await expect(dialog.getByTestId('end-lease-confirm')).toBeEnabled();
   });
