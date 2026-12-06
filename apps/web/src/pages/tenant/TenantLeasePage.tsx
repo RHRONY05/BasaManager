@@ -1,16 +1,20 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { CalendarClock } from 'lucide-react';
+import { GiveNoticeDialog } from '../../components/domain/GiveNoticeDialog';
 import { useActiveLease } from '../../lib/api/leases';
 import { useOrg } from '../../lib/api/org';
 import { DocumentList } from '../../components/domain/DocumentList';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { EmptyState } from '../../components/ui/EmptyState';
-import { formatMoney } from '../../lib/format';
+import { formatDate, formatMoney } from '../../lib/format';
 
 export default function TenantLeasePage() {
   const { t } = useTranslation();
   const { data: lease, isPending, isError, error, refetch } = useActiveLease();
   const { data: org } = useOrg();
+  const [isNoticeOpen, setIsNoticeOpen] = useState(false);
 
   if (isError) {
     return <ErrorState message={error?.message ?? t('status.error')} onRetry={() => void refetch()} />;
@@ -65,6 +69,28 @@ export default function TenantLeasePage() {
         </h1>
         <p className="text-sm text-fg-muted">{t('tenantPortal.leaseSubtitle')}</p>
       </div>
+
+      {lease.status === 'active' && (
+        <div>
+          <button
+            type="button"
+            onClick={() => setIsNoticeOpen(true)}
+            className="btn btn--secondary"
+            data-testid="give-notice-btn"
+          >
+            <CalendarClock className="h-4 w-4 mr-1.5" aria-hidden="true" />
+            {t('moveOut.giveNotice')}
+          </button>
+        </div>
+      )}
+      {lease.status === 'notice' && lease.endDate && (
+        <div
+          className="p-3 bg-warning/10 border border-warning/30 rounded-lg text-sm text-fg"
+          data-testid="notice-given-banner"
+        >
+          {t('moveOut.noticeGivenBanner', { date: formatDate(lease.endDate) })}
+        </div>
+      )}
 
       {/* Top Financial Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -170,6 +196,7 @@ export default function TenantLeasePage() {
           <p className="text-xs text-fg-muted">{t('tenantPortal.contactSupport')}</p>
         </div>
       </div>
+      {isNoticeOpen && <GiveNoticeDialog leaseId={lease.id} isOpen onClose={() => setIsNoticeOpen(false)} />}
     </div>
   );
 }

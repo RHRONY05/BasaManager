@@ -20,6 +20,8 @@ export async function runApplyLateFees(
           lateFeeAppliedAt: null,
           totalPoisha: { gt: tx.bill.fields.paidPoisha },
           org: { status: 'active' },
+          // No automatic charges after move-out: the landlord collects remaining dues by hand (Rule 7).
+          lease: { status: { notIn: ['ended', 'ended_with_dues'] } },
         },
         include: {
           lines: true,
@@ -65,10 +67,18 @@ export async function runApplyLateFees(
           // 3. Re-read bill under lock with its lines
           const freshBill = await tx.bill.findUnique({
             where: { id: bill.id },
-            include: { lines: true, org: { select: { status: true } } },
+            include: {
+              lines: true,
+              org: { select: { status: true } },
+              lease: { select: { status: true } },
+            },
           });
 
           if (!freshBill || freshBill.lateFeeAppliedAt !== null) {
+            return;
+          }
+
+          if (freshBill.lease.status === 'ended' || freshBill.lease.status === 'ended_with_dues') {
             return;
           }
 

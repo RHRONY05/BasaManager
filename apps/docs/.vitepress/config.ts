@@ -31,6 +31,7 @@ const features = [
   ['organisations-and-staff', 'Organisations & staff'],
   ['buildings-and-units', 'Buildings & units'],
   ['tenants-and-leases', 'Tenants & leases'],
+  ['move-out', 'Move-out & settlement'],
   ['billing', 'Billing'],
   ['payments', 'Payments'],
   ['receipts-and-statements', 'Receipts & statements'],

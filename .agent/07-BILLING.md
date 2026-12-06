@@ -72,7 +72,9 @@ each bill's balance before moving on. Anything left over becomes **lease credit*
 available credit is allocated to it automatically. Available credit is recorded as a negative `credit_entries`
 row with `kind: 'applied'` and `bill_id`, directly incrementing `bill.paid_poisha` without generating a
 synthetic `payment_allocations` row. The global financial invariant is:
-`bill.paid_poisha = Σ payment_allocations.amount_poisha + Σ (-credit_entries.amount_poisha where kind='applied' and bill_id = bill.id) - Σ (credit_entries.amount_poisha where kind='reversed' and bill_id = bill.id)`.
+`bill.paid_poisha = Σ payment_allocations.amount_poisha + Σ (-credit_entries.amount_poisha where kind='applied' and bill_id = bill.id) - Σ (credit_entries.amount_poisha where kind='reversed' and bill_id = bill.id) - Σ (credit_entries.amount_poisha where kind='overpayment' and bill_id = bill.id)`.
+The last term is money moved off a bill into lease credit; only the move-out adjustment of a paid bill
+writes it (Rule 7). Payment overpayments carry `payment_id`, never `bill_id`. Lease credit = Σ `credit_entries`, never negative.
 Allocation and the bill status update happen in **one transaction**; if any step fails, nothing is saved.
 
 **Example 5.** Unpaid: Oct balance ৳3,000, Nov balance ৳14,000. Tenant pays ৳20,000 →
@@ -83,13 +85,51 @@ credit ৳3,000 is allocated, balance ৳11,000, status `partially_paid`.
 Delete the payment's allocations, mark the payment `void` (with reason and who did it), recompute the
 affected bills' status, and set the receipt to VOID. Credit created by that payment is removed; if the
 credit was already used, the later bill becomes unpaid again by that amount. One transaction.
+A payment of an `ended` / `ended_with_dues` lease cannot be voided (409): the move-out settlement already
+counted it. A correction after move-out is an adjustment.
 
 ## Rule 7 — Move-out settlement
 `settlement = deposit − (sum of unpaid balances incl. the prorated final bill) + credit`.
 Positive → refund to tenant. Negative → tenant still owes; the lease stays `ended_with_dues` until paid.
 
+The **final bill** is the bill of the move-out month, prorated to the days lived (Rule 2):
+- no bill yet → created, prorated, issued;
+- a `draft` → rewritten prorated (same bill id) and issued; its non-recomputed lines (adjustments) are kept;
+- already `issued`, `partially_paid` or `paid` → **adjusted, never re-created**: for rent and each fixed charge on the
+  bill an `adjustment` line `Move-out proration: <name>` = prorated − billed (only ever negative; a lease charge is
+  matched to the bill's `fixed_charge` line by label, else to an unmatched line of the same amount, else it is skipped
+  and the settlement carries a warning, so nothing is ever over- or under-prorated silently), plus on a submeter
+  unit an `electricity` line for (move-out reading − the latest reading, i.e. the one of that month if taken).
+  The total is recomputed; if the bill had been paid above the new total, `paid_poisha` becomes the new total and the
+  excess becomes lease credit (`overpayment` with the bill's id), refunded by the settlement;
+- `void` → no final bill.
+
+A bill total is never negative: if a discount pushes the final bill below zero, a balancing `adjustment` line brings it
+to 0 and the amount below zero becomes lease credit the same way. The move-out reading is required on submeter units in
+every case. The move-out month may not be later than the current Dhaka month nor earlier than the lease's latest bill,
+and a `draft` bill of an earlier month blocks the settlement (409: issue or void it first).
+
+**Deposit split.** `applied = max(0, min(deposit held, total dues))`, `refunded = held − applied`
+(deposit entries `applied_to_dues` and `refunded`). `creditRefunded = max(0, refund − deposit refunded)`: the part
+of the refund that is lease credit.
+
+**The bills are settled at the end**, in the same transaction: the applied deposit is written as lease credit
+(`overpayment`, note "deposit applied at move-out"), then the lease's whole credit is applied to its open bills
+**oldest period first**, exactly as Rule 5 (`applied` rows, `paid_poisha` + status). Credit left after that is part of
+the refund and leaves the ledger (`reversed`, negative, note "credit refunded at move-out"). Afterwards the open
+balance of the lease's bills equals `amountOwed`: 0 → `ended`, otherwise `ended_with_dues`. A later payment on the
+lease is allocated by Rule 5; when it brings the open balance to 0 the lease becomes `ended`. No late fees and no
+reminders are generated for bills of `ended` / `ended_with_dues` leases (the landlord collects by hand).
+
 **Example 7.** Deposit ৳24,000, unpaid Jan ৳2,000, final Feb bill ৳5,357, credit ৳0 →
-24,000 − 7,357 = **refund ৳16,643**.
+24,000 − 7,357 = **refund ৳16,643**. Deposit applied ৳7,357 (Jan and Feb are paid from it), refunded ৳16,643.
+
+**Example 7b (the move-out month was already issued).** Rent ৳15,000, service charge ৳1,000; the Feb 2027 bill
+(rent ৳15,000 + service ৳1,000 = ৳16,000) is issued and unpaid; move-out 10 Feb 2027 (10/28); deposit ৳24,000.
+Prorated rent 5,357, service 357 → lines `Move-out proration: Rent` −9,643 and `Move-out proration: Service` −643;
+the Feb total becomes ৳5,714. No other dues → settlement 24,000 − 5,714 = **refund ৳18,286**; deposit applied ৳5,714
+pays the Feb bill. If the tenant had already **paid** a ৳15,000 Feb bill (rent only): new total ৳5,357, paid set to
+5,357, ৳9,643 becomes credit; dues 0 → refund 24,000 + 9,643 = **৳33,643**, deposit applied 0.
 
 ## Rule 8 — Online payment (SSLCommerz)
 1. Tenant chooses an amount → API creates a `payment_intent` (status `initiated`, unique `tran_id`) and
@@ -104,7 +144,7 @@ Positive → refund to tenant. Negative → tenant still owes; the lease stays `
 5. A job re-checks intents stuck in `initiated` for more than 30 minutes using the transaction-query API.
 
 ## Required unit tests
-Every example above (2a, 2b, 3, 4, 5, 7) as a test, plus: leap-year February proration; move-in on
+Every example above (2a, 2b, 3, 4, 5, 7, 7b) as a test (7b: `apps/api/test/move-out/review1.int.test.ts`), plus: leap-year February proration; move-in on
 day 1 (factor 1); move-in on the last day; reading lower than previous (rejected); meter replaced;
 late fee on a fully paid bill (none); late fee not added twice; waived late fee; payment exactly equal
 to dues (no credit); allocation across 3 bills; void a payment whose credit was already used; settlement

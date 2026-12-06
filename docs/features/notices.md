@@ -178,11 +178,11 @@ sequenceDiagram
 
 ## 9. Data lifecycle
 
-1. **Create**: `POST /api/notices` creates the `notices` row (`pinned` defaults to `false`, `expiresAt` defaults to `null`) and one `notice.posted` `outbox` row atomically, then emits `notice:posted` to `building:<buildingId>`.
+1. **Create**: `POST /api/notices` creates the `notices` row (`pinned` defaults to `false`, `expiresAt` defaults to `null`) and one `notice.posted` `outbox` row atomically, then emits `notice:posted` to `building:<buildingId>` (the tenants) and, since V15, to `building:<buildingId>:staff` (assigned caretakers, who never sit in the tenant room; a socket in both rooms hears it once) via `emitNoticePosted`.
 2. **Update / Pin / Expiry Clear**: `PATCH /api/notices/:id` updates any subset of `title`, `body`, `pinned`, and `expiresAt` (`null` removes an expiry date). Does **not** create another `outbox` row or re-notify tenants.
 3. **Expiry**: Notices with `expires_at <= clock.now()` automatically drop out of `GET /api/notices` results (no cron sweep required to hide them).
 4. **Soft Delete**: `DELETE /api/notices/:id` (landlord only) sets `deleted_at = clock.now()`. Deleted notices disappear from `GET /api/notices` and return `404 NOT_FOUND` on subsequent `PATCH` or `DELETE` calls.
-5. **Lease End / Account Deletion**: A tenant whose lease transitions to `ended` or `ended_with_dues` loses building visibility in `resolveVisibleBuildingIds` immediately. If a notice author later deletes their account (V15), `notices.created_by` remains pointing to the anonymised `users` row (`Former user #…`).
+5. **Lease End / Account Deletion**: A tenant whose lease transitions to `ended` or `ended_with_dues` loses building visibility in `resolveVisibleBuildingIds` immediately, and (V15) `MoveOutService.endLease` removes their open sockets from `building:<id>` after the commit, so they stop receiving `notice:posted` live, and `canJoinRoom` refuses a rejoin (unless they still have a live lease in that building). If a notice author later deletes their account (V15), `notices.created_by` remains pointing to the anonymised `users` row (`Former user #…`).
 
 ## 10. Edge cases & failure modes
 

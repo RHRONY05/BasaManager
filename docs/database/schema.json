@@ -3042,6 +3042,11 @@
           "type": "timestamp(6) with time zone",
           "nullable": false,
           "default": "CURRENT_TIMESTAMP"
+        },
+        {
+          "name": "note",
+          "type": "text",
+          "nullable": true
         }
       ],
       "indexes": [
@@ -5166,6 +5171,26 @@
         "public.job_runs",
         "public.outbox",
         "public.payment_intents"
+      ]
+    },
+    {
+      "name": "public.admin_outbox_counts",
+      "type": "VIEW",
+      "columns": [
+        {
+          "name": "pending",
+          "type": "bigint",
+          "nullable": true
+        },
+        {
+          "name": "failed",
+          "type": "bigint",
+          "nullable": true
+        }
+      ],
+      "def": "CREATE VIEW admin_outbox_counts AS (\n SELECT pending,\n    failed\n   FROM ( SELECT count(*) FILTER (WHERE (x.status = 'pending'::outbox_status)) AS pending,\n            count(*) FILTER (WHERE (x.status = 'failed'::outbox_status)) AS failed\n           FROM outbox x\n          WHERE (current_setting('app.is_admin'::text, true) = 'true'::text)) c\n  WHERE (current_setting('app.is_admin'::text, true) = 'true'::text)\n)",
+      "referenced_tables": [
+        "public.outbox"
       ]
     }
   ],

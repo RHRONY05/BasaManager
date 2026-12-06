@@ -141,5 +141,93 @@ export async function processPaymentAllocationAndReceipt(
     ],
   });
 
+  await closeClearedEndedLease(tx, params.orgId, params.leaseId);
+
   return { allocationRecords, receipt, receiptNumber };
+}
+
+export interface CreditEntryRow {
+  orgId: string;
+  leaseId: string;
+  kind: 'overpayment' | 'applied' | 'reversed';
+  amountPoisha: number;
+  billId?: string | null;
+  note?: string | null;
+}
+
+/**
+ * One `credit_entries` row. `created_at` is `clock_timestamp()` (not the transaction's `now()`), so rows written
+ * in one transaction keep their insertion order in the ledger (a deposit turned into credit, then applied).
+ */
+export async function insertCreditEntry(tx: Tx, row: CreditEntryRow): Promise<void> {
+  await tx.$executeRaw`
+    INSERT INTO credit_entries (org_id, lease_id, amount_poisha, kind, bill_id, note, created_at, updated_at)
+    VALUES (${row.orgId}::uuid, ${row.leaseId}::uuid, ${BigInt(row.amountPoisha)},
+            ${row.kind}::credit_entry_kind, ${row.billId ?? null}::uuid, ${row.note ?? null},
+            clock_timestamp(), clock_timestamp())
+  `;
+}
+
+/**
+ * Rule 5 for credit: applies the lease's whole available credit (Σ credit_entries) to its unpaid bills, oldest
+ * period first, with the same allocation function payments use. Each bill gets an `applied` row (negative, with
+ * `bill_id`) and its `paid_poisha` + status recomputed. The caller holds the lease lock. Returns the credit left.
+ */
+export async function applyLeaseCreditToBills(tx: Tx, orgId: string, leaseId: string): Promise<number> {
+  const creditRow = await tx.$queryRaw<Array<{ sum: string }>>`
+    SELECT coalesce(sum(amount_poisha), 0)::text AS sum
+    FROM credit_entries
+    WHERE org_id = ${orgId}::uuid AND lease_id = ${leaseId}::uuid
+  `;
+  const available = Number(creditRow[0]?.sum ?? '0');
+  if (available <= 0) return 0;
+
+  const lockedBills = await tx.$queryRaw<
+    Array<{ id: string; period_month: string; total_poisha: bigint; paid_poisha: bigint }>
+  >`SELECT id, period_month::text, total_poisha, paid_poisha
+    FROM bills
+    WHERE org_id = ${orgId}::uuid AND lease_id = ${leaseId}::uuid AND status IN ('issued', 'partially_paid')
+    ORDER BY period_month ASC FOR UPDATE`;
+
+  const { allocations, creditPoisha } = allocatePayment({
+    amountPoisha: available,
+    bills: lockedBills.map((b) => ({
+      id: b.id,
+      periodMonth: b.period_month,
+      totalPoisha: Number(b.total_poisha),
+      paidPoisha: Number(b.paid_poisha),
+    })),
+  });
+
+  for (const alloc of allocations) {
+    await insertCreditEntry(tx, {
+      orgId,
+      leaseId,
+      kind: 'applied',
+      amountPoisha: -alloc.amountPoisha,
+      billId: alloc.billId,
+    });
+    await tx.bill.update({
+      where: { id: alloc.billId },
+      data: { paidPoisha: { increment: BigInt(alloc.amountPoisha) }, status: alloc.status },
+    });
+  }
+  return creditPoisha;
+}
+
+/** An `ended_with_dues` lease whose bills are all settled becomes `ended` (07-BILLING Rule 7). */
+export async function closeClearedEndedLease(tx: Tx, orgId: string, leaseId: string): Promise<void> {
+  const rows = await tx.$queryRaw<Array<{ status: string; open: string }>>`
+    SELECT l.status::text AS status,
+           (SELECT coalesce(sum(b.total_poisha - b.paid_poisha), 0)
+              FROM bills b
+             WHERE b.org_id = l.org_id AND b.lease_id = l.id
+               AND b.status IN ('issued', 'partially_paid'))::text AS open
+    FROM leases l
+    WHERE l.org_id = ${orgId}::uuid AND l.id = ${leaseId}::uuid
+  `;
+  const row = rows[0];
+  if (row && row.status === 'ended_with_dues' && Number(row.open) <= 0) {
+    await tx.lease.update({ where: { id: leaseId }, data: { status: 'ended' } });
+  }
 }

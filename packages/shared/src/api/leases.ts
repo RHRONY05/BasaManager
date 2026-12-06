@@ -85,6 +85,7 @@ export const leaseResponseSchema = z.object({
   startDate: z.string(),
   endDate: z.string().nullable(),
   noticeDate: z.string().nullable(),
+  settlementFileId: z.string().uuid().nullable(),
   monthlyRentPoisha: z.number().int(),
   depositPoisha: z.number().int(),
   depositHeldPoisha: z.number().int(),
@@ -149,6 +150,7 @@ export interface LeaseDto {
   startDate: string;
   endDate: string | null;
   noticeDate: string | null;
+  settlementFileId: string | null;
   monthlyRentPoisha: number;
   depositPoisha: number;
   depositHeldPoisha: number;
@@ -190,3 +192,107 @@ export interface TenantHistoryDto {
     createdAt: string;
   }>;
 }
+
+// ── Move-out (V15): notice, settlement preview, end lease ─────────────────────────────────────────
+
+const moveOutCalendarDateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD')
+  .refine((val) => {
+    const [year, month, day] = val.split('-').map(Number) as [number, number, number];
+    const d = new Date(Date.UTC(year, month - 1, day));
+    return d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day;
+  }, 'Date must be a valid calendar date');
+
+export const giveNoticeSchema = z
+  .object({ moveOutDate: moveOutCalendarDateSchema })
+  .meta({ id: 'GiveNoticeRequest' });
+export type GiveNoticeInput = z.infer<typeof giveNoticeSchema>;
+
+export const settlementPreviewQuerySchema = z.object({
+  moveOutDate: moveOutCalendarDateSchema,
+  moveOutReading: z.coerce.number().int().min(0).optional(),
+});
+export type SettlementPreviewQuery = z.infer<typeof settlementPreviewQuerySchema>;
+
+export const endLeaseSchema = z
+  .object({
+    moveOutDate: moveOutCalendarDateSchema,
+    moveOutReading: z.number().int().min(0).optional(),
+  })
+  .meta({ id: 'EndLeaseRequest' });
+export type EndLeaseInput = z.infer<typeof endLeaseSchema>;
+
+export const settlementLineKindSchema = z.enum([
+  'rent',
+  'fixed_charge',
+  'electricity',
+  'adjustment',
+  'discount',
+  'late_fee',
+]);
+export type SettlementLineKind = z.infer<typeof settlementLineKindSchema>;
+
+export const settlementLineSchema = z.object({
+  kind: settlementLineKindSchema,
+  label: z.string(),
+  amountPoisha: z.number().int(),
+});
+
+export const settlementSchema = z
+  .object({
+    moveOutDate: z.string(),
+    finalBill: z
+      .object({
+        billId: z.string().uuid().nullable(),
+        lines: z.array(settlementLineSchema),
+        totalPoisha: z.number().int(),
+      })
+      .nullable(),
+    unpaidBills: z.array(
+      z.object({
+        billId: z.string().uuid(),
+        periodMonth: z.string(),
+        balancePoisha: z.number().int(),
+      }),
+    ),
+    totalDuesPoisha: z.number().int(),
+    depositHeldPoisha: z.number().int(),
+    creditPoisha: z.number().int(),
+    /** max(0, min(deposit held, total dues)): the part of the deposit that pays the dues. */
+    depositAppliedPoisha: z.number().int().nonnegative(),
+    /** Deposit held minus the applied part: the deposit handed back. */
+    depositRefundedPoisha: z.number().int().nonnegative(),
+    /** Refund minus the deposit refunded: lease credit paid back to the tenant. */
+    creditRefundedPoisha: z.number().int().nonnegative(),
+    settlementPoisha: z.number().int(),
+    refundPoisha: z.number().int(),
+    amountOwedPoisha: z.number().int(),
+    outcome: z.enum(['refund', 'tenant_owes', 'even']),
+    leaseStatus: z.enum(['ended', 'ended_with_dues']),
+    /** Things the landlord should check (e.g. a lease charge not found on an issued move-out bill). */
+    warnings: z.array(z.string()),
+  })
+  .meta({ id: 'LeaseSettlement' });
+export type LeaseSettlement = z.infer<typeof settlementSchema>;
+
+export const settlementPreviewResponseSchema = z.object({ data: settlementSchema });
+
+export const giveNoticeResponseSchema = z.object({
+  data: z.object({
+    id: z.string().uuid(),
+    status: z.literal('notice'),
+    noticeDate: z.string(),
+    moveOutDate: z.string(),
+  }),
+});
+
+export const endLeaseResponseSchema = z.object({
+  data: z.object({
+    leaseId: z.string().uuid(),
+    status: z.enum(['ended', 'ended_with_dues']),
+    endDate: z.string(),
+    settlement: settlementSchema,
+    settlementFileId: z.string().uuid(),
+  }),
+});

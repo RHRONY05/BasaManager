@@ -57,6 +57,14 @@ const {
   singleLeaseResponseSchema,
   leasesListResponseSchema,
   depositEntryResponseSchema,
+  giveNoticeSchema,
+  giveNoticeResponseSchema,
+  settlementPreviewQuerySchema,
+  settlementPreviewResponseSchema,
+  endLeaseSchema,
+  endLeaseResponseSchema,
+  deleteAccountRequestSchema,
+  deleteAccountResponseSchema,
   runBillingSchema,
   issueReadyBillsSchema,
   meterReadingInputSchema,
@@ -473,6 +481,78 @@ registry.registerPath({
     403: errorResponse('Forbidden'),
     404: errorResponse('Lease not found'),
     409: errorResponse('Lease is no longer pending'),
+  },
+});
+
+registry.registerPath({
+  method: 'post',
+  path: '/api/leases/{id}/notice',
+  tags: ['Leases'],
+  summary: 'Give move-out notice (Landlord, or a tenant of the lease)',
+  request: {
+    body: { content: json(giveNoticeSchema) },
+  },
+  responses: {
+    200: { description: 'Lease is on notice.', content: json(giveNoticeResponseSchema) },
+    400: errorResponse('Validation failed'),
+    403: errorResponse('Forbidden'),
+    404: errorResponse('Lease not found'),
+    409: errorResponse('Lease is not active'),
+  },
+});
+
+registry.registerPath({
+  method: 'get',
+  path: '/api/leases/{id}/settlement-preview',
+  tags: ['Leases'],
+  summary: 'Preview the move-out settlement for a date (Landlord only, writes nothing)',
+  request: {
+    query: settlementPreviewQuerySchema,
+  },
+  responses: {
+    200: { description: 'Rule 7 settlement.', content: json(settlementPreviewResponseSchema) },
+    400: errorResponse(
+      'Validation failed (moveOutDate before the lease start, in a later month than the current Dhaka month, or before the month of the latest bill; moveOutReading missing or too low on a submeter unit)',
+    ),
+    403: errorResponse('Forbidden'),
+    404: errorResponse('Lease not found'),
+    409: errorResponse('Lease is not active or on notice'),
+  },
+});
+
+registry.registerPath({
+  method: 'post',
+  path: '/api/leases/{id}/end',
+  tags: ['Leases'],
+  summary:
+    'End the lease: prorated final bill (or proration lines on an issued one), settlement, bills settled from deposit and credit, deposit entries and PDF (Landlord only)',
+  request: {
+    body: { content: json(endLeaseSchema) },
+  },
+  responses: {
+    200: { description: 'Lease ended.', content: json(endLeaseResponseSchema) },
+    400: errorResponse(
+      'Validation failed (moveOutDate before the lease start, in a later month than the current Dhaka month, or before the month of the latest bill; moveOutReading missing or too low on a submeter unit)',
+    ),
+    403: errorResponse('Forbidden'),
+    404: errorResponse('Lease not found'),
+    409: errorResponse('Lease is not active or on notice'),
+  },
+});
+
+registry.registerPath({
+  method: 'delete',
+  path: '/api/me',
+  tags: ['Auth'],
+  summary: 'Delete the signed-in account (anonymises the user, removes memberships)',
+  request: {
+    body: { content: json(deleteAccountRequestSchema) },
+  },
+  responses: {
+    200: { description: 'Account deleted.', content: json(deleteAccountResponseSchema) },
+    400: errorResponse('Confirmation missing'),
+    401: errorResponse('Wrong password'),
+    409: errorResponse('Landlord must transfer the organisation first'),
   },
 });
 

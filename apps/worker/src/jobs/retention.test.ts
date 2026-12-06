@@ -15,7 +15,16 @@ const TOMBSTONE_FILE_ID = '66666666-6666-4666-8666-666666666666';
 describe('retention job (documents part)', () => {
   const mockTx = {
     document: { findMany: vi.fn(), findFirst: vi.fn(), delete: vi.fn() },
-    file: { findMany: vi.fn(), update: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn() },
+    file: {
+      findMany: vi.fn(),
+      findFirst: vi.fn(),
+      update: vi.fn(),
+      updateMany: vi.fn(),
+      deleteMany: vi.fn(),
+    },
+    outboxMessage: { deleteMany: vi.fn() },
+    session: { deleteMany: vi.fn() },
+    authToken: { deleteMany: vi.fn() },
     jobRun: { create: vi.fn() },
     $queryRaw: vi.fn(),
   };
@@ -36,7 +45,12 @@ describe('retention job (documents part)', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockTx.outboxMessage.deleteMany.mockResolvedValue({ count: 0 });
+    mockTx.session.deleteMany.mockResolvedValue({ count: 0 });
+    mockTx.authToken.deleteMany.mockResolvedValue({ count: 0 });
   });
+
+  const noOrphans = { orphanFilesDeleted: 0, outboxRowsDeleted: 0, sessionsDeleted: 0, authTokensDeleted: 0 };
 
   afterEach(() => {
     vi.restoreAllMocks();
@@ -58,6 +72,7 @@ describe('retention job (documents part)', () => {
       fileId: FILE_1_ID,
       file: { publicId: `basamanager/test/org/${ORG_ID}/document/${FILE_1_ID}`, resourceType: 'raw' },
     });
+    mockTx.file.findMany.mockResolvedValueOnce([]); // no orphan uploads in this run
     mockTx.file.findMany.mockResolvedValue([
       {
         id: TOMBSTONE_FILE_ID,
@@ -74,7 +89,7 @@ describe('retention job (documents part)', () => {
       now: () => fixedNow,
     });
 
-    expect(result).toEqual({ documentsDeleted: 1 });
+    expect(result).toEqual({ documentsDeleted: 1, ...noOrphans });
     expect(mockTx.document.delete).toHaveBeenCalledWith({ where: { id: DOC_1_ID } });
     expect(mockTx.file.update).toHaveBeenCalledWith({
       where: { id: FILE_1_ID },
@@ -99,6 +114,7 @@ describe('retention job (documents part)', () => {
           cutoffDateStr: '2025-12-05',
           candidateDocuments: 1,
           documentsDeleted: 1,
+          ...noOrphans,
           objectsRetried: 1,
           objectRetryFailed: 0,
         },
@@ -117,6 +133,7 @@ describe('retention job (documents part)', () => {
       fileId: FILE_2_ID,
       file: { publicId: `basamanager/test/org/${ORG_ID}/document/${FILE_2_ID}`, resourceType: 'raw' },
     });
+    mockTx.file.findMany.mockResolvedValueOnce([]); // no orphan uploads in this run
     mockTx.file.findMany.mockResolvedValue([
       {
         id: FILE_2_ID,
@@ -133,7 +150,7 @@ describe('retention job (documents part)', () => {
       now: () => fixedNow,
     });
 
-    expect(first).toEqual({ documentsDeleted: 0 });
+    expect(first).toEqual({ documentsDeleted: 0, ...noOrphans });
     expect(mockTx.file.deleteMany).not.toHaveBeenCalled();
     expect(mockTx.file.updateMany).not.toHaveBeenCalled();
     expect(mockLogger.warn).toHaveBeenCalled();
@@ -170,6 +187,7 @@ describe('retention job (documents part)', () => {
     const fixedNow = new Date('2026-12-05T10:00:00+06:00');
     vi.spyOn(storage, 'delete').mockResolvedValue(undefined);
     mockTx.document.findMany.mockResolvedValue([]);
+    mockTx.file.findMany.mockResolvedValueOnce([]); // no orphan uploads in this run
     mockTx.file.findMany.mockResolvedValue([
       {
         id: TOMBSTONE_FILE_ID,

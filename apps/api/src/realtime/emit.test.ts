@@ -109,13 +109,13 @@ describe('realtime emit', () => {
     });
   });
 
-  it('#36: notice:posted stays on the shared building room', () => {
+  it('notice:posted goes to the shared building room and the building staff room', () => {
     const emit = vi.fn();
     const to = vi.fn().mockReturnValue({ emit });
     setRealtimeServer({ to } as unknown as Server);
 
     emitNoticePosted('b1', 'n1');
-    expect(to).toHaveBeenCalledWith('building:b1');
+    expect(to).toHaveBeenCalledWith(['building:b1', 'building:b1:staff']);
     expect(emit).toHaveBeenCalledWith('notice:posted', { noticeId: 'n1' });
   });
 

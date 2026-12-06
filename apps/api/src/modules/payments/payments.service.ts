@@ -50,6 +50,15 @@ export interface PaymentContext {
 export class PaymentsService {
   constructor(private readonly prisma: Db) {}
 
+  /** Locks the proof file row so two payments cannot attach the same file concurrently. */
+  private async lockProofFile(tx: Tx, orgId: string, fileId: string): Promise<void> {
+    await tx.$queryRaw`
+      SELECT id FROM files
+      WHERE org_id = ${orgId}::uuid AND id = ${fileId}::uuid
+      FOR UPDATE
+    `;
+  }
+
   private getTenantCtx(ctx: PaymentContext) {
     return {
       orgId: ctx.orgId,
@@ -102,6 +111,7 @@ export class PaymentsService {
       }
 
       if (input.proofFileId) {
+        await this.lockProofFile(tx, ctx.orgId, input.proofFileId);
         const file = await tx.file.findFirst({
           where: {
             id: input.proofFileId,
@@ -215,6 +225,7 @@ export class PaymentsService {
       }
 
       if (input.proofFileId) {
+        await this.lockProofFile(tx, ctx.orgId, input.proofFileId);
         const file = await tx.file.findFirst({
           where: {
             id: input.proofFileId,
@@ -488,7 +499,16 @@ export class PaymentsService {
       }
 
       // Lock lease row
-      await tx.$queryRaw`SELECT id FROM leases WHERE org_id = ${ctx.orgId}::uuid AND id = ${p.lease_id}::uuid FOR UPDATE`;
+      const lockedLease = await tx.$queryRaw<Array<{ status: string }>>`
+        SELECT status::text AS status FROM leases
+        WHERE org_id = ${ctx.orgId}::uuid AND id = ${p.lease_id}::uuid FOR UPDATE`;
+
+      // The move-out settlement already used this money (Rule 7): un-paying bills of an ended lease would
+      // break `amountOwed = open balance`. Corrections after move-out are adjustments, not voids.
+      const leaseStatus = lockedLease?.[0]?.status;
+      if (leaseStatus === 'ended' || leaseStatus === 'ended_with_dues') {
+        throw ApiError.conflict("Payments of an ended lease can't be voided; record an adjustment instead");
+      }
 
       // Find allocations to know which bills were paid by this payment
       const existingAllocations = await tx.paymentAllocation.findMany({
@@ -599,8 +619,13 @@ export class PaymentsService {
           SELECT COALESCE(SUM(amount_poisha), 0) as sum FROM credit_entries WHERE bill_id = ${billId}::uuid AND kind = 'reversed'`;
         const reversedCredit = Number(reversedCreditRow[0]?.sum || 0n);
 
+        // Paid money moved off the bill into lease credit (move-out proration of a paid bill, Rule 7).
+        const movedOffRow = await tx.$queryRaw<Array<{ sum: bigint }>>`
+          SELECT COALESCE(SUM(amount_poisha), 0) as sum FROM credit_entries WHERE bill_id = ${billId}::uuid AND kind = 'overpayment'`;
+        const movedOff = Number(movedOffRow[0]?.sum || 0n);
+
         const netCredit = Math.max(0, appliedCredit - reversedCredit);
-        const newPaidPoisha = allocSum + netCredit;
+        const newPaidPoisha = Math.max(0, allocSum + netCredit - movedOff);
 
         let newStatus: BillStatus;
         if (newPaidPoisha <= 0) {

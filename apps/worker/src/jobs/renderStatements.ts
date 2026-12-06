@@ -9,6 +9,7 @@ import { storage } from '@bm/api/config/storage/index';
 import { withJobLock } from '../lib/jobLock.js';
 import { createGuardedEmitter, sanitizeError, type SocketEmitter } from '../lib/socketEmitter.js';
 import { pdfService } from '../pdf/pdf.service.js';
+import { renderSettlementHtml } from '../pdf/settlement.template.js';
 import {
   renderBuildingStatementHtml,
   renderLeaseStatementHtml,
@@ -38,7 +39,44 @@ const leaseRenderPayloadSchema = z.object({
   to: calendarDateSchema,
 });
 
-const statementRenderPayloadSchema = z.union([buildingRenderPayloadSchema, leaseRenderPayloadSchema]);
+const settlementRenderPayloadSchema = z.object({
+  fileId: uuidSchema,
+  kind: z.literal('settlement'),
+  leaseId: uuidSchema,
+});
+
+const statementRenderPayloadSchema = z.union([
+  buildingRenderPayloadSchema,
+  leaseRenderPayloadSchema,
+  settlementRenderPayloadSchema,
+]);
+
+/** The `leases.settlement_json` written by the end-lease transaction (a LeaseSettlement plus the file id). */
+const storedSettlementSchema = z.object({
+  moveOutDate: z.string(),
+  finalBill: z
+    .object({
+      lines: z.array(z.object({ kind: z.string(), label: z.string(), amountPoisha: z.number() })),
+      totalPoisha: z.number(),
+    })
+    .nullable(),
+  unpaidBills: z.array(z.object({ periodMonth: z.string(), balancePoisha: z.number() })),
+  totalDuesPoisha: z.number(),
+  depositHeldPoisha: z.number(),
+  creditPoisha: z.number(),
+  depositAppliedPoisha: z.number().optional(),
+  depositRefundedPoisha: z.number().optional(),
+  creditRefundedPoisha: z.number().optional(),
+  settlementPoisha: z.number(),
+  refundPoisha: z.number(),
+  amountOwedPoisha: z.number(),
+  outcome: z.enum(['refund', 'tenant_owes', 'even']),
+});
+
+function parseStoredSettlement(value: unknown) {
+  const parsed = storedSettlementSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
 
 interface ClaimedRenderRow {
   id: string;
@@ -96,7 +134,7 @@ async function markDoneCas(
     }),
   );
   if (res.count === 0) {
-    logger.warn({ outboxId: row.id }, 'Statement render outbox lock lost before marking done');
+    logger.warn({ outboxId: row.id }, 'PDF render outbox lock lost before marking done');
     return false;
   }
   return true;
@@ -145,7 +183,7 @@ export async function runRenderStatements(
             last_error = COALESCE(last_error, 'Worker lock expired'),
             updated_at = COALESCE(${explicitNow}::timestamptz, date_trunc('milliseconds', now()))
         WHERE type = 'pdf.render'
-          AND payload->>'kind' = 'statement_pdf'
+          AND payload->>'kind' IN ('statement_pdf', 'settlement')
           AND status = 'processing'
           AND locked_at < COALESCE(${staleCutoff}::timestamptz, now() - interval '5 minutes')
       `;
@@ -156,7 +194,7 @@ export async function runRenderStatements(
           FROM outbox
           WHERE status = 'pending'
             AND type = 'pdf.render'
-            AND payload->>'kind' = 'statement_pdf'
+            AND payload->>'kind' IN ('statement_pdf', 'settlement')
             AND next_attempt_at <= COALESCE(${explicitNow}::timestamptz, now())
             -- a suspended org's render stays pending (file placeholder intact) and runs after reactivation
             AND (org_id IS NULL OR EXISTS (
@@ -243,6 +281,54 @@ export async function runRenderStatements(
                 select: { userId: true },
               });
               notifyUserId = landlord?.userId ?? null;
+            }
+
+            if (jobPayload.kind === 'settlement') {
+              const lease = await tx.lease.findFirst({
+                where: { id: jobPayload.leaseId, orgId },
+                select: {
+                  settlementJson: true,
+                  endDate: true,
+                  unit: { select: { label: true, building: { select: { name: true } } } },
+                  tenants: {
+                    orderBy: { isPrimary: 'desc' },
+                    take: 1,
+                    select: { membership: { select: { user: { select: { fullName: true } } } } },
+                  },
+                },
+              });
+              const stored = parseStoredSettlement(lease?.settlementJson);
+              if (!lease || !stored) {
+                return { skip: true as const };
+              }
+              // Settlements stored before review 1 lack the split: same rule as the API (never negative).
+              const held = Math.max(stored.depositHeldPoisha, 0);
+              const applied =
+                stored.depositAppliedPoisha ?? Math.max(0, Math.min(held, stored.totalDuesPoisha));
+              const refunded = stored.depositRefundedPoisha ?? held - applied;
+              const creditRefunded =
+                stored.creditRefundedPoisha ?? Math.max(stored.refundPoisha - refunded, 0);
+              const html = renderSettlementHtml({
+                orgName: org.name,
+                buildingName: lease.unit.building.name,
+                unitLabel: lease.unit.label,
+                tenantName: lease.tenants[0]?.membership?.user?.fullName ?? 'Tenant',
+                moveOutDate: stored.moveOutDate,
+                generatedAt: todayStr,
+                finalBill: stored.finalBill,
+                unpaidBills: stored.unpaidBills,
+                totalDuesPoisha: stored.totalDuesPoisha,
+                depositHeldPoisha: stored.depositHeldPoisha,
+                creditPoisha: stored.creditPoisha,
+                depositAppliedPoisha: applied,
+                depositRefundedPoisha: refunded,
+                creditRefundedPoisha: creditRefunded,
+                settlementPoisha: stored.settlementPoisha,
+                refundPoisha: stored.refundPoisha,
+                amountOwedPoisha: stored.amountOwedPoisha,
+                outcome: stored.outcome,
+              });
+              return { skip: false as const, file, notifyUserId, html };
             }
 
             if ('buildingId' in jobPayload) {

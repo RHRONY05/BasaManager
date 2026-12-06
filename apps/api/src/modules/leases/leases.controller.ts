@@ -5,11 +5,18 @@ import type {
   GetActiveLeaseQuery,
   ListLeasesQuery,
   RecordDepositInput,
+  GiveNoticeInput,
+  EndLeaseInput,
+  SettlementPreviewQuery,
 } from '@bm/shared/api/leases';
 import type { LeasesService } from './leases.service';
+import type { MoveOutService } from './moveout.service';
 
 export class LeasesController {
-  constructor(private readonly leasesService: LeasesService) {}
+  constructor(
+    private readonly leasesService: LeasesService,
+    private readonly moveOutService?: MoveOutService,
+  ) {}
 
   createLease = async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -87,6 +94,44 @@ export class LeasesController {
     try {
       const id = String(req.params.id);
       const result = await this.leasesService.cancelPendingLease(req.tenantCtx!, id);
+      res.status(200).json({ data: result });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  giveNotice = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const id = String(req.params.id);
+      const data = getValidated<GiveNoticeInput>(res, 'body');
+      const result = await this.moveOutService!.giveNotice(req.tenantCtx!, id, data);
+      res.status(200).json({ data: result });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  previewSettlement = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const id = String(req.params.id);
+      const query = getValidated<SettlementPreviewQuery>(res, 'query');
+      const result = await this.moveOutService!.previewSettlement(
+        req.tenantCtx!,
+        id,
+        query.moveOutDate,
+        query.moveOutReading,
+      );
+      res.status(200).json({ data: result });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  endLease = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const id = String(req.params.id);
+      const data = getValidated<EndLeaseInput>(res, 'body');
+      const result = await this.moveOutService!.endLease(req.tenantCtx!, id, data);
       res.status(200).json({ data: result });
     } catch (err) {
       next(err);

@@ -41,6 +41,8 @@ export async function runIssueReminders(
           status: { in: ['issued', 'partially_paid'] },
           totalPoisha: { gt: tx.bill.fields.paidPoisha },
           lease: {
+            // No reminders after move-out: the landlord collects remaining dues by hand (Rule 7).
+            status: { notIn: ['ended', 'ended_with_dues'] },
             org: {
               status: 'active',
             },

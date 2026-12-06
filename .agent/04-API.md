@@ -55,7 +55,7 @@ in CI, so docs and code can't drift.
 | `GET /me` | user | — | `{user, memberships:[{membershipId, orgId, orgName, role, status}]}` | — |
 | `PATCH /me` | user | `{fullName?, phone?}` | | |
 | `POST /me/change-password` | user | `{currentPassword, newPassword}` | Revokes other sessions | `INVALID_CREDENTIALS` |
-| `DELETE /me` | user | `{password or googleReauth}` | A8 deletion flow (03) | `LANDLORD_MUST_TRANSFER` |
+| `DELETE /me` | user | `{password, confirmation:'DELETE'}` (V15: a Google-only account first sets a password via "Forgot password") | A8 deletion flow (03); order: confirmation 400 → password 401 → org owner 409 | `LANDLORD_MUST_TRANSFER` |
 | `GET /me/sessions` · `DELETE /me/sessions/:id` | user | | List devices / revoke one | |
 | `GET /public-config` | public | | `{appEnv, sentryDsn, vapidPublicKey}` | |
 
@@ -87,11 +87,15 @@ in CI, so docs and code can't drift.
 | `GET /leases/:id` | L, C, T(own) | lease, tenants, deposit held, credit, dues |
 | `POST /leases/:id/deposit` | L | deposit entry |
 | `POST /leases/:id/notice` | L, T(own) | `{moveOutDate}` → status `notice` |
-| `GET /leases/:id/settlement-preview` | L | Rule 7 numbers for a given `moveOutDate` |
-| `POST /leases/:id/end` | L | `{moveOutDate, moveOutReading?}` final prorated bill + settlement in one tx; PDF queued |
+| `GET /leases/:id/settlement-preview` | L | `?moveOutDate=&moveOutReading=` → the `LeaseSettlement` (below) for that date; writes nothing. Same validation and errors as `end` |
+| `POST /leases/:id/end` | L | `{moveOutDate, moveOutReading?}` → `{leaseId, status, endDate, settlement, settlementFileId}`. One tx: the final bill of the move-out month (created prorated; a draft rewritten prorated; an **issued/paid** one gets `adjustment` lines labelled `Move-out proration: …` (prorated − billed) for rent and each billed fixed charge, plus a move-out `electricity` line on submeter units), deposit entries (`applied_to_dues`, `refunded`), the bills settled oldest first from the applied deposit + lease credit (`credit_entries`, Rule 7), lease → `ended` / `ended_with_dues`, tenants' memberships `removed` (unless they live on in another lease), outbox `lease.ended` (link `/account`) + settlement `pdf.render`. Errors: `VALIDATION_FAILED` `moveOutDate` (before the lease start; in a month after the current Dhaka month; in a month before the latest bill of the lease), `VALIDATION_FAILED` `moveOutReading` (submeter unit without a reading, or lower than the previous reading), `FORBIDDEN` (not landlord), `NOT_FOUND`, `CONFLICT` (lease not `active`/`notice`), `CONFLICT` "Issue or void the draft bills of earlier months first" (a `draft` bill of a month before the move-out month exists) |
 | `POST /leases/:id/resend-invite` | L | |
 | `POST /leases/:id/cancel` | L | Cancels pending lease (no held deposit, no accepted tenant) and revokes open invitations (`CONFLICT`, `NOT_FOUND`) |
 | `GET /tenants/:membershipId/history` | L | T5 |
+
+`LeaseSettlement` (Rule 7, `packages/shared/src/api/leases.ts`): `moveOutDate`; `finalBill` `{billId, lines[{kind, label, amountPoisha}], totalPoisha}` or `null` (only when the month's bill is `void`): for an issued month it lists the bill's own lines plus the lines the move-out adds, and `totalPoisha` is the adjusted total; `unpaidBills[{billId, periodMonth, balancePoisha}]` (open bills **other than** the final bill); `totalDuesPoisha` (unpaid balances + the final bill's balance); `depositHeldPoisha`; `creditPoisha` (lease credit, plus what an adjusted paid bill hands back); `depositAppliedPoisha` = max(0, min(held, totalDues)); `depositRefundedPoisha` = held − applied; `creditRefundedPoisha` = max(0, refund − deposit refunded) (lease credit paid back); `settlementPoisha`, `refundPoisha`, `amountOwedPoisha`; `outcome` (`refund`/`tenant_owes`/`even`); `leaseStatus` (`ended`/`ended_with_dues`); `warnings: string[]` (things to check, e.g. a lease charge found on no `fixed_charge` line of an issued move-out bill, so it was not prorated).
+
+Payments on an `ended`/`ended_with_dues` lease are accepted (Rule 5); when one brings an `ended_with_dues` lease's open balance to 0 the lease becomes `ended` in the same transaction.
 
 ## Billing
 | Method & path | Auth | Notes |
@@ -114,7 +118,7 @@ in CI, so docs and code can't drift.
 | `POST /payments/claims` | T(own) | `{leaseId, amountPoisha, method:'cash'|'bkash'|'nagad'|'bank', reference?, paidOn, proofFileId?}` → `pending_claim`; outbox to staff. `CONFLICT` `DUPLICATE_REFERENCE` |
 | `POST /payments` | L, C | record a confirmed payment directly (same fields) → Rule 5 allocation + receipt in one tx |
 | `POST /payments/:id/confirm` · `POST /payments/:id/reject` | L, C | reject needs `{reason}` |
-| `POST /payments/:id/void` | L | `{reason}` Rule 6 |
+| `POST /payments/:id/void` | L | `{reason}` Rule 6. `CONFLICT` "Payments of an ended lease can't be voided; record an adjustment instead" when the lease is `ended` / `ended_with_dues` (Rule 7) |
 | `GET /payments?leaseId=&status=` | L, C, T(own) | |
 | `GET /receipts/:id/download` | L, C, T(own) | expiring signed URL (PDF rendered if missing → `202 {status:'rendering'}`) |
 | `POST /payments/sslcommerz/init` | T(own) | `{leaseId, amountPoisha}` (min ৳100, max = dues + one month's rent) → `{gatewayUrl, tranId}` |
@@ -138,7 +142,7 @@ in CI, so docs and code can't drift.
 | Method & path | Auth | Notes |
 |---|---|---|
 | `GET /notices?buildingId=` | L, C, T(own building) | active (not expired/deleted), pinned first |
-| `POST /notices` · `PATCH /notices/:id` | L, C(assigned) | `POST`: outbox `notice.posted`, emit `notice:posted` to `building:<id>` after commit |
+| `POST /notices` · `PATCH /notices/:id` | L, C(assigned) | `POST`: outbox `notice.posted`, emit `notice:posted` to `building:<id>` and `building:<id>:staff` after commit |
 | `DELETE /notices/:id` | L | soft delete (`deleted_at`); assigned caretaker `403`, unassigned or other org `404`; returns `200 {data:{deleted:true}}` (01: caretakers cannot delete anything) |
 | `POST /files` | user + org | multipart `file`, `kind` (`'payment_proof'`\|`'document'`\|`'maintenance_photo'`); returns `{fileId}`; 5 MB, sniffed, EXIF stripped, max 2000 px, 400 px thumbnail; `415` `UNSUPPORTED_MEDIA_TYPE` for executables or unknown types; `429` `RATE_LIMITED` above 30 uploads per user per 10 minutes |
 | `GET /files/:id/url?variant=thumb` | per file kind rules | expiring signed URL (5 min); `variant=thumb` for image thumbnails |
@@ -190,7 +194,7 @@ key `test:clock`). `POST /test/run-job` `{job}` runs a worker job synchronously.
 | `bill:updated` | `user:<tenantId>`, `org:<id>:landlord`, `building:<buildingId>:staff` | `{billId, status}` |
 | `payment:updated` | `user:<tenantId>`, `org:<id>:landlord`, `building:<buildingId>:staff` | `{paymentId, status}` |
 | `maintenance:updated` | `request:<id>`, `org:<id>:landlord`, `building:<buildingId>:staff` (never plain `building:<id>`, which tenants join) | `{requestId, status, eventId}`; also emitted by `autoCloseRequests` |
-| `notice:posted` | `building:<id>` | `{noticeId}` |
+| `notice:posted` | `building:<id>`, `building:<id>:staff` (V15) | `{noticeId}` |
 | `file:ready` | `user:<id>` | `{fileId, kind}` |
 | `session:revoked` | `user:<id>` / `family:<id>` | `{}` → client signs out (reuse detection targets `family:<id>`) |
 Staff (`landlord`/`caretaker`) sockets auto-join `org:<id>` on connect (and leave via `leaveOrgRoom` on removal); landlords also auto-join `org:<id>:landlord`, caretakers `building:<id>:staff` for each assigned building. When a caretaker is unassigned or a membership is removed, the server makes that user's sockets leave the affected rooms (lease end: V15, see 08-TASKS). The handshake is refused when the `Origin` header differs from `APP_URL`'s origin, and on `staging`/`prod` also when it is missing (allowed missing only in `dev`/`test`). Client → server: `room:join` `{type:'request'|'building', id}` (authorised server-side), `room:leave`.
@@ -206,8 +210,8 @@ Staff (`landlord`/`caretaker`) sockets auto-join `org:<id>` on connect (and leav
 | Job | When | Does |
 |---|---|---|
 | `generateBills` | daily 00:10 | For buildings whose `bill_day` is today: Rule 1 for every active lease |
-| `applyLateFees` | daily 00:20 | Rule 4 |
-| `issueReminders` | daily 09:00 | 3 days before, on, +1, +7 days after due → outbox (deduplicated by `(billId, kind)` in Redis + `ON CONFLICT DO NOTHING` on `outbox_reminder_dedupe` index `(payload->>'dedupeKey')`) |
+| `applyLateFees` | daily 00:20 | Rule 4; skips bills of `ended` / `ended_with_dues` leases (no automatic charges after move-out) |
+| `issueReminders` | daily 09:00 | skips bills of `ended` / `ended_with_dues` leases; 3 days before, on, +1, +7 days after due → outbox (deduplicated by `(billId, kind)` in Redis + `ON CONFLICT DO NOTHING` on `outbox_reminder_dedupe` index `(payload->>'dedupeKey')`) |
 | `recheckPaymentIntents` | every 10 min | Rule 8.5; `expired` after 24 h |
 | `autoCloseRequests` | daily 01:00 | `resolved` for ≥ 7 days (`now >= resolved_at + 7 d`, the moment the tenant's reopen window ends) → `closed` |
 | `monthlyStatements` | 1st, 06:00 | building statements for last month (queued as `pdf.render`, rendered by `renderStatements`) → `statement.monthly` "statement ready" email (payload `{ month, buildingId, buildingName, fileId, link, dedupeKey }`) linking to `/l/reports?statement=<fileId>`, where the page polls and offers that exact PDF; a suspended org's queued `pdf.render` rows stay `pending` and render after reactivation |
