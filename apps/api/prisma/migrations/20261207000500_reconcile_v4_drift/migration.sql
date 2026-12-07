@@ -17,6 +17,9 @@
 -- created before the old ones are dropped. Tables are not recreated, so grants and RLS are untouched.
 -- Never edit an applied migration again: add a new one (03-DATABASE.md "Migrations").
 
+-- Fail fast instead of queueing behind live traffic: every ALTER here takes an ACCESS EXCLUSIVE lock.
+SET LOCAL lock_timeout = '10s';
+
 -- 1. Primary keys gain org_id. Nothing references these two junction tables, so the PK can be swapped.
 DO $$
 DECLARE

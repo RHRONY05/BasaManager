@@ -17,8 +17,8 @@ export class UsersService {
   constructor(
     private readonly prisma: Db,
     private readonly logger: Logger = createLogger({ level: 'info' }),
-    /** Per-recipient mail budget for the lock alert (V16); routes pass the Redis one. */
-    private readonly mailLimiter: MailLimiter = unlimitedMail,
+    /** Budget for the "Account locked" alert (V16 review #10); routes pass the Redis one. */
+    private readonly alertLimiter: MailLimiter = unlimitedMail,
   ) {}
 
   /**
@@ -104,7 +104,7 @@ export class UsersService {
     const now = clock.now();
     await verifyUserPasswordWithLockout(this.prisma, user, data.currentPassword, now, {
       invalidMessage: 'Invalid current password',
-      mailLimiter: this.mailLimiter,
+      alertLimiter: this.alertLimiter,
     });
 
     const newPasswordHash = await hashPassword(data.newPassword);
@@ -209,7 +209,7 @@ export class UsersService {
     const now = clock.now();
     await verifyUserPasswordWithLockout(this.prisma, user, data.password, now, {
       invalidMessage: 'Invalid password',
-      mailLimiter: this.mailLimiter,
+      alertLimiter: this.alertLimiter,
     });
 
     type Doomed = {

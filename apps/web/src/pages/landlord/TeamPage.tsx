@@ -14,6 +14,8 @@ import { useAuth } from '../../app/auth/AuthContext';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { ErrorState } from '../../components/ui/ErrorState';
 import type { OrgMember } from '@bm/shared';
+import { EmailNotVerifiedNotice } from '../../components/domain/EmailNotVerifiedNotice';
+import { isEmailNotVerified } from '../../lib/api/verification';
 
 export default function TeamPage() {
   const { t } = useTranslation();
@@ -41,6 +43,7 @@ export default function TeamPage() {
   const [inviteEmail, setInviteEmail] = useState('');
   const [selectedBuildingIds, setSelectedBuildingIds] = useState<string[]>([]);
   const [inviteError, setInviteError] = useState<string | null>(null);
+  const [inviteNotVerified, setInviteNotVerified] = useState(false);
 
   // Edit buildings dialog
   const [editingMember, setEditingMember] = useState<OrgMember | null>(null);
@@ -57,12 +60,14 @@ export default function TeamPage() {
     setInviteEmail('');
     setSelectedBuildingIds([]);
     setInviteError(null);
+    setInviteNotVerified(false);
     setIsInviteDialogOpen(true);
   };
 
   const handleSendInvite = async (e: React.FormEvent) => {
     e.preventDefault();
     setInviteError(null);
+    setInviteNotVerified(false);
 
     if (!inviteEmail.trim()) {
       setInviteError(t('team.emailLabel') + ' is required');
@@ -77,6 +82,10 @@ export default function TeamPage() {
       });
       setIsInviteDialogOpen(false);
     } catch (err: unknown) {
+      if (isEmailNotVerified(err)) {
+        setInviteNotVerified(true);
+        return;
+      }
       const msg = err instanceof Error ? err.message : t('status.error');
       setInviteError(msg);
     }
@@ -291,6 +300,7 @@ export default function TeamPage() {
               </button>
             </div>
 
+            {inviteNotVerified && <EmailNotVerifiedNotice />}
             {inviteError && (
               <div role="alert" className="field-error">
                 <AlertCircle className="h-5 w-5 shrink-0" />

@@ -148,10 +148,15 @@ export const envSchema = z
         path: ['JWT_SECRET'],
       });
     }
-    if (!data.STORAGE_URL_SECRET || data.STORAGE_URL_SECRET === DEV_STORAGE_URL_SECRET) {
+    if (
+      !data.STORAGE_URL_SECRET ||
+      data.STORAGE_URL_SECRET.length < 32 ||
+      data.STORAGE_URL_SECRET === DEV_STORAGE_URL_SECRET
+    ) {
       ctx.addIssue({
         code: 'custom',
-        message: 'STORAGE_URL_SECRET is required (not the dev value) when APP_ENV is staging or prod',
+        message:
+          'STORAGE_URL_SECRET is required (at least 32 characters, not the dev value) when APP_ENV is staging or prod',
         path: ['STORAGE_URL_SECRET'],
       });
     }

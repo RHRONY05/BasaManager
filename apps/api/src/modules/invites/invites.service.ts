@@ -19,8 +19,8 @@ export class InvitesService {
   constructor(
     private readonly prisma: Db,
     private readonly env: Env,
-    /** Per-recipient mail budget for the lock alert (V16); routes pass the Redis one. */
-    private readonly mailLimiter: MailLimiter = unlimitedMail,
+    /** Budget for the "Account locked" alert (V16 review #10); routes pass the Redis one. */
+    private readonly alertLimiter: MailLimiter = unlimitedMail,
   ) {}
 
   /**
@@ -205,7 +205,7 @@ export class InvitesService {
     let isPlatformAdmin = false;
     if (existingUser) {
       await verifyUserPasswordWithLockout(this.prisma, existingUser, body.password, now, {
-        mailLimiter: this.mailLimiter,
+        alertLimiter: this.alertLimiter,
       });
       userId = existingUser.id;
       isPlatformAdmin = Boolean(existingUser.isPlatformAdmin);

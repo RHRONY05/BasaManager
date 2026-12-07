@@ -39,6 +39,8 @@ export class AuthService {
     private readonly env: Env,
     /** Per-recipient mail budget (V16 M1); routes pass the Redis one. */
     private readonly mailLimiter: MailLimiter = unlimitedMail,
+    /** Separate 1/hour budget for "Account locked" alerts (V16 review #10). */
+    private readonly alertLimiter: MailLimiter = unlimitedMail,
   ) {}
 
   /**
@@ -298,7 +300,7 @@ export class AuthService {
     }
 
     await verifyUserPasswordWithLockout(this.prisma, user, data.password, now, {
-      mailLimiter: this.mailLimiter,
+      alertLimiter: this.alertLimiter,
     });
 
     // Create fresh session family
