@@ -148,6 +148,7 @@ Fixes and changes made outside a task above. One line each, newest last: date ·
 - 2026-11-09 · V3 follow-up (fix/V3-followup): ci images step `shell: bash`, deploy.sh housekeeping non-fatal, rollback.sh usage + unknown-step error, weekly audit green (`@size-limit/file` replaces `preset-app` to drop estimo/puppeteer chain; override `vitepress>vite` 6.4.5; `--audit-level high` unchanged) · docs: rollback.md
 - 2026-12-04 · Agent model routing updated for V11–V17 (Gemini Neon lead + Gemini Hydrogen subagents; Claude Opus 5.5 / Sonnet 5.5 strictly via `claude` CLI) · docs: AGENTS.md, 11-AGENT-TEAM.md, GOAL.md, PROGRESS.md
 - 2026-12-05 · Claude Code becomes the lead/orchestrator; Gemini Hydrogen builds via `agy` from briefs; Claude subagents review · docs: AGENTS.md, 11-AGENT-TEAM.md, GOAL.md, next-task workflow, PROGRESS.md
+- 2026-12-07 · `20261207000500_reconcile_v4_drift`: brings pre-#9 databases (staging, possibly prod) to the current V4 shape without a reset; PR #9 had edited the applied `20261108000100_tables` migration in place · docs: 03-DATABASE.md (migrations table + never-edit rule)
 
 ## Questions for the human
 (The build never waits on these; the lead decides and logs. The owner may answer later.)

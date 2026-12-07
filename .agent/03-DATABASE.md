@@ -104,8 +104,16 @@ The architect owns this file and the schema; implementers never change the schem
 | `20261204000200_outbox_settle_stale_legacy` | One-off deploy cutover: marks stale `pending` outbox rows older than 24 hours (`created_at < now() - interval '24 hours'`) as `done` so the initial V11 worker deploy does not flood users with old backlog notifications |
 | `20261206000100_credit_entry_note` | `credit_entries.note text null`: the reason on the ledger rows the move-out settlement writes (V15 review 1, Rule 7) |
 | `20261207000000_notifications_app_grants` | `bm_app` loses `insert`/`delete` on `notifications` and keeps `update` only on `read_at`, `updated_at` (V16 security review): the worker creates notifications, nothing deletes them |
+| `20261207000500_reconcile_v4_drift` | Reconciles databases migrated before PR #9 (which edited `20261108000100_tables` in place): `caretaker_buildings`/`lease_tenants` PKs gain `org_id`; org_id-first uniques on units, unit_charges, lease_charges, meter_readings, bills; `org_id` added to the three partial uniques; drops the old keys, `*_org_id_idx` and `receipts_payment_id_key`; 33 composite FKs `ON UPDATE CASCADE` → `NO ACTION`. Every step checks the catalog first, so it is a no-op on a database that already has the current shape |
 
 All expand-only. Staging/prod run `prisma migrate deploy`. Tests build a fresh database per run (09).
+
+**Never edit a migration that is already on `main`.** Prisma never re-runs an applied migration, so an
+in-place edit reaches only fresh databases and every older one silently drifts. PR #9 (`96d66f3`) did this to
+`20261108000100_tables`; staging kept the old shape (its `db:seed` failed with 42P10 on
+`ON CONFLICT (org_id, unit_id, period_month)`). `20261207000500_reconcile_v4_drift` brings such a database to
+the current shape without a reset (proved: old-shape + reconcile and fresh migrations give identical
+`pg_dump --schema-only`). Change a merged migration only by adding a new one.
 
 ## Database roles (migration `20261108000000_roles`, idempotent)
 | Role | Used by | Rights |
