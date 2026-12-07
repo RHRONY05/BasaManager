@@ -95,7 +95,7 @@ only that, see "Apply a Caddyfile change by hand" below).
 
 1. **The visitor's IP address.** The API rate-limits by IP and records an IP on every login session. Behind
    Cloudflare (production) the TCP peer is a Cloudflare server, so the real visitor is in the `CF-Connecting-IP`
-   header. The Caddyfile trusts that header only when the peer is in Cloudflare's published ranges, and sends the
+   header. The prod block of the Caddyfile drops every connection that does not come from Cloudflare's published ranges (so `CF-Connecting-IP` can be believed), and sends the
    API exactly one `X-Forwarded-For` value: the visitor's IP (`header_up X-Forwarded-For {client_ip}`). Whatever
    the visitor put in that header is thrown away, so it cannot be forged. Staging is not behind Cloudflare, so
    there the visitor is the TCP peer.
