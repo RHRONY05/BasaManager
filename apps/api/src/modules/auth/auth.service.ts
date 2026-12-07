@@ -297,7 +297,9 @@ export class AuthService {
       throw new ApiError(ErrorCode.INVALID_CREDENTIALS, 'Invalid email or password');
     }
 
-    await verifyUserPasswordWithLockout(this.prisma, user, data.password, now);
+    await verifyUserPasswordWithLockout(this.prisma, user, data.password, now, {
+      mailLimiter: this.mailLimiter,
+    });
 
     // Create fresh session family
     const familyId = randomUUID();

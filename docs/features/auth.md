@@ -342,7 +342,7 @@ The cross-system view is in [data-map](../overview/data-map.md) and the table de
 `DELETE /api/me` body `{ password, confirmation: 'DELETE' }` (`deleteAccountRequestSchema`). `UsersService.deleteAccount` in `apps/api/src/modules/users/users.service.ts`, in this order:
 
 1. User must exist and not be deleted (401).
-2. Password verified with argon2 (401 `INVALID_CREDENTIALS`). A Google-only account has no password hash and cannot pass this step (`.agent/04-API.md` mentions a `googleReauth` option that the code does not have).
+2. Password verified through the login lockout helper (401 `INVALID_CREDENTIALS`; wrong passwords count toward the 15-minute lock, V16). A Google-only account has no password hash and cannot pass this step (`.agent/04-API.md` mentions a `googleReauth` option that the code does not have).
 3. One transaction; the user row is locked `FOR UPDATE` so two concurrent deletions serialise (the loser gets 401).
 4. An active **landlord** membership: 409 `LANDLORD_MUST_TRANSFER`, nothing changed. This check comes **after** the password check so the error never reveals ownership to someone without the password.
 5. Per membership: delete the user's own uploads and a sole tenant's `nid_front` / `nid_back` documents (rows tombstoned and objects deleted after the commit), delete `caretaker_buildings` rows, set the membership `removed`. "Sole" means no other tenant on the lease whose account still exists: a co-tenant who already deleted their account does not count, so the last of two co-tenants to leave takes the NIDs with them. A living co-tenant's NID documents and the landlord's agreement stay. A socket failure after the commit is only logged; the response is still 200 and the cookies are cleared.
@@ -350,7 +350,7 @@ The cross-system view is in [data-map](../overview/data-map.md) and the table de
 7. Anonymise `users`: `email = deleted+<id>@invalid`, `full_name = Former user #<first 8 of id>`, `phone` and `password_hash` null, `deleted_at` set. Bills, payments, receipts and maintenance history stay and show that name.
 8. After the commit: delete stored objects (a failure leaves a tombstone for the retention job) and `emitSessionRevoked`, which disconnects the user's open sockets.
 
-Full explanation, sequence diagram and the retention job: [Data lifecycle & deletion](../concepts/data-lifecycle-and-deletion.md). Tests: `apps/api/test/account/delete-account.int.test.ts` (anonymisation, wrong password 401, `LANDLORD_MUST_TRANSFER`, sole-tenant NIDs, co-tenant NIDs kept, several organisations, caretaker, two concurrent deletions).
+Full explanation, sequence diagram and the retention job: [Data lifecycle & deletion](../concepts/data-lifecycle-and-deletion.md). Tests: `apps/api/test/account/delete-account.int.test.ts` (anonymisation, wrong password 401, `LANDLORD_MUST_TRANSFER`, sole-tenant NIDs, co-tenant NIDs kept, several organisations, caretaker, two concurrent deletions) and `delete-account-lockout.int.test.ts` (V16: lockout, rate limit, lock alert under the mail limit).
 
 ## 10. Edge cases & failure modes
 
@@ -420,8 +420,8 @@ Full explanation, sequence diagram and the retention job: [Data lifecycle & dele
 
 `verifyUserPasswordWithLockout(prisma, user, password, now)` in
 [auth.helpers.ts](https://github.com/RHRONY05/BasaManager/blob/main/apps/api/src/modules/auth/auth.helpers.ts)
-is the one place a password is checked against the lock. Login, `POST /me/change-password` and the
-existing-user branch of invite accept all call it.
+is the one place a password is checked against the lock. Login, `POST /me/change-password`, `DELETE /me` and
+the existing-user branch of invite accept all call it.
 
 1. Deleted account, no password hash (Google-only), or `locked_until` in the future: run argon2 against a dummy
    hash (same time cost) and answer `401 INVALID_CREDENTIALS` with the normal message. Nothing in the answer
@@ -430,7 +430,8 @@ existing-user branch of invite accept all call it.
    lock has ended) and sets `locked_until = now + 15 min` once the count reaches 5. The row lock makes
    parallel failures queue up, so exactly one request sees the count become **5**: that one queues a
    `user.security_alert` with `alert: 'account_locked'` (subject "Security alert: Account locked") for the
-   owner. Then `401 INVALID_CREDENTIALS`.
+   owner, unless the address already used its mail budget (3 per hour, mail limiter): then the alert is
+   skipped silently. Then `401 INVALID_CREDENTIALS`.
 3. Right password and not locked: the counter and lock are cleared.
 
 Why not say "locked, try again in 12 minutes"? That answer only appears for accounts that exist, so it tells a

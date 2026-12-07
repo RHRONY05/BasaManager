@@ -51,9 +51,10 @@ in CI, so docs and code can't drift.
   `locked_until`). While locked, every attempt (even with the right password) answers the **same 401
   `INVALID_CREDENTIALS`** with the same message as a wrong password, after the same argon2 work, so the response
   never tells whether an email exists or is locked. The attempt that starts the lock queues one
-  `user.security_alert` (payload `alert: 'account_locked'`, "Account locked" email) to the account owner.
-  `POST /me/change-password` and the existing-user branch of `POST /invites/:token/accept` use the same counter
-  and lock.
+  `user.security_alert` (payload `alert: 'account_locked'`, "Account locked" email) to the account owner; it
+  counts against the per-address mail limit and is skipped silently over it (the lock still applies).
+  `POST /me/change-password`, `DELETE /me` and the existing-user branch of `POST /invites/:token/accept` use the
+  same counter and lock.
 
 ## Auth & account — `/api/auth`, `/api/me`
 | Method & path | Auth | Input | Behaviour | Errors |
@@ -74,7 +75,7 @@ in CI, so docs and code can't drift.
 | `GET /me` | user | — | `{user, memberships:[{membershipId, orgId, orgName, role, status}]}` | — |
 | `PATCH /me` | user | `{fullName?, phone?}` | | |
 | `POST /me/change-password` | user | `{currentPassword, newPassword}` | Revokes other sessions. A wrong `currentPassword` counts toward the login lockout; while locked every attempt is `INVALID_CREDENTIALS` and nothing changes. Per-IP `authSensitive` limit (30/min) | `INVALID_CREDENTIALS`, `RATE_LIMITED` |
-| `DELETE /me` | user | `{password, confirmation:'DELETE'}` (V15: a Google-only account first sets a password via "Forgot password") | A8 deletion flow (03); order: confirmation 400 → password 401 → org owner 409 | `LANDLORD_MUST_TRANSFER` |
+| `DELETE /me` | user | `{password, confirmation:'DELETE'}` (V15: a Google-only account first sets a password via "Forgot password") | A8 deletion flow (03); order: confirmation 400 → password 401 (counts toward the login lockout; while locked always 401, V16) → org owner 409. Per-IP `authSensitive` limit (30/min) | `INVALID_CREDENTIALS`, `LANDLORD_MUST_TRANSFER`, `RATE_LIMITED` |
 | `GET /me/sessions` · `DELETE /me/sessions/:id` | user | | List devices / revoke one | |
 | `GET /public-config` | public | | `{appEnv, sentryDsn, vapidPublicKey}` | |
 

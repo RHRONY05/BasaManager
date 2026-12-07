@@ -68,6 +68,8 @@ Coverage thresholds (CI fails below): `packages/domain` **95%** lines and branch
 - **Grants:** `bm_app` cannot insert, delete or update any notification column except `read_at`/`updated_at`
   (`notifications/grants.int.test.ts`, `tenant-isolation.int.test.ts`); staging/prod env refuses missing or dev
   `JWT_SECRET`/`STORAGE_URL_SECRET` (`env.test.ts`).
+- **Delete account lockout (V16):** `DELETE /me` shares the login lockout and the `authSensitive` limit; the
+  lock alert is skipped when the address used its mail budget (`account/delete-account-lockout.int.test.ts`).
 
 ## E2E specs
 | Spec | Flow (both projects unless noted) |
@@ -126,5 +128,5 @@ for app pages. Local production build in V16, then **prod** in V17.
 Jobs in parallel where possible: `lint+typecheck` → `unit` → `integration` (services: postgres:17, redis:7,
 mailpit) → `e2e` (full stack via `compose.test.yml`, Playwright both projects, upload report +
 traces on failure) · `docs` · `security` (pnpm audit --prod high, gitleaks, CodeQL) · `build-images`
-(V3, on `main` only; not in `ci.yml` yet). Actual job names: `lint-typecheck`, `unit`, `integration`, `e2e`, `docs`, `security`. `integration` uses service containers (postgres:17, mailpit) plus a `docker run` Redis with the test password and runs `infra/postgres/init/01-roles.sql` with `psql`; `e2e` starts `infra/compose.test.yml`. Cache pnpm store and Playwright browsers. Flaky tests are fixed, never retried away
+(V3, on `main` only; not in `ci.yml` yet). Actual job names: `lint-typecheck`, `unit`, `integration`, `e2e-shard` (matrix `1/3`, `2/3`, `3/3`: `pnpm test:e2e --shard=<n>/3`, each shard both Playwright projects, blob reports), `e2e` (aggregating job, `needs: e2e-shard`, passes only when every shard passed; it is the required status check, so its name never changes with the shard count), `docs`, `security`. `integration` uses service containers (postgres:17, mailpit) plus a `docker run` Redis with the test password and runs `infra/postgres/init/01-roles.sql` with `psql`; each `e2e-shard` starts `infra/compose.test.yml`. Cache pnpm store and Playwright browsers. Flaky tests are fixed, never retried away
 (Playwright `retries: 0` locally, `1` in CI with flake report; a flaky test opens a debugger task).

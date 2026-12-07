@@ -142,6 +142,7 @@ export default withMermaid(
             { text: 'Deploy', link: '/operations/deploy' },
             { text: 'Roll back', link: '/operations/rollback' },
             { text: 'Backup & restore drill', link: '/operations/backup-and-restore' },
+            { text: 'Load test', link: '/operations/load-test' },
             { text: 'Rotate a secret', link: '/operations/rotate-a-secret' },
             { text: 'Incident playbook', link: '/operations/incident-playbook' },
             { text: 'Reading logs & Sentry', link: '/operations/reading-logs-and-sentry' },

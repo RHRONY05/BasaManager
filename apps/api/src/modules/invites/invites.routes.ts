@@ -6,6 +6,7 @@ import type { Redis } from '../../config/redis';
 import { createRateLimiters } from '../../middleware/rateLimit';
 import { validate } from '../../middleware/validate';
 import { createOptionalUser } from '../../middleware/auth';
+import { createMailLimiter } from '../../lib/mailLimiter';
 import { InvitesService } from './invites.service';
 import { InvitesController } from './invites.controller';
 
@@ -17,7 +18,7 @@ export interface InvitesRouteDeps {
 
 export function createInvitesRoutes(deps: InvitesRouteDeps): Router {
   const router = Router();
-  const service = new InvitesService(deps.prisma, deps.env);
+  const service = new InvitesService(deps.prisma, deps.env, createMailLimiter(deps.redis));
   const controller = new InvitesController(service);
   const rateLimiters = createRateLimiters(deps.redis);
   const optionalUser = createOptionalUser(deps.prisma, deps.env);

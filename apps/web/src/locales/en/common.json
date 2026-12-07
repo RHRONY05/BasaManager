@@ -107,8 +107,6 @@
     "googleFailed": "Google sign-in failed. Check your account or try signing in with email.",
     "invalidCredentials": "Email or password is incorrect. Check both and try again. After 5 more tries, sign-in pauses for 15 minutes.",
     "invalidCredentialsShort": "Email or password is incorrect.",
-    "accountLocked": "Account locked. Try again in {{minutes}} minutes.",
-    "accountLockedWithReset": "Too many tries. Try again in {{minutes}} minutes, or reset your password.",
     "rateLimited": "Too many requests. Please slow down and try again shortly.",
     "tokenInvalid": "This link has expired or was used.",
     "invitation": "Invitation",

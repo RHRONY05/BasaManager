@@ -4,6 +4,7 @@ import { ErrorCode } from '@bm/shared';
 import { verifyPassword } from '../../lib/passwords';
 import { deliverOutboxNow } from '../../config/mailer';
 import { createLogger } from '../../lib/logger';
+import { unlimitedMail, type MailLimiter } from '../../lib/mailLimiter';
 
 const logger = createLogger({ level: 'info' });
 
@@ -27,7 +28,9 @@ const DUMMY_HASH = '$argon2id$v=19$m=19456,t=2,p=1$c29tZXNhbHQ$KIj3ijHkVAnYnt99B
  * Sends the "account locked" security alert to the account owner (V16 L1). Outbox row first, like every
  * notification; in tests it is also mailed in-process. Called once per lock (the failure that reaches 5).
  */
-async function sendLockAlert(prisma: Db, user: UserAuthRecord): Promise<void> {
+async function sendLockAlert(prisma: Db, user: UserAuthRecord, mailLimiter: MailLimiter): Promise<void> {
+  // Over the address's mail budget: skip silently (the lock itself still applies).
+  if (!(await mailLimiter.allow(user.email))) return;
   const payload = {
     userId: user.id,
     email: user.email,
@@ -53,9 +56,15 @@ export async function verifyUserPasswordWithLockout(
   user: UserAuthRecord,
   passwordAttempt: string,
   now: Date,
-  /** One message for every refusal of this caller (login: "Invalid email or password"). */
-  invalidMessage = 'Invalid email or password',
+  opts: {
+    /** One message for every refusal of this caller (login: "Invalid email or password"). */
+    invalidMessage?: string;
+    /** The lock alert goes through the per-recipient mail budget like every mail anyone can trigger. */
+    mailLimiter?: MailLimiter;
+  } = {},
 ): Promise<void> {
+  const invalidMessage = opts.invalidMessage ?? 'Invalid email or password';
+  const mailLimiter = opts.mailLimiter ?? unlimitedMail;
   const invalidCredentials = () => new ApiError(ErrorCode.INVALID_CREDENTIALS, invalidMessage);
   if (user.deletedAt || !user.passwordHash || (user.lockedUntil && user.lockedUntil > now)) {
     // Same argon2 work as a real check, so the answer time does not reveal the reason either.
@@ -84,7 +93,7 @@ export async function verifyUserPasswordWithLockout(
 
     if (rows[0]?.failed_login_count === LOCK_AFTER_FAILURES) {
       // The alert must never change the answer: a mail problem is logged, the caller still gets 401.
-      await sendLockAlert(prisma, user).catch((err: unknown) => {
+      await sendLockAlert(prisma, user, mailLimiter).catch((err: unknown) => {
         logger.warn({ err, userId: user.id }, 'lock security alert failed');
       });
     }
