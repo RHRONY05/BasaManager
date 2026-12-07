@@ -140,11 +140,14 @@ export default function LandingPage() {
         >
           <Link
             to="/"
-            aria-label={t('appName')}
             data-allow-wrap
             className="brand min-w-tap min-h-tap flex items-center gap-2.5 shrink-0 text-fg"
           >
-            <span className="w-9 h-9 rounded-[var(--radius-md)] bg-accent text-accent-fg flex items-center justify-center">
+            <span
+              role="img"
+              aria-label={t('appName')}
+              className="w-9 h-9 rounded-[var(--radius-md)] bg-accent text-accent-fg flex items-center justify-center"
+            >
               <BrandMark className="brand__mark w-6 h-6" />
             </span>
             <span className="hidden sm:flex flex-col leading-none">

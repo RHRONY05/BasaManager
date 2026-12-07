@@ -15,6 +15,7 @@
     "test:cov": "vitest run --coverage",
     "test:int": "vitest run -c vitest.int.config.ts",
     "test:e2e": "playwright test",
+    "test:visual": "playwright test --grep @visual",
     "test:load": "k6 run tests/load/smoke.js",
     "docs:check": "pnpm --filter @bm/docs build && node scripts/docs-check.mjs",
     "test:all": "pnpm typecheck && pnpm lint && pnpm test && pnpm test:int && pnpm test:e2e && pnpm docs:check",

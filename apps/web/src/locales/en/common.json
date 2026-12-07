@@ -46,7 +46,8 @@
     "routeError": "An error occurred while rendering this page.",
     "env": "Environment: {{env}}",
     "systemStatus": "System Status",
-    "loadingPage": "Loading page"
+    "loadingPage": "Loading page",
+    "offline": "You're offline. Showing what was loaded; changes need a connection."
   },
   "auth": {
     "signIn": "Sign in",
@@ -1005,7 +1006,7 @@
     "photosHint": "(up to 3, JPG or PNG, 5 MB each)",
     "addPhoto": "Add photo",
     "addPhotoShort": "Add",
-    "addPhotoAria": "Add a photo, {{remaining}} left",
+    "addPhotoAria": "Add photo, {{remaining}} left",
     "removePhotoAria": "Remove photo {{index}}",
     "photoAlt": "Maintenance photo {{index}}",
     "photoUploading": "Uploading…",

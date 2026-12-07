@@ -17,6 +17,7 @@ import {
 import { PrefetchLink } from '../../lib/router/PrefetchLink';
 import { idlePreloadRoutes } from '../../lib/router/preload';
 import { TopProgressBar } from '../../components/ui/TopProgressBar';
+import { OfflineBanner } from '../../components/ui/OfflineBanner';
 import { RouteSkeleton } from '../../components/ui/RouteSkeleton';
 import { OrgSwitcher } from '../../components/ui/OrgSwitcher';
 import { AccountMenu } from '../../components/ui/AccountMenu';
@@ -77,6 +78,7 @@ export function LandlordLayout() {
   return (
     <div className="min-h-dvh flex flex-col md:flex-row bg-bg text-fg">
       <TopProgressBar />
+      <OfflineBanner />
 
       {/* Desktop Sidebar (≥ md) */}
       <aside className="hidden md:flex flex-col w-64 border-r border-border bg-surface shrink-0">

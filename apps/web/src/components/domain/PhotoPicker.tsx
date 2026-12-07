@@ -139,6 +139,7 @@ export function PhotoPicker({ photos, onChange, onUploadingChange, maxPhotos = 3
         multiple
         onChange={(e) => void handleFilesSelected(e)}
         className="sr-only"
+        aria-label={t('maintenance.addPhoto')}
         data-testid="maintenance-photo-input"
       />
 

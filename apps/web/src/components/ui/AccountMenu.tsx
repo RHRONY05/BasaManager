@@ -65,7 +65,8 @@ export function AccountMenu({ className = '' }: AccountMenuProps) {
         onClick={() => setIsOpen((prev) => !prev)}
         aria-expanded={isOpen}
         aria-haspopup="menu"
-        aria-label={t('account.accountMenu', { name: user?.fullName || 'User' })}
+        // The visible initials lead the name (WCAG 2.5.3 label in name), then the full description.
+        aria-label={`${initials} ${t('account.accountMenu', { name: user?.fullName || 'User' })}`}
         className="account-btn inline-flex items-center gap-1.5 px-2 py-1 rounded-full hover:bg-surface-hover text-fg transition-colors min-h-tap cursor-pointer"
         data-testid="account-menu-button"
       >

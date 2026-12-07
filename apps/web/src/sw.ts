@@ -139,7 +139,9 @@ function precacheAndRoute(entries: readonly (PrecacheEntry | string)[]): void {
       event.respondWith(
         (async () => {
           const cache = await caches.open(PRECACHE_NAME);
-          const cached = await cache.match(request);
+          // ignoreVary: the static server answers `Vary: Origin`, and a module script's request carries an Origin the
+          // stored copy was not fetched with, so a strict match misses and the shell breaks offline.
+          const cached = await cache.match(request, { ignoreVary: true });
           if (cached) return cached;
           const response = await fetch(request);
           if (response.ok) {

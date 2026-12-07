@@ -173,12 +173,13 @@ export default function BillingPage() {
       <div className="card p-4 flex flex-col sm:flex-row gap-4 items-stretch sm:items-center justify-between">
         <div className="flex flex-1 flex-col sm:flex-row gap-3">
           <div className="flex-1 min-w-48">
-            <label className="text-xs font-semibold text-fg-muted block mb-1">
+            <label htmlFor="billing-building" className="text-xs font-semibold text-fg-muted block mb-1">
               {t('billing.buildingPicker')}
             </label>
             <div className="relative">
               <BuildingIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-fg-muted" />
               <select
+                id="billing-building"
                 className="input pl-9 w-full"
                 value={activeBuildingId}
                 onChange={(e) => setSelectedBuildingId(e.target.value)}
@@ -193,10 +194,11 @@ export default function BillingPage() {
           </div>
 
           <div className="w-full sm:w-44">
-            <label className="text-xs font-semibold text-fg-muted block mb-1">
+            <label htmlFor="billing-month" className="text-xs font-semibold text-fg-muted block mb-1">
               {t('billing.monthPicker')}
             </label>
             <input
+              id="billing-month"
               type="month"
               className="input w-full"
               value={selectedMonth}

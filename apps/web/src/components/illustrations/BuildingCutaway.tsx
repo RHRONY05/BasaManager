@@ -79,7 +79,7 @@ export function BuildingCutaway({
             className={`font-mono text-xs font-semibold whitespace-nowrap ${selected || flat.status === 'vacant' ? 'text-fg' : 'text-illo-ink'}`}
           >
             {flat.id}
-          </span>
+          </span>{' '}
           <span
             className={`rounded-full px-1.5 py-px text-micro leading-4 font-semibold whitespace-nowrap shrink-0 ${PILL[flat.status]}`}
           >
@@ -145,7 +145,7 @@ export function BuildingCutaway({
         <div className="flex items-end justify-between gap-2 px-2.5 pt-3 h-16" aria-hidden="true">
           <span
             className="mb-4 rounded-[var(--radius-xs)] px-1.5 py-0.5 font-mono text-micro whitespace-nowrap"
-            style={{ backgroundColor: c('brick'), color: c('facade') }}
+            style={{ backgroundColor: c('frame'), color: c('facade') }}
           >
             12/B
           </span>
