@@ -37,6 +37,7 @@ function serviceEnvironment(yamlText: string, service: string): Record<string, s
   }
   const out: Record<string, string> = {};
   for (let i = envLine + 1; i < lines.length; i++) {
+    if (/^\s*#/.test(lines[i]!)) continue; // YAML comment inside the block
     const m = /^ {6}([A-Z0-9_]+):\s*(.*)$/.exec(lines[i]!);
     if (!m) break;
     out[m[1]!] = m[2]!.replace(/^'(.*)'$/, '$1');
