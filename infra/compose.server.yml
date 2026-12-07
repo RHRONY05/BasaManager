@@ -107,6 +107,8 @@ services:
       DATABASE_WORKER_URL: postgresql://bm_worker:${BM_WORKER_PASSWORD}@postgres:5432/${POSTGRES_DB}
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       COOKIE_SECURE: 'true'
+      # loadEnv has no default for these in staging/prod (V16 L2): without it the worker refuses to start.
+      JWT_SECRET: ${JWT_SECRET:?}
       STORAGE_DRIVER: cloudinary
       STORAGE_URL_SECRET: ${STORAGE_URL_SECRET:?}
       STORAGE_FOLDER: ${STORAGE_FOLDER:?}

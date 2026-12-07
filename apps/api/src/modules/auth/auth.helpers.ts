@@ -28,9 +28,9 @@ const DUMMY_HASH = '$argon2id$v=19$m=19456,t=2,p=1$c29tZXNhbHQ$KIj3ijHkVAnYnt99B
  * Sends the "account locked" security alert to the account owner (V16 L1). Outbox row first, like every
  * notification; in tests it is also mailed in-process. Called once per lock (the failure that reaches 5).
  */
-async function sendLockAlert(prisma: Db, user: UserAuthRecord, mailLimiter: MailLimiter): Promise<void> {
-  // Over the address's mail budget: skip silently (the lock itself still applies).
-  if (!(await mailLimiter.allow(user.email))) return;
+async function sendLockAlert(prisma: Db, user: UserAuthRecord, alertLimiter: MailLimiter): Promise<void> {
+  // Over the address's alert budget: skip silently (the lock itself still applies).
+  if (!(await alertLimiter.allow(user.email))) return;
   const payload = {
     userId: user.id,
     email: user.email,
@@ -59,12 +59,12 @@ export async function verifyUserPasswordWithLockout(
   opts: {
     /** One message for every refusal of this caller (login: "Invalid email or password"). */
     invalidMessage?: string;
-    /** The lock alert goes through the per-recipient mail budget like every mail anyone can trigger. */
-    mailLimiter?: MailLimiter;
+    /** Budget for the "Account locked" alert (`createLockAlertLimiter`: its own 1/hour, V16 review #10). */
+    alertLimiter?: MailLimiter;
   } = {},
 ): Promise<void> {
   const invalidMessage = opts.invalidMessage ?? 'Invalid email or password';
-  const mailLimiter = opts.mailLimiter ?? unlimitedMail;
+  const alertLimiter = opts.alertLimiter ?? unlimitedMail;
   const invalidCredentials = () => new ApiError(ErrorCode.INVALID_CREDENTIALS, invalidMessage);
   if (user.deletedAt || !user.passwordHash || (user.lockedUntil && user.lockedUntil > now)) {
     // Same argon2 work as a real check, so the answer time does not reveal the reason either.
@@ -92,8 +92,8 @@ export async function verifyUserPasswordWithLockout(
     `;
 
     if (rows[0]?.failed_login_count === LOCK_AFTER_FAILURES) {
-      // The alert must never change the answer: a mail problem is logged, the caller still gets 401.
-      await sendLockAlert(prisma, user, mailLimiter).catch((err: unknown) => {
+      // Fire and forget: the alert never delays or changes the answer; a mail problem is only logged.
+      void sendLockAlert(prisma, user, alertLimiter).catch((err: unknown) => {
         logger.warn({ err, userId: user.id }, 'lock security alert failed');
       });
     }

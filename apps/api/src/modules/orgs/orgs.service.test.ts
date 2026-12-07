@@ -104,6 +104,7 @@ describe('OrgsService', () => {
             count: vi.fn().mockResolvedValue(1),
             findMany: vi.fn().mockResolvedValue([{ id: 'b-1' }]),
           },
+          $executeRaw: vi.fn().mockResolvedValue(1),
           invitation: {
             count: vi.fn().mockResolvedValue(0),
             findFirst: vi.fn().mockResolvedValue(null),

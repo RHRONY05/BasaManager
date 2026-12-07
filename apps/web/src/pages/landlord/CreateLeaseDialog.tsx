@@ -5,6 +5,8 @@ import { useCreateLease } from '../../lib/api/leases';
 import { formatMoney, parseTakaToPoisha, poishaToTakaInput } from '../../lib/format';
 import type { UnitSummary } from '@bm/shared';
 import type { LeaseDto } from '@bm/shared/api/leases';
+import { EmailNotVerifiedNotice } from '../../components/domain/EmailNotVerifiedNotice';
+import { isEmailNotVerified } from '../../lib/api/verification';
 
 export interface CreateLeaseDialogProps {
   isOpen: boolean;
@@ -59,6 +61,7 @@ export function CreateLeaseDialog({
     return [];
   });
   const [error, setError] = useState<string | null>(null);
+  const [notVerified, setNotVerified] = useState(false);
 
   if (!isOpen) return null;
 
@@ -160,6 +163,7 @@ export function CreateLeaseDialog({
     if (!validateStep(1) || !validateStep(2) || !validateStep(3)) return;
 
     setError(null);
+    setNotVerified(false);
     try {
       const result = await createLeaseMutation.mutateAsync({
         unitId,
@@ -181,6 +185,10 @@ export function CreateLeaseDialog({
       onSuccess?.(result);
       onClose();
     } catch (err: unknown) {
+      if (isEmailNotVerified(err)) {
+        setNotVerified(true);
+        return;
+      }
       const msg = err instanceof Error ? err.message : t('status.error');
       setError(msg);
     }
@@ -226,6 +234,7 @@ export function CreateLeaseDialog({
           ))}
         </div>
 
+        {notVerified && <EmailNotVerifiedNotice />}
         {error && (
           <div role="alert" className="field-error">
             <AlertCircle className="h-5 w-5 shrink-0" />

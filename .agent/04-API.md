@@ -46,13 +46,16 @@ in CI, so docs and code can't drift.
 - **Mail limits** (V16 M1): the mails anyone can trigger (verification on signup and resend, password reset,
   staff invites, tenant invites on lease create and resend) are capped at **3 per recipient address per hour**
   (Redis `rl:mail:<sha256(email)>`). Over the cap the mail is skipped **silently**: the response is exactly the
-  normal one, the account / invite / lease is still created, no outbox row is written.
+  normal one, the account / invite / lease is still created, no outbox row is written. The counter is one atomic
+  Lua `INCR` + `EXPIRE` (window starts at the first mail). "Account locked" alerts have their own budget,
+  `rl:mail:alert:<sha256(email)>`, **1 per hour**, so they never use up the reset/verify mails.
 - **Login lockout** (V16 L1): 5 wrong passwords in a row lock the account for 15 minutes (`users.failed_login_count`,
   `locked_until`). While locked, every attempt (even with the right password) answers the **same 401
   `INVALID_CREDENTIALS`** with the same message as a wrong password, after the same argon2 work, so the response
   never tells whether an email exists or is locked. The attempt that starts the lock queues one
-  `user.security_alert` (payload `alert: 'account_locked'`, "Account locked" email) to the account owner; it
-  counts against the per-address mail limit and is skipped silently over it (the lock still applies).
+  `user.security_alert` (payload `alert: 'account_locked'`, "Account locked" email) to the account owner,
+  fire-and-forget (it never delays the answer), within its own 1-per-hour alert budget (skipped silently over
+  it; the lock still applies).
   `POST /me/change-password`, `DELETE /me` and the existing-user branch of `POST /invites/:token/accept` use the
   same counter and lock.
 
@@ -84,7 +87,7 @@ in CI, so docs and code can't drift.
 |---|---|---|
 | `GET /org` · `PATCH /org` | L (C,T read name) | name |
 | `GET /org/members` | L | members with role, status, buildings |
-| `POST /org/invites` | L (verified email) | `{email, role:'caretaker', buildingIds}` (tenant invites go through leases) → email (mail limit). `CONFLICT` if an open invite exists. `EMAIL_NOT_VERIFIED`. At most **50 staff invites per org per rolling 24 h** (counted from `invitations`), the next is 429 `RATE_LIMITED` |
+| `POST /org/invites` | L (verified email) | `{email, role:'caretaker', buildingIds}` (tenant invites go through leases) → email (mail limit). `CONFLICT` if an open invite exists. `EMAIL_NOT_VERIFIED`. At most **50 staff invites per org per rolling 24 h** (counted from `invitations` under a transaction-scoped advisory lock per org, so parallel requests cannot both pass), the next is 429 `RATE_LIMITED` |
 | `GET /org/invites` · `DELETE /org/invites/:id` | L | list / revoke (returns `CONFLICT` if already accepted or already revoked) |
 | `PUT /org/members/:membershipId/buildings` | L | `{buildingIds}` caretaker assignment; sockets of that user re-joined |
 | `DELETE /org/members/:membershipId` | L | remove caretaker (tenants are removed by ending leases) |
@@ -135,8 +138,8 @@ Payments on an `ended`/`ended_with_dues` lease are accepted (Rule 5); when one b
 ## Payments & receipts
 | Method & path | Auth | Notes |
 |---|---|---|
-| `POST /payments/claims` | T(own) | `{leaseId, amountPoisha, method:'cash'|'bkash'|'nagad'|'bank', reference?, paidOn, proofFileId?}` → `pending_claim`; outbox to staff. `CONFLICT` `DUPLICATE_REFERENCE`. `proofFileId` must be the caller's own `payment_proof` upload (`NOT_FOUND` if unknown, `CONFLICT` if someone else uploaded it or it already backs another payment) |
-| `POST /payments` | L, C | record a confirmed payment directly (same fields) → Rule 5 allocation + receipt in one tx. `proofFileId` (V16 M3): the file row is locked; `NOT_FOUND` if unknown, **409 `CONFLICT`** if the caller did not upload it or it is already linked to another payment (no payment is created) |
+| `POST /payments/claims` | T(own) | `{leaseId, amountPoisha, method:'cash'|'bkash'|'nagad'|'bank', reference?, paidOn, proofFileId?}` → `pending_claim`; outbox to staff. `CONFLICT` `DUPLICATE_REFERENCE`. `proofFileId` must be the caller's own `payment_proof` upload (`NOT_FOUND` if unknown, `CONFLICT` if someone else uploaded it or it already backs another payment that is not `rejected`: a proof of a rejected claim may be attached again) |
+| `POST /payments` | L, C | record a confirmed payment directly (same fields) → Rule 5 allocation + receipt in one tx. `proofFileId` (V16 M3): the file row is locked; `NOT_FOUND` if unknown, **409 `CONFLICT`** if the caller did not upload it or it is already linked to another payment that is not `rejected` (no payment is created) |
 | `POST /payments/:id/confirm` · `POST /payments/:id/reject` | L, C | reject needs `{reason}` |
 | `POST /payments/:id/void` | L | `{reason}` Rule 6. `CONFLICT` "Payments of an ended lease can't be voided; record an adjustment instead" when the lease is `ended` / `ended_with_dues` (Rule 7) |
 | `GET /payments?leaseId=&status=` | L, C, T(own) | |

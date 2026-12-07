@@ -77,7 +77,8 @@ export class PaymentsService {
       throw ApiError.conflict('This proof was uploaded by someone else. Upload your own proof.');
     }
     const linked = await tx.payment.findFirst({
-      where: { orgId: ctx.orgId, proofFileId: fileId },
+      // A proof that only backed rejected claims may be used again (the tenant fixes the claim and resubmits).
+      where: { orgId: ctx.orgId, proofFileId: fileId, status: { not: 'rejected' } },
       select: { id: true },
     });
     if (linked) {

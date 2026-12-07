@@ -11,7 +11,7 @@ import type { Redis } from '../../config/redis';
 import { createRateLimiters } from '../../middleware/rateLimit';
 import { validate } from '../../middleware/validate';
 import { createRequireUser } from '../../middleware/auth';
-import { createMailLimiter } from '../../lib/mailLimiter';
+import { createLockAlertLimiter } from '../../lib/mailLimiter';
 import { UsersService } from './users.service';
 import { UsersController } from './users.controller';
 
@@ -24,7 +24,7 @@ export interface UsersRouteDeps {
 
 export function createUsersRoutes(deps: UsersRouteDeps): Router {
   const router = Router();
-  const service = new UsersService(deps.prisma, deps.logger, createMailLimiter(deps.redis));
+  const service = new UsersService(deps.prisma, deps.logger, createLockAlertLimiter(deps.redis));
   const controller = new UsersController(service, deps.env);
   const rateLimiters = createRateLimiters(deps.redis);
   const requireUser = createRequireUser(deps.prisma, deps.env);

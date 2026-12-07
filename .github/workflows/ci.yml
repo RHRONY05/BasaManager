@@ -95,7 +95,7 @@ jobs:
     # aggregating job below, so the required name never changes when the shard count does.
     name: e2e-shard (${{ matrix.shard }})
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:

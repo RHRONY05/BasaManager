@@ -59,7 +59,29 @@ const SHARP_INPUT = { limitInputPixels: MAX_INPUT_PIXELS, sequentialRead: true }
 // One image decode at a time per process: a burst of uploads cannot multiply libvips memory use.
 sharp.concurrency(1);
 
-export async function processImage(buffer: Buffer): Promise<{
+let imageQueue: Promise<unknown> = Promise.resolve();
+
+/**
+ * Runs `fn` after every earlier call has finished: one image job at a time in this process (V16 review #7).
+ * `sharp.concurrency(1)` only limits libvips threads per image; this stops a burst of uploads from decoding
+ * several large images side by side. A failed job does not block the next one.
+ */
+export function withImageLock<T>(fn: () => Promise<T>): Promise<T> {
+  const run = imageQueue.then(fn, fn);
+  imageQueue = run.catch(() => undefined);
+  return run;
+}
+
+export function processImage(buffer: Buffer): Promise<{
+  processedBuffer: Buffer;
+  thumbBuffer: Buffer;
+  mime: string;
+  format: string;
+}> {
+  return withImageLock(() => processImageNow(buffer));
+}
+
+async function processImageNow(buffer: Buffer): Promise<{
   processedBuffer: Buffer;
   thumbBuffer: Buffer;
   mime: string;

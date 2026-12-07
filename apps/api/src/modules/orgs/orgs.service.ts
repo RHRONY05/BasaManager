@@ -154,6 +154,9 @@ export class OrgsService {
         }
       }
 
+      // Serialise invites of one org (transaction-scoped advisory lock) so parallel requests cannot both pass
+      // the daily cap with the same count.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'org_invites:' + tenantCtx.orgId!}))`;
       const sentToday = await tx.invitation.count({
         where: {
           orgId: tenantCtx.orgId!,

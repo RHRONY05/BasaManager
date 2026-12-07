@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { ErrorCode } from '@bm/shared/errors';
+import { clock } from '../../src/lib/clock';
 import { q } from '../helpers/pg';
 import {
   buildTestApp,
@@ -14,7 +15,7 @@ import {
 
 /**
  * V16 follow-up: DELETE /me checks the password through the same lockout as login and change-password, and
- * the lock alert mail goes through the per-recipient mail limiter (3 per address per hour).
+ * the lock alert mail has its own per-recipient budget (1 per address per hour, `rl:mail:alert:`).
  */
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -65,23 +66,32 @@ describe('V16: DELETE /me lockout and lock-alert mail limit', () => {
     expect(limited!.body.error!.code).toBe(ErrorCode.RATE_LIMITED);
   });
 
-  it('the lock alert is skipped silently when the address already got 3 mails this hour (lock still applies)', async () => {
+  it('lock alerts have their own budget: 1 per hour, and they never use up the reset mails', async () => {
     const u = await insertUser();
-    for (let i = 0; i < 3; i++)
-      await newAgent(ctx).post('/api/auth/forgot-password').send({ email: u.email });
-    await latestMailTo(u.email, { subject: /reset/i, minCount: 3, timeoutMs: 8000 });
+    const lockOut = async () => {
+      for (let i = 0; i < 5; i++) {
+        const r = await newAgent(ctx)
+          .post('/api/auth/login')
+          .send({ email: u.email, password: 'Wrong-password-1' });
+        expect(r.status).toBe(401);
+      }
+    };
+    await lockOut();
+    await latestMailTo(u.email, { subject: /security alert/i, timeoutMs: 8000 });
 
-    for (let i = 0; i < 5; i++) {
-      const r = await newAgent(ctx)
-        .post('/api/auth/login')
-        .send({ email: u.email, password: 'Wrong-password-1' });
-      expect(r.status).toBe(401);
-    }
-    await sleep(1000);
-    expect(await mailCount(u.email, /security alert/i)).toBe(0);
+    // the lock ends, the account is locked again within the hour: the lock applies, no second alert
+    clock.set(new Date(Date.now() + 16 * 60_000));
+    await lockOut();
     const row = (
       await q<{ locked_until: Date | null }>(`select locked_until from users where id = $1`, [u.id])
     )[0]!;
-    expect(row.locked_until).not.toBeNull();
+    expect(row.locked_until!.getTime()).toBeGreaterThan(Date.now() + 16 * 60_000);
+    await sleep(1000);
+    expect(await mailCount(u.email, /security alert/i)).toBe(1);
+
+    // the 3 reset mails per hour are all still available
+    for (let i = 0; i < 3; i++)
+      await newAgent(ctx).post('/api/auth/forgot-password').send({ email: u.email });
+    await latestMailTo(u.email, { subject: /reset/i, minCount: 3, timeoutMs: 8000 });
   });
 });

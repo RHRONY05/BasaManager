@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { X, AlertCircle } from 'lucide-react';
 import { useCreateBuilding, useUpdateBuilding } from '../../lib/api/buildings';
 import type { Building } from '@bm/shared';
+import { EmailNotVerifiedNotice } from '../../components/domain/EmailNotVerifiedNotice';
+import { isEmailNotVerified } from '../../lib/api/verification';
 
 export interface AddBuildingDialogProps {
   isOpen: boolean;
@@ -36,6 +38,7 @@ export function AddBuildingDialog({ isOpen, onClose, building }: AddBuildingDial
     building?.electricityRatePoisha ? building.electricityRatePoisha / 100 : 0,
   );
   const [error, setError] = useState<string | null>(null);
+  const [notVerified, setNotVerified] = useState(false);
 
   if (!isOpen) return null;
 
@@ -58,6 +61,7 @@ export function AddBuildingDialog({ isOpen, onClose, building }: AddBuildingDial
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setNotVerified(false);
 
     if (!name.trim()) {
       setError(t('buildings.name') + ' is required');
@@ -94,6 +98,10 @@ export function AddBuildingDialog({ isOpen, onClose, building }: AddBuildingDial
       }
       onClose();
     } catch (err: unknown) {
+      if (isEmailNotVerified(err)) {
+        setNotVerified(true);
+        return;
+      }
       const msg = err instanceof Error ? err.message : t('status.error');
       setError(msg);
     }
@@ -116,6 +124,7 @@ export function AddBuildingDialog({ isOpen, onClose, building }: AddBuildingDial
           </button>
         </div>
 
+        {notVerified && <EmailNotVerifiedNotice />}
         {error && (
           <div role="alert" className="field-error">
             <AlertCircle className="h-5 w-5 shrink-0" />
