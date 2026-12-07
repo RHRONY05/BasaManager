@@ -34,6 +34,7 @@ The Azure VM is deallocated for the pause. Prod has not been deployed.
 ## Human steps
 Things only the human can do. Agents add to this list; the human ticks them.
 - [ ] (2026-12-07) Verify the sending domain `notify.basamanager.rhrony05.me` in Resend: every staging email fails with 550 "domain is not verified" (sign-up, invites, receipts).
+- [ ] (2026-12-08) Enable Cloudflare Authenticated Origin Pulls for the prod hostname; then the lead adds `client_auth` with Cloudflare's origin-pull CA to the prod Caddy block.
 - [ ] (2026-12-07) Decide whether the lead may read the prod database schema (read-only) to confirm whether prod has the pre-#9 V4 drift; the request was denied by the permission classifier. The reconcile migration handles either case.
 - [x] (2026-11-07, all 16 present by length) Follow `.agent/CREDENTIALS-GUIDE.md`: fill `D:\Projects\Project_credentials\BasaManager.env` (Cloudflare, Cloudinary, Resend, Google OAuth, Sentry, SSLCommerz, optional UptimeRobot). Start with SSLCommerz, since its email can take up to a day.
 - [x] (2026-11-08, verified by /project-config: zone active, NS courtney/odin.ns.cloudflare.com) Make sure `rhrony05.me` DNS is on Cloudflare.
@@ -1175,3 +1176,9 @@ Load (k6, staging, VM-internal, 50 VUs + 5 claims/s, 5 min): reads p95 92.8 ms, 
 Tests: unit 1147 ✅ int 898 ✅ lint ✅ docs ✅ e2e auth/onboarding/pay-claim ✅
 Problems / surprises: Hydrogen not used (Claude builders were faster); a lead request to read the prod DB schema was denied (Human step); the Claude usage limit stopped two agents once (resumed).
 Next: PR, CI (check shard timings), Opus review, merge, staging (reconcile migration runs), staging re-seed decision; then isolation/a11y/visual/pwa specs and local Lighthouse.
+
+### 2026-12-08 — Claude Code (lead) — V16 hardening, part 2 (specs, a11y, baselines, seed)
+Did: `isolation.spec.ts` (cross-org, cross-lease, cross-building; UI and API), `pwa.spec.ts`, `a11y.spec.ts` (axe, every role, light and dark, no exclusions), `visual.spec.ts` (`@visual`). The specs found real gaps, fixed in the app: PWA icons and manifest (there were none), an offline banner (there was none), a service-worker bug (`Vary: Origin` made precache lookups miss, so the shell broke offline: `ignoreVary`), label-in-name on the account menu, brand link, flat buttons, team delete and photo dropzone, unlabelled billing pickers and photo input, focusable scroll regions, illustration plaque contrast, a stepper role. Review nits from #50: resend-invite shows the email-not-verified notice; sharp pipelines time out after 20 s. Seed is now additive and idempotent (see 03-DATABASE.md), so re-running it on staging's partial org fills in readings, payments, maintenance and notices without deleting anything.
+Visual baselines: Linux `*-linux.png` baselines were made in the official Playwright Docker image (`v1.65.0-noble`) driven from Windows (`PW_REMOTE_WS`, `VISUAL_PLATFORM=linux`, see 09-TESTING.md) and were identical on two consecutive runs. `@visual` stays out of the default CI run: CI has not yet rendered them on a real runner (its Chromium and system fonts may differ), and the dashboard month comes from the server clock. Enable it by adding `pnpm test:visual` to a non-required job once one CI run confirms a zero diff.
+Tests: unit ✅ int ✅ lint ✅ new specs ✅ both projects, layout.spec 2392 ✅.
+Next: PR, CI, merge, staging re-seed (`pnpm db:seed` on staging completes the org), local Lighthouse, Goal 5 bug hunt, V17.

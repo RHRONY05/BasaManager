@@ -6,8 +6,12 @@
  * building assignment. Leases (V7), 3 months of bills (V8), payments of every method incl. one pending claim
  * (V9/V10), 5 maintenance requests (V12) and 2 notices (V13) are added through the domain/app services.
  *
- * Runs as bm_app (`DATABASE_URL`) so RLS applies. Idempotent: users are upserted by email; if the demo org
- * already exists nothing else is written. Refuses to run when APP_ENV=prod. Password: `SEED_PASSWORD`.
+ * Runs as bm_app (`DATABASE_URL`) so RLS applies. Idempotent and additive: every section creates what is missing
+ * by its natural key and skips what exists (users by email, org by slug, members by user, buildings by name, units
+ * by label, live lease per unit, notices by title, readings by unit+month, bills by lease+month, payments by
+ * SEED- reference, requests by lease+title). Nothing is ever updated or deleted, so re-running on a partly
+ * seeded org (e.g. one left by a failed run) fills in the rest, and a complete org is left untouched.
+ * Refuses to run when APP_ENV=prod. Password: `SEED_PASSWORD`.
  *
  * ── Hand-computed Landlord Dashboard figures for Rahman Properties (current seed month m2) ─────────
  * Anchor clock: m2 = current Asia/Dhaka month from `clock.now()`; m1 = m2 - 1; m0 = m2 - 2.
@@ -49,12 +53,12 @@ import { createPrisma, type Db, type TenantCtx } from '../src/config/db';
 import { clock, getDhakaDateString } from '../src/lib/clock';
 import { NoticesService } from '../src/modules/notices/notices.service';
 import {
-  addMember,
-  assignCaretaker,
-  createBuilding,
-  createOrg,
-  createUnit,
-  createLease,
+  ensureBuilding,
+  ensureCaretaker,
+  ensureLease,
+  ensureMember,
+  ensureOrg,
+  ensureUnit,
   seedBillingAndPayments,
   seedMaintenanceRequests,
   upsertUser,
@@ -192,39 +196,38 @@ export async function runSeed(options: SeedOptions = {}): Promise<void> {
     await user('admin@demo.test', 'Platform Admin', true);
     const userCount = 3 + tenantIds.length;
 
-    // Is the demo org already there? Only an admin context can look across orgs.
+    // Is the demo org already there (possibly only partly seeded)? Only an admin context can look across orgs.
     const existing = await db.$tx({ orgId: null, userId: landlordId, role: null, isAdmin: true }, (tx) =>
       tx.organization.findUnique({ where: { slug: DEMO_ORG_SLUG }, select: { id: true } }),
     );
-    if (existing) {
-      say(`"${DEMO_ORG_SLUG}" already exists (${existing.id}); users upserted, nothing else.`);
-      return;
-    }
+    if (existing) say(`"${DEMO_ORG_SLUG}" exists (${existing.id}); adding whatever is missing.`);
 
     // The new org's id must be the transaction's app.org_id, or the org_self_insert policy refuses the insert.
-    const orgId = newId();
+    const orgId = existing?.id ?? newId();
     const seedContext = await db.$tx({ orgId, userId: landlordId, role: 'landlord' }, async (tx) => {
-      await createOrg(tx, {
-        id: orgId,
-        name: 'Rahman Properties',
-        slug: DEMO_ORG_SLUG,
-        isDemo: true,
-        createdBy: landlordId,
-      });
-      const landlordMembership = await addMember(tx, orgId, landlordId, 'landlord');
-      const caretakerMembership = await addMember(tx, orgId, caretakerId, 'caretaker');
+      if (!existing) {
+        await ensureOrg(tx, {
+          id: orgId,
+          name: 'Rahman Properties',
+          slug: DEMO_ORG_SLUG,
+          isDemo: true,
+          createdBy: landlordId,
+        });
+      }
+      const landlordMembership = await ensureMember(tx, orgId, landlordId, 'landlord');
+      const caretakerMembership = await ensureMember(tx, orgId, caretakerId, 'caretaker');
       const tenantMemberships: string[] = [];
       for (const id of tenantIds) {
-        tenantMemberships.push(await addMember(tx, orgId, id, 'tenant'));
+        tenantMemberships.push(await ensureMember(tx, orgId, id, 'tenant'));
       }
 
-      const villaId = await createBuilding(tx, orgId, VILLA);
-      const towerId = await createBuilding(tx, orgId, TOWER);
+      const villaId = await ensureBuilding(tx, orgId, VILLA);
+      const towerId = await ensureBuilding(tx, orgId, TOWER);
       const villaUnitIds: string[] = [];
-      for (const u of VILLA_UNITS) villaUnitIds.push(await createUnit(tx, orgId, villaId, u));
+      for (const u of VILLA_UNITS) villaUnitIds.push(await ensureUnit(tx, orgId, villaId, u));
       const towerUnitIds: string[] = [];
-      for (const u of TOWER_UNITS) towerUnitIds.push(await createUnit(tx, orgId, towerId, u));
-      await assignCaretaker(tx, orgId, caretakerMembership, villaId);
+      for (const u of TOWER_UNITS) towerUnitIds.push(await ensureUnit(tx, orgId, towerId, u));
+      await ensureCaretaker(tx, orgId, caretakerMembership, villaId);
 
       // V7: 8 active leases across the 10 units (5 in Villa, 3 in Tower; Villa 3B & Tower 4-R1 vacant)
       const currentMonth = getDhakaDateString(now).slice(0, 7);
@@ -234,179 +237,69 @@ export async function runSeed(options: SeedOptions = {}): Promise<void> {
         currentMonth,
       ];
       const startDate = new Date(`${seedMonths[0]}-01T00:00:00.000Z`);
-      // 5 Villa leases
-      const villaLease1 = await createLease(tx, orgId, {
-        unitId: villaUnitIds[0]!,
-        tenantMembershipId: tenantMemberships[0]!,
-        startDate,
-        monthlyRentPoisha: VILLA_UNITS[0]!.rentPoisha,
-        depositPoisha: VILLA_UNITS[0]!.rentPoisha * 2n,
-        householdSize: 3,
-        status: 'active',
-        moveInReading: VILLA_MOVE_IN_READINGS[0],
-        createdBy: landlordId,
-        charges: villaCharges,
-      });
-      const villaLease2 = await createLease(tx, orgId, {
-        unitId: villaUnitIds[1]!,
-        tenantMembershipId: tenantMemberships[1]!,
-        startDate,
-        monthlyRentPoisha: VILLA_UNITS[1]!.rentPoisha,
-        depositPoisha: VILLA_UNITS[1]!.rentPoisha * 2n,
-        householdSize: 4,
-        status: 'active',
-        moveInReading: VILLA_MOVE_IN_READINGS[1],
-        createdBy: landlordId,
-        charges: villaCharges,
-      });
-      const villaLease3 = await createLease(tx, orgId, {
-        unitId: villaUnitIds[2]!,
-        tenantMembershipId: tenantMemberships[2]!,
-        startDate,
-        monthlyRentPoisha: VILLA_UNITS[2]!.rentPoisha,
-        depositPoisha: VILLA_UNITS[2]!.rentPoisha * 2n,
-        householdSize: 2,
-        status: 'active',
-        moveInReading: VILLA_MOVE_IN_READINGS[2],
-        createdBy: landlordId,
-        charges: villaCharges,
-      });
-      const villaLease4 = await createLease(tx, orgId, {
-        unitId: villaUnitIds[3]!,
-        tenantMembershipId: tenantMemberships[3]!,
-        startDate,
-        monthlyRentPoisha: VILLA_UNITS[3]!.rentPoisha,
-        depositPoisha: VILLA_UNITS[3]!.rentPoisha * 2n,
-        householdSize: 5,
-        status: 'active',
-        moveInReading: VILLA_MOVE_IN_READINGS[3],
-        createdBy: landlordId,
-        charges: villaCharges,
-      });
-      const villaLease5 = await createLease(tx, orgId, {
-        unitId: villaUnitIds[4]!,
-        tenantMembershipId: tenantMemberships[4]!,
-        startDate,
-        monthlyRentPoisha: VILLA_UNITS[4]!.rentPoisha,
-        depositPoisha: VILLA_UNITS[4]!.rentPoisha * 2n,
-        householdSize: 3,
-        status: 'active',
-        moveInReading: VILLA_MOVE_IN_READINGS[4],
-        createdBy: landlordId,
-        charges: villaCharges,
-      });
-      // 3 Tower leases
-      const towerLease1 = await createLease(tx, orgId, {
-        unitId: towerUnitIds[0]!,
-        tenantMembershipId: tenantMemberships[5]!,
-        startDate,
-        monthlyRentPoisha: TOWER_UNITS[0]!.rentPoisha,
-        depositPoisha: TOWER_UNITS[0]!.rentPoisha * 3n,
-        householdSize: 1,
-        status: 'active',
-        createdBy: landlordId,
-        charges: [towerCharges[0]!],
-      });
-      const towerLease2 = await createLease(tx, orgId, {
-        unitId: towerUnitIds[1]!,
-        tenantMembershipId: tenantMemberships[6]!,
-        startDate,
-        monthlyRentPoisha: TOWER_UNITS[1]!.rentPoisha,
-        depositPoisha: TOWER_UNITS[1]!.rentPoisha * 2n,
-        householdSize: 4,
-        status: 'active',
-        createdBy: landlordId,
-        charges: towerCharges,
-      });
-      const towerLease3 = await createLease(tx, orgId, {
-        unitId: towerUnitIds[2]!,
-        tenantMembershipId: tenantMemberships[7]!,
-        startDate,
-        monthlyRentPoisha: TOWER_UNITS[2]!.rentPoisha,
-        depositPoisha: TOWER_UNITS[2]!.rentPoisha * 2n,
-        householdSize: 2,
-        status: 'active',
-        createdBy: landlordId,
-        charges: towerCharges,
-      });
-
-      return {
-        landlordMembership,
-        caretakerMembership,
-        villaId,
-        towerId,
-        seedMonths,
-        villaLeases: [
-          {
-            leaseId: villaLease1,
-            unitId: villaUnitIds[0]!,
-            userId: tenantIds[0]!,
-            membershipId: tenantMemberships[0]!,
-          },
-          {
-            leaseId: villaLease2,
-            unitId: villaUnitIds[1]!,
-            userId: tenantIds[1]!,
-            membershipId: tenantMemberships[1]!,
-          },
-          {
-            leaseId: villaLease3,
-            unitId: villaUnitIds[2]!,
-            userId: tenantIds[2]!,
-            membershipId: tenantMemberships[2]!,
-          },
-          {
-            leaseId: villaLease4,
-            unitId: villaUnitIds[3]!,
-            userId: tenantIds[3]!,
-            membershipId: tenantMemberships[3]!,
-          },
-          {
-            leaseId: villaLease5,
-            unitId: villaUnitIds[4]!,
-            userId: tenantIds[4]!,
-            membershipId: tenantMemberships[4]!,
-          },
-        ],
-        towerLeases: [
-          {
-            leaseId: towerLease1,
-            unitId: towerUnitIds[0]!,
-            userId: tenantIds[5]!,
-            membershipId: tenantMemberships[5]!,
-          },
-          {
-            leaseId: towerLease2,
-            unitId: towerUnitIds[1]!,
-            userId: tenantIds[6]!,
-            membershipId: tenantMemberships[6]!,
-          },
-          {
-            leaseId: towerLease3,
-            unitId: towerUnitIds[2]!,
-            userId: tenantIds[7]!,
-            membershipId: tenantMemberships[7]!,
-          },
-        ],
+      const leaseFor = (
+        building: 'villa' | 'tower',
+        unitIdx: number,
+        tenantIdx: number,
+        depositMonths: bigint,
+        householdSize: number,
+        charges: UnitInput['charges'],
+        moveInReading?: number,
+      ) => {
+        const unit = (building === 'villa' ? VILLA_UNITS : TOWER_UNITS)[unitIdx]!;
+        const unitIds = building === 'villa' ? villaUnitIds : towerUnitIds;
+        return ensureLease(tx, orgId, {
+          unitId: unitIds[unitIdx]!,
+          tenantMembershipId: tenantMemberships[tenantIdx]!,
+          tenantUserId: tenantIds[tenantIdx]!,
+          startDate,
+          monthlyRentPoisha: unit.rentPoisha,
+          depositPoisha: unit.rentPoisha * depositMonths,
+          householdSize,
+          status: 'active',
+          moveInReading,
+          createdBy: landlordId,
+          charges,
+        });
       };
+      const villaLeases = [
+        await leaseFor('villa', 0, 0, 2n, 3, villaCharges, VILLA_MOVE_IN_READINGS[0]),
+        await leaseFor('villa', 1, 1, 2n, 4, villaCharges, VILLA_MOVE_IN_READINGS[1]),
+        await leaseFor('villa', 2, 2, 2n, 2, villaCharges, VILLA_MOVE_IN_READINGS[2]),
+        await leaseFor('villa', 3, 3, 2n, 5, villaCharges, VILLA_MOVE_IN_READINGS[3]),
+        await leaseFor('villa', 4, 4, 2n, 3, villaCharges, VILLA_MOVE_IN_READINGS[4]),
+      ];
+      const towerLeases = [
+        await leaseFor('tower', 0, 5, 3n, 1, [towerCharges[0]!]),
+        await leaseFor('tower', 1, 6, 2n, 4, towerCharges),
+        await leaseFor('tower', 2, 7, 2n, 2, towerCharges),
+      ];
+
+      return { landlordMembership, caretakerMembership, villaId, towerId, seedMonths, villaLeases, towerLeases };
     }, { timeout: 30_000 }); // prettier-ignore
 
     // V13: 2 building notices created through NoticesService (one pinned in Villa, one timed in Tower).
     const noticesService = new NoticesService(db);
     const landlordCtx: TenantCtx = { orgId, userId: landlordId, role: 'landlord', isAdmin: false };
-    await noticesService.createNotice(landlordCtx, seedContext.landlordMembership, {
-      buildingId: seedContext.villaId,
-      title: 'Water tank cleaning this Friday',
-      body: 'Overhead tank cleaning runs 9:00 AM to 1:00 PM on Friday. Please store water beforehand.',
-      pinned: true,
-    });
-    await noticesService.createNotice(landlordCtx, seedContext.landlordMembership, {
-      buildingId: seedContext.towerId,
-      title: 'Generator servicing next Tuesday',
-      body: 'Backup generator load test from 11:00 AM to 12:30 PM; brief transfer switch interruption expected.',
-      pinned: false,
-      expiresAt: new Date(now.getTime() + 14 * 86_400_000).toISOString(),
-    });
+    const noticeExists = (buildingId: string, title: string) =>
+      db.$tx(landlordCtx, (tx) =>
+        tx.notice.findFirst({ where: { orgId, buildingId, title, deletedAt: null }, select: { id: true } }),
+      );
+    if (!(await noticeExists(seedContext.villaId, 'Water tank cleaning this Friday')))
+      await noticesService.createNotice(landlordCtx, seedContext.landlordMembership, {
+        buildingId: seedContext.villaId,
+        title: 'Water tank cleaning this Friday',
+        body: 'Overhead tank cleaning runs 9:00 AM to 1:00 PM on Friday. Please store water beforehand.',
+        pinned: true,
+      });
+    if (!(await noticeExists(seedContext.towerId, 'Generator servicing next Tuesday')))
+      await noticesService.createNotice(landlordCtx, seedContext.landlordMembership, {
+        buildingId: seedContext.towerId,
+        title: 'Generator servicing next Tuesday',
+        body: 'Backup generator load test from 11:00 AM to 12:30 PM; brief transfer switch interruption expected.',
+        pinned: false,
+        expiresAt: new Date(now.getTime() + 14 * 86_400_000).toISOString(),
+      });
 
     await seedBillingAndPayments(db, {
       orgId,
@@ -431,7 +324,7 @@ export async function runSeed(options: SeedOptions = {}): Promise<void> {
 
     const unitCount = VILLA_UNITS.length + TOWER_UNITS.length;
     say(
-      `created "Rahman Properties" (${orgId}): ${userCount} users, 2 buildings, ${unitCount} units, ` +
+      `${existing ? 'completed' : 'created'} "Rahman Properties" (${orgId}): ${userCount} users, 2 buildings, ${unitCount} units, ` +
         '8 leases, 24 bills, 19 payments (18 confirmed, 1 pending_claim), 2 notices, 5 requests.',
     );
   } finally {

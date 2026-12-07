@@ -319,8 +319,12 @@ units 1A, 1B (৳12,000), 2A, 2B (৳14,000), 3A (৳15,000), 3B bachelor (৳9,
 Gas ৳1,080, Garbage ৳100; **Rahman Tower** (45 CDA Avenue, Nasirabad; prepaid, due 7, no grace, flat late fee ৳500)
 with G-Shop (shop, ৳20,000, Service ৳1,500 only), 2A (৳18,000), 3A bachelor (৳10,000), 4-R1 room (৳5,000), each
 with Service ৳1,500, Lift ৳500, Garbage ৳100. The caretaker is assigned to Rahman Villa.
-It runs as `bm_app` through `db.$tx` (RLS applies) using thin functions in `prisma/seed-repo.ts`. Idempotent:
-users are upserted; if the org exists nothing else is written.
+It runs as `bm_app` through `db.$tx` (RLS applies) using thin functions in `prisma/seed-repo.ts`. Idempotent and additive:
+every section creates what is missing by its natural key and skips what exists (users by email, org by slug, members,
+buildings by name, units by label, one live lease per unit, notices by title, readings by unit+month, bills by
+lease+month, payments by `SEED-` reference, requests by lease+title); it never updates or deletes. Re-running on a
+partly seeded org (a failed earlier run) fills the gaps; on a complete org it changes nothing
+(`apps/api/test/seed.int.test.ts` covers both).
 
 **Growth plan:** each task replaces the matching `seed-repo.ts` function with its service and adds its data:
 V5 users (auth service), V6 org/buildings/units/staff, V7 the 8 leases, V8 three months of bills, V9 manual

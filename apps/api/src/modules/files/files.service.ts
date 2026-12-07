@@ -59,6 +59,9 @@ const SHARP_INPUT = { limitInputPixels: MAX_INPUT_PIXELS, sequentialRead: true }
 // One image decode at a time per process: a burst of uploads cannot multiply libvips memory use.
 sharp.concurrency(1);
 
+/** A stuck libvips job errors after this long, so the image queue moves on instead of blocking every upload. */
+const IMAGE_JOB_TIMEOUT_SECONDS = 20;
+
 let imageQueue: Promise<unknown> = Promise.resolve();
 
 /**
@@ -95,7 +98,8 @@ async function processImageNow(buffer: Buffer): Promise<{
     }
     const pipeline = sharp(buffer, SHARP_INPUT)
       .rotate()
-      .resize({ width: 2000, height: 2000, fit: 'inside', withoutEnlargement: true });
+      .resize({ width: 2000, height: 2000, fit: 'inside', withoutEnlargement: true })
+      .timeout({ seconds: IMAGE_JOB_TIMEOUT_SECONDS });
     const format = metadata.format === 'png' ? 'png' : metadata.format === 'webp' ? 'webp' : 'jpeg';
 
     let processedBuffer: Buffer;
@@ -108,12 +112,14 @@ async function processImageNow(buffer: Buffer): Promise<{
     }
 
     // 400px thumbnail
-    const thumbPipeline = sharp(processedBuffer, SHARP_INPUT).resize({
-      width: 400,
-      height: 400,
-      fit: 'inside',
-      withoutEnlargement: true,
-    });
+    const thumbPipeline = sharp(processedBuffer, SHARP_INPUT)
+      .resize({
+        width: 400,
+        height: 400,
+        fit: 'inside',
+        withoutEnlargement: true,
+      })
+      .timeout({ seconds: IMAGE_JOB_TIMEOUT_SECONDS });
 
     let thumbBuffer: Buffer;
     if (format === 'png') {

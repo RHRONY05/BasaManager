@@ -17,6 +17,8 @@ import { ErrorState } from '../../components/ui/ErrorState';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { PrefetchLink } from '../../lib/router/PrefetchLink';
 import { formatMoney } from '../../lib/format';
+import { EmailNotVerifiedNotice } from '../../components/domain/EmailNotVerifiedNotice';
+import { isEmailNotVerified } from '../../lib/api/verification';
 
 export default function LeaseDetailPage() {
   const { id = '' } = useParams<{ id: string }>();
@@ -206,17 +208,20 @@ export default function LeaseDetailPage() {
           </div>
         )}
 
-        {resendMutation.isError && (
-          <div
-            role="alert"
-            className="p-3 bg-danger/15 border border-danger/30 rounded text-sm text-danger flex items-center justify-between"
-          >
-            <span>{resendMutation.error?.message ?? t('status.error')}</span>
-            <button type="button" onClick={handleResend} className="btn btn--secondary btn--sm">
-              {t('status.retry')}
-            </button>
-          </div>
-        )}
+        {resendMutation.isError &&
+          (isEmailNotVerified(resendMutation.error) ? (
+            <EmailNotVerifiedNotice />
+          ) : (
+            <div
+              role="alert"
+              className="p-3 bg-danger/15 border border-danger/30 rounded text-sm text-danger flex items-center justify-between"
+            >
+              <span>{resendMutation.error?.message ?? t('status.error')}</span>
+              <button type="button" onClick={handleResend} className="btn btn--secondary btn--sm">
+                {t('status.retry')}
+              </button>
+            </div>
+          ))}
 
         {/* Navigation Tabs */}
         <div className="tabs" role="tablist" aria-label={t('headings.leaseDetail')} data-scroll-x>
