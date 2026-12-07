@@ -16,6 +16,12 @@ const booleanFromEnv = (defaultValue: boolean) =>
     return val;
   }, z.boolean());
 
+/** Dev/test-only fallbacks. staging/prod must set their own values and may never use these (V16 L2). */
+export const DEV_JWT_SECRET = 'dev-jwt-secret-0123456789abcdef0123456789';
+export const DEV_STORAGE_URL_SECRET = 'local-storage-secret-dev-only';
+
+const isLive = (appEnv: string) => appEnv === 'staging' || appEnv === 'prod';
+
 /** Optional string schema that converts empty strings to undefined */
 const optionalString = z.preprocess(emptyToUndefined, z.string().optional());
 
@@ -46,9 +52,8 @@ export const envSchema = z
     DATABASE_WORKER_URL: optionalString,
 
     // ── Auth (optional in V1) ─────────────────────────────────────────────────
-    JWT_SECRET: z
-      .preprocess(emptyToUndefined, z.string().min(32))
-      .default('dev-jwt-secret-0123456789abcdef0123456789'),
+    // No default here: dev/test fall back to DEV_JWT_SECRET in the transform below, staging/prod must set it.
+    JWT_SECRET: z.preprocess(emptyToUndefined, z.string().min(32).optional()),
     JWT_ACCESS_TTL_SECONDS: z.preprocess(
       (val) => (val === undefined || val === '' ? 900 : val),
       z.coerce.number().int().positive().optional(),
@@ -133,18 +138,31 @@ export const envSchema = z
       path: ['COOKIE_SECURE'],
     },
   )
-  .refine(
-    (data) => {
-      if (data.APP_ENV === 'staging' || data.APP_ENV === 'prod') {
-        return typeof data.JWT_SECRET === 'string' && data.JWT_SECRET.length >= 32;
-      }
-      return true;
-    },
-    {
-      message: 'JWT_SECRET is required and must be at least 32 characters when APP_ENV is staging or prod',
-      path: ['JWT_SECRET'],
-    },
-  );
+  .superRefine((data, ctx) => {
+    if (!isLive(data.APP_ENV)) return;
+    if (!data.JWT_SECRET || data.JWT_SECRET === DEV_JWT_SECRET) {
+      ctx.addIssue({
+        code: 'custom',
+        message:
+          'JWT_SECRET is required (at least 32 characters, not the dev value) when APP_ENV is staging or prod',
+        path: ['JWT_SECRET'],
+      });
+    }
+    if (
+      !data.STORAGE_URL_SECRET ||
+      data.STORAGE_URL_SECRET.length < 32 ||
+      data.STORAGE_URL_SECRET === DEV_STORAGE_URL_SECRET
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        message:
+          'STORAGE_URL_SECRET is required (at least 32 characters, not the dev value) when APP_ENV is staging or prod',
+        path: ['STORAGE_URL_SECRET'],
+      });
+    }
+  })
+  // Dev/test only (the check above refuses staging/prod without a real value).
+  .transform((data) => ({ ...data, JWT_SECRET: data.JWT_SECRET ?? DEV_JWT_SECRET }));
 
 export type Env = z.infer<typeof envSchema>;
 

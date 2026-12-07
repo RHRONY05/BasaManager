@@ -64,6 +64,18 @@ export default tseslint.config(
     },
   },
   {
+    // k6 load scripts (tests/load) run in k6's JS runtime, which provides these globals.
+    files: ['tests/load/**/*.js'],
+    languageOptions: {
+      globals: {
+        __ENV: 'readonly',
+        __VU: 'readonly',
+        __ITER: 'readonly',
+        open: 'readonly',
+      },
+    },
+  },
+  {
     files: ['apps/web/**'],
     languageOptions: {
       globals: {

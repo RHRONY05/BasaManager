@@ -90,27 +90,41 @@ describe('auth: login, lockout, rate limit, cookies (A2)', () => {
     expect((await login('mixed.case@TEST.local', u.password)).status).toBe(200);
   });
 
-  it('5 wrong passwords lock the account for 15 minutes, even for the correct password', async () => {
+  // V16 L1: while locked the API answers exactly like a wrong password (401 INVALID_CREDENTIALS), so the
+  // response never reveals that an email exists or that it is locked. The lock itself still applies.
+  it('5 wrong passwords lock the account for 15 minutes; every answer is 401 INVALID_CREDENTIALS, even for the correct password', async () => {
     const u = await insertUser();
-    for (let i = 0; i < 5; i++) {
+    const wrongBody = (await login(u.email, 'Wrong-password-1')).body;
+    for (let i = 0; i < 4; i++) {
       const r = await login(u.email, 'Wrong-password-1');
-      expect([401, 423]).toContain(r.status); // the 5th may already report the lock
+      expect(r.status).toBe(401);
+      expect(r.body.error.code).toBe(ErrorCode.INVALID_CREDENTIALS);
     }
     const locked = await login(u.email, u.password); // correct password, still refused
-    expect(locked.status).toBe(423);
-    expect(locked.body.error.code).toBe(ErrorCode.ACCOUNT_LOCKED);
-    expect(JSON.stringify(locked.body.error)).toMatch(
-      /\b(1[0-5]|[1-9])\b.*minute|minute.*\b(1[0-5]|[1-9])\b/i,
-    );
+    expect(locked.status).toBe(401);
+    expect(locked.body.error.code).toBe(ErrorCode.INVALID_CREDENTIALS);
+    expect(locked.body.error.message).toBe(wrongBody.error.message);
+    expect(locked.body.error.details).toEqual(wrongBody.error.details);
+    expect(JSON.stringify(locked.body)).not.toMatch(/ACCOUNT_LOCKED|locked|minute/i);
     expect(setCookieLine(locked, 'bm_at')).toBeUndefined();
+
+    const row = (
+      await q<{ locked_until: Date | null }>(`select locked_until from users where id = $1`, [u.id])
+    )[0]!;
+    expect(row.locked_until).not.toBeNull();
+    const ms = row.locked_until!.getTime() - Date.now();
+    expect(ms).toBeGreaterThan(13 * 60_000);
+    expect(ms).toBeLessThanOrEqual(15 * 60_000 + 5_000);
   });
 
-  it('8 parallel wrong logins trigger ACCOUNT_LOCKED and set failed count >= 5', async () => {
+  it('8 parallel wrong logins lock the account (all answers 401, never 423) and set failed count >= 5', async () => {
     const u = await insertUser();
     const results = await Promise.all(Array.from({ length: 8 }, () => login(u.email, 'Wrong-password-999')));
 
-    const statuses = results.map((r) => r.status);
-    expect(statuses).toContain(423);
+    for (const r of results) {
+      expect(r.status).toBe(401);
+      expect(r.body.error.code).toBe(ErrorCode.INVALID_CREDENTIALS);
+    }
 
     const rows = await q<{ failed_login_count: number; locked_until: Date | null }>(
       `select failed_login_count, locked_until from users where id = $1`,
@@ -128,7 +142,7 @@ describe('auth: login, lockout, rate limit, cookies (A2)', () => {
   it('the lock ends after 15 minutes and the fail counter resets', async () => {
     const u = await insertUser();
     for (let i = 0; i < 5; i++) await login(u.email, 'Wrong-password-1');
-    expect((await login(u.email, u.password)).status).toBe(423);
+    expect((await login(u.email, u.password)).status).toBe(401); // still locked (V16 L1: 401, not 423)
 
     clock.set(new Date(Date.now() + 16 * 60_000));
     const ok = await login(u.email, u.password);

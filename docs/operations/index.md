@@ -11,3 +11,4 @@ never run Docker on a server. Start with [Docker & the VPS](/concepts/docker-and
 | [Rotate a secret](/operations/rotate-a-secret)               | a password or key leaked or is expiring             |
 | [Incident playbook](/operations/incident-playbook)           | production is broken right now                      |
 | [Reading logs & Sentry](/operations/reading-logs-and-sentry) | finding out what the app did                        |
+| [Load test (k6)](/operations/load-test)                      | proving the app stays fast with 50 users at once    |

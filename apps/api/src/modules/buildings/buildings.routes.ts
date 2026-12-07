@@ -11,7 +11,7 @@ import type { Env } from '../../config/env';
 import type { Redis } from '../../config/redis';
 import { createRateLimiters } from '../../middleware/rateLimit';
 import { validate } from '../../middleware/validate';
-import { createRequireUser } from '../../middleware/auth';
+import { createRequireUser, requireVerifiedEmail } from '../../middleware/auth';
 import { createRequireMembership, requireRole } from '../../middleware/org';
 import { BuildingsService } from './buildings.service';
 import { BuildingsController } from './buildings.controller';
@@ -41,6 +41,7 @@ export function createBuildingsRoutes(deps: BuildingsRouteDeps): Router {
   router.post(
     '/',
     requireRole('landlord'),
+    requireVerifiedEmail,
     validate({ body: createBuildingRequestSchema }),
     controller.createBuilding,
   );

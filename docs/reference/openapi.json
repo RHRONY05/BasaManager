@@ -63,7 +63,8 @@
                   "READING_LOWER_THAN_PREVIOUS",
                   "DUPLICATE_REFERENCE",
                   "INVALID_TRANSITION",
-                  "UNSUPPORTED_MEDIA_TYPE"
+                  "UNSUPPORTED_MEDIA_TYPE",
+                  "EMAIL_NOT_VERIFIED"
                 ]
               },
               "message": { "type": "string" },
@@ -435,7 +436,7 @@
       "DeleteAccountRequest": {
         "type": "object",
         "properties": {
-          "password": { "type": "string", "minLength": 1 },
+          "password": { "type": "string", "minLength": 1, "maxLength": 256 },
           "confirmation": { "type": "string", "enum": ["DELETE"] }
         },
         "required": ["password", "confirmation"]
@@ -1473,11 +1474,15 @@
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Not the landlord (FORBIDDEN), or email not verified yet (EMAIL_NOT_VERIFIED)",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
           },
           "409": {
             "description": "Active invitation exists",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
+          },
+          "429": {
+            "description": "More than 50 staff invites in 24 hours for this organisation (RATE_LIMITED)",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
           }
         }
@@ -1549,7 +1554,7 @@
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Not the landlord (FORBIDDEN), or email not verified yet (EMAIL_NOT_VERIFIED)",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
           }
         }
@@ -1983,7 +1988,7 @@
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Not the landlord (FORBIDDEN), or email not verified yet (EMAIL_NOT_VERIFIED)",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
           },
           "404": {
@@ -2311,7 +2316,7 @@
         "responses": {
           "200": { "description": "Invite resent." },
           "403": {
-            "description": "Forbidden",
+            "description": "Not the landlord (FORBIDDEN), or email not verified yet (EMAIL_NOT_VERIFIED)",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
           },
           "404": {
@@ -2495,7 +2500,7 @@
             }
           },
           "400": {
-            "description": "Confirmation missing",
+            "description": "Confirmation missing, or password over 256 characters",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
           },
           "401": {
@@ -3890,7 +3895,7 @@
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
           },
           "415": {
-            "description": "Not a PDF, JPEG or PNG (UNSUPPORTED_MEDIA_TYPE)",
+            "description": "Not a PDF, JPEG or PNG, or an image over 40 megapixels (UNSUPPORTED_MEDIA_TYPE)",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorBody" } } }
           },
           "429": {

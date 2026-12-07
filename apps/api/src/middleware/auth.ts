@@ -127,3 +127,25 @@ export function createOptionalUser(prisma: Db, env: Env) {
     }
   };
 }
+
+/**
+ * Refuses users whose email is not verified yet with 403 EMAIL_NOT_VERIFIED (V16 M1, 01 A1). Mounted after
+ * requireUser on the actions that create data or make the app send mail to other people (new building,
+ * new lease + tenant invite, resend tenant invite, staff invite). Reading stays open.
+ */
+export function requireVerifiedEmail(req: Request, _res: Response, next: NextFunction): void {
+  if (!req.user) {
+    next(ApiError.unauthenticated('Authentication required'));
+    return;
+  }
+  if (!req.user.emailVerified) {
+    next(
+      new ApiError(
+        ErrorCode.EMAIL_NOT_VERIFIED,
+        'Verify your email address first. We sent you a link when you signed up.',
+      ),
+    );
+    return;
+  }
+  next();
+}

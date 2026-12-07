@@ -7,12 +7,20 @@ import { clock } from '../../lib/clock';
 import { sha256 } from '../../lib/tokens';
 import { deliverOutboxNow } from '../../config/mailer';
 import { createLogger } from '../../lib/logger';
+import { unlimitedMail, type MailLimiter } from '../../lib/mailLimiter';
 import { emitSessionRevoked, leaveOrgRoom, updateCaretakerBuildingRooms } from '../../realtime/emit';
 
 const logger = createLogger({ level: 'info' });
 
+/** Staff invites one organisation may send per rolling 24 hours (V16 M1); the next one is 429 RATE_LIMITED. */
+export const ORG_INVITES_PER_DAY = 50;
+
 export class OrgsService {
-  constructor(private readonly prisma: Db) {}
+  constructor(
+    private readonly prisma: Db,
+    /** Per-recipient mail budget (V16 M1); routes pass the Redis one. */
+    private readonly mailLimiter: MailLimiter = unlimitedMail,
+  ) {}
 
   /**
    * Retrieves the current organisation details under tenant context.
@@ -146,6 +154,23 @@ export class OrgsService {
         }
       }
 
+      // Serialise invites of one org (transaction-scoped advisory lock) so parallel requests cannot both pass
+      // the daily cap with the same count.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'org_invites:' + tenantCtx.orgId!}))`;
+      const sentToday = await tx.invitation.count({
+        where: {
+          orgId: tenantCtx.orgId!,
+          role: 'caretaker',
+          createdAt: { gt: new Date(clock.now().getTime() - 24 * 3600 * 1000) },
+        },
+      });
+      if (sentToday >= ORG_INVITES_PER_DAY) {
+        throw new ApiError(
+          ErrorCode.RATE_LIMITED,
+          `An organisation can send at most ${ORG_INVITES_PER_DAY} staff invites a day. Please try again tomorrow.`,
+        );
+      }
+
       // Check for active open invitation for this email and role
       const openInvite = await tx.invitation.findFirst({
         where: {
@@ -214,6 +239,10 @@ export class OrgsService {
         },
       });
 
+      // Over the per-recipient mail budget: the invite is created (the link works), only the mail is skipped.
+      const sendMail = await this.mailLimiter.allow(inv.email);
+      if (!sendMail) return { inv, rawToken, sendMail };
+
       // Enqueue invite email outbox message
       await tx.outboxMessage.createMany({
         data: [
@@ -231,8 +260,10 @@ export class OrgsService {
         ],
       });
 
-      return { inv, rawToken };
+      return { inv, rawToken, sendMail };
     });
+
+    if (!result.sendMail) return result.inv;
 
     await deliverOutboxNow([
       {

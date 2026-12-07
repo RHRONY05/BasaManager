@@ -195,7 +195,9 @@ describe('tenant isolation via db.$tx as bm_app (tenant-isolation.int.test.ts)',
     expect(unit!.org_id).toBe(A.id);
   });
 
-  it('notifications: in org A a user may write their own notification for org A or no org, never tagged org B', async () => {
+  // V16: bm_app can no longer INSERT notifications (grant; only the worker creates them), so the old
+  // "may write own rows, never org B" check became "cannot write at all"; read isolation is the RLS part left.
+  it("notifications: bm_app cannot insert any; it reads only the signed-in user's own rows (any org), never another user's", async () => {
     const insert = (orgId: string | null) =>
       asApp(ctxA(), (c) =>
         pgErrorCode(
@@ -206,8 +208,16 @@ describe('tenant isolation via db.$tx as bm_app (tenant-isolation.int.test.ts)',
         ),
       );
     expect(await insert(B.id)).toBe('42501');
-    expect(await insert(A.id)).toBeUndefined();
-    expect(await insert(null)).toBeUndefined();
+    expect(await insert(A.id)).toBe('42501');
+    expect(await insert(null)).toBe('42501');
+
+    // fixtures as the owner (the worker's job in production)
+    await q(
+      `insert into notifications (org_id, user_id, type, title) values ($1, $2, 'x', 'mine-a'), (null, $2, 'x', 'mine-noorg'), ($3, $2, 'x', 'mine-b'), ($1, $4, 'x', 'theirs')`,
+      [A.id, A.landlordUserId, B.id, B.landlordUserId],
+    );
+    const rows = await asApp(ctxA(), (c) => c.query(`select title from notifications order by title`));
+    expect(rows.rows.map((r) => r.title)).toEqual(['mine-a', 'mine-b', 'mine-noorg']);
   });
 
   it('a raw $queryRaw with org A context cannot see org B rows', async () => {

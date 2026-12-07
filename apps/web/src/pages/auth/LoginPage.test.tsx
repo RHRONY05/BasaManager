@@ -66,34 +66,6 @@ describe('LoginPage', () => {
     });
   });
 
-  it('maps ACCOUNT_LOCKED error and extracts remaining minutes', async () => {
-    vi.spyOn(ClientModule, 'apiFetch').mockRejectedValue(
-      new ClientModule.ApiRequestError(
-        423,
-        'ACCOUNT_LOCKED',
-        'Account locked. Try again in 12 minutes.',
-        'req-locked',
-      ),
-    );
-
-    renderLogin();
-
-    fireEvent.change(screen.getByLabelText(/email/i), {
-      target: { value: 'locked@example.com' },
-    });
-    fireEvent.change(screen.getByLabelText(/^password/i), {
-      target: { value: 'password123' },
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: /^sign in$/i }));
-
-    await waitFor(() => {
-      expect(screen.getByRole('alert')).toBeInTheDocument();
-      expect(screen.getByText(/try again in 12 minutes/i)).toBeInTheDocument();
-      expect(screen.getAllByRole('link', { name: /forgot password/i })[0]).toBeInTheDocument();
-    });
-  });
-
   it('maps RATE_LIMITED error to rate limited message', async () => {
     vi.spyOn(ClientModule, 'apiFetch').mockRejectedValue(
       new ClientModule.ApiRequestError(429, 'RATE_LIMITED', 'Too many requests', 'req-rate'),

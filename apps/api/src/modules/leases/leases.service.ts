@@ -5,6 +5,7 @@ import type { Prisma } from '../../generated/prisma/client';
 import { ApiError } from '../../lib/ApiError';
 import { clock } from '../../lib/clock';
 import { createLogger } from '../../lib/logger';
+import { unlimitedMail, type MailLimiter } from '../../lib/mailLimiter';
 import { sha256, generateRandomToken } from '../../lib/tokens';
 import type { LeaseStatus } from '@bm/shared/enums';
 import { ErrorCode } from '@bm/shared/errors';
@@ -145,7 +146,11 @@ export function toLeaseDto(lease: RawLeaseData) {
 }
 
 export class LeasesService {
-  constructor(private readonly prisma: Db) {}
+  constructor(
+    private readonly prisma: Db,
+    /** Per-recipient mail budget for tenant invites (V16 M1); routes pass the Redis one. */
+    private readonly mailLimiter: MailLimiter = unlimitedMail,
+  ) {}
 
   async createLease(ctx: TenantCtx, data: CreateLeaseInput) {
     if (ctx.role !== 'landlord') {
@@ -299,22 +304,26 @@ export class LeasesService {
           },
         });
 
-        await tx.outboxMessage.createMany({
-          data: [
-            {
-              orgId,
-              type: 'invite.sent',
-              payload: {
-                email: data.tenantEmail.toLowerCase().trim(),
-                token: inviteToken,
-                role: 'tenant',
-                leaseId: lease.id,
-                tenantName: data.tenantName,
-                invitedBy: userId,
+        // Over the per-recipient mail budget: lease and invite are created, only the mail is skipped (V16 M1).
+        const sendMail = await this.mailLimiter.allow(data.tenantEmail.toLowerCase().trim());
+        if (sendMail) {
+          await tx.outboxMessage.createMany({
+            data: [
+              {
+                orgId,
+                type: 'invite.sent',
+                payload: {
+                  email: data.tenantEmail.toLowerCase().trim(),
+                  token: inviteToken,
+                  role: 'tenant',
+                  leaseId: lease.id,
+                  tenantName: data.tenantName,
+                  invitedBy: userId,
+                },
               },
-            },
-          ],
-        });
+            ],
+          });
+        }
 
         const created = await tx.lease.findUnique({
           where: { id: lease.id },
@@ -332,6 +341,7 @@ export class LeasesService {
 
         return {
           lease: toLeaseDto(created),
+          sendMail,
           invite: {
             email: data.tenantEmail.toLowerCase().trim(),
             token: inviteToken,
@@ -343,14 +353,16 @@ export class LeasesService {
         };
       });
 
-      await deliverOutboxNow([
-        {
-          type: 'invite.sent',
-          payload: result.invite,
-        },
-      ]).catch((err) => {
-        logger.warn({ err }, 'Immediate delivery of lease tenant invite outbox failed; worker will retry');
-      });
+      if (result.sendMail) {
+        await deliverOutboxNow([
+          {
+            type: 'invite.sent',
+            payload: result.invite,
+          },
+        ]).catch((err) => {
+          logger.warn({ err }, 'Immediate delivery of lease tenant invite outbox failed; worker will retry');
+        });
+      }
 
       return result.lease;
     } catch (err: unknown) {
@@ -709,21 +721,24 @@ export class LeasesService {
         },
       });
 
-      await tx.outboxMessage.createMany({
-        data: [
-          {
-            orgId,
-            type: 'invite.sent',
-            payload: {
-              email,
-              token: inviteToken,
-              role: 'tenant',
-              leaseId,
-              invitedBy: userId,
+      const sendMail = await this.mailLimiter.allow(email);
+      if (sendMail) {
+        await tx.outboxMessage.createMany({
+          data: [
+            {
+              orgId,
+              type: 'invite.sent',
+              payload: {
+                email,
+                token: inviteToken,
+                role: 'tenant',
+                leaseId,
+                invitedBy: userId,
+              },
             },
-          },
-        ],
-      });
+          ],
+        });
+      }
 
       return {
         email,
@@ -731,8 +746,11 @@ export class LeasesService {
         role: 'tenant',
         leaseId,
         invitedBy: userId,
+        sendMail,
       };
     });
+
+    if (!result.sendMail) return { resent: true };
 
     await deliverOutboxNow([
       {

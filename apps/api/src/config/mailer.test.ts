@@ -89,6 +89,11 @@ describe('mailer', () => {
       process.env.APP_ENV = appEnv;
       process.env.SMTP_URL = 'smtp://localhost:1025';
       process.env.COOKIE_SECURE = appEnv === 'dev' ? 'false' : 'true';
+      if (appEnv !== 'dev') {
+        // V16 L2: staging/prod refuse to start without their own secrets
+        process.env.JWT_SECRET = 'live-only-jwt-secret-0123456789abcdef0123456789';
+        process.env.STORAGE_URL_SECRET = 'live-only-storage-secret-0123456789abcdef';
+      }
       const { deliverOutboxNow } = await import('./mailer');
 
       await deliverOutboxNow([

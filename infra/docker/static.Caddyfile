@@ -6,7 +6,8 @@
 :8080 {
 	root * /srv
 	encode zstd gzip
-	try_files {path} {path}/ /index.html
+	# {path}.html: VitePress cleanUrls (/overview/architecture is overview/architecture.html); harmless for the SPA web image.
+	try_files {path} {path}.html {path}/ /index.html
 	file_server
 	log {
 		output stdout

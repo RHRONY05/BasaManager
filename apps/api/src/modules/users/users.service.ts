@@ -6,8 +6,10 @@ import { storage } from '../../config/storage';
 import { createLogger } from '../../lib/logger';
 import { ApiError } from '../../lib/ApiError';
 import { clock } from '../../lib/clock';
-import { hashPassword, verifyPassword, validatePassword } from '../../lib/passwords';
+import { hashPassword, validatePassword } from '../../lib/passwords';
 import { emitSessionRevoked } from '../../realtime/emit';
+import { verifyUserPasswordWithLockout } from '../auth/auth.helpers';
+import { unlimitedMail, type MailLimiter } from '../../lib/mailLimiter';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -15,6 +17,8 @@ export class UsersService {
   constructor(
     private readonly prisma: Db,
     private readonly logger: Logger = createLogger({ level: 'info' }),
+    /** Budget for the "Account locked" alert (V16 review #10); routes pass the Redis one. */
+    private readonly alertLimiter: MailLimiter = unlimitedMail,
   ) {}
 
   /**
@@ -96,13 +100,14 @@ export class UsersService {
       throw new ApiError(ErrorCode.INVALID_CREDENTIALS, 'Invalid current password');
     }
 
-    const isValid = await verifyPassword(user.passwordHash, data.currentPassword);
-    if (!isValid) {
-      throw new ApiError(ErrorCode.INVALID_CREDENTIALS, 'Invalid current password');
-    }
+    // V16 L3: the same counter and 15-minute lock as login, so a stolen session cannot guess the password.
+    const now = clock.now();
+    await verifyUserPasswordWithLockout(this.prisma, user, data.currentPassword, now, {
+      invalidMessage: 'Invalid current password',
+      alertLimiter: this.alertLimiter,
+    });
 
     const newPasswordHash = await hashPassword(data.newPassword);
-    const now = clock.now();
 
     await this.prisma.user.update({
       where: { id: userId },
@@ -200,11 +205,13 @@ export class UsersService {
     if (!user || user.deletedAt !== null) {
       throw ApiError.unauthenticated('User not found');
     }
-    if (!user.passwordHash || !(await verifyPassword(user.passwordHash, data.password))) {
-      throw new ApiError(ErrorCode.INVALID_CREDENTIALS, 'Invalid password');
-    }
-
+    // Same counter and 15-minute lock as login (V16): a stolen session cannot guess the password here either.
     const now = clock.now();
+    await verifyUserPasswordWithLockout(this.prisma, user, data.password, now, {
+      invalidMessage: 'Invalid password',
+      alertLimiter: this.alertLimiter,
+    });
+
     type Doomed = {
       orgId: string;
       role: MembershipRole;

@@ -69,9 +69,10 @@ fi
 log "restoring into the throwaway container"
 docker exec -i bm-restore-drill pg_restore -U bm_owner -d drill --no-owner --role=bm_owner --exit-on-error < "$WORK/db.dump"
 
-log "row counts (all tables in schema public):"
+log "row counts (exact count(*) of every table in schema public; the planner's n_live_tup is 0 right after a restore):"
 docker exec bm-restore-drill psql -U bm_owner -d drill -At -F ' = ' -c "
-  SELECT relname, n_live_tup FROM pg_stat_user_tables ORDER BY relname" || true
+  SELECT table_name, (xpath('/row/c/text()', query_to_xml(format('SELECT count(*) AS c FROM %I.%I', table_schema, table_name), false, true, '')))[1]::text
+  FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY table_name" || true
 TABLES="$(docker exec bm-restore-drill psql -U bm_owner -d drill -At -c "SELECT count(*) FROM information_schema.tables WHERE table_schema='public'")"
 # pg_restore ran with --exit-on-error, so reaching this line means every object in the dump was restored.
 # V3 has no application tables yet (V4 adds them), so also prove the archive itself is a real, non-trivial dump.

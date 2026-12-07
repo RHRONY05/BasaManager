@@ -2,12 +2,19 @@ import { z } from 'zod';
 import { uuidSchema, dataEnvelope } from './common';
 import { membershipRoleSchema, membershipStatusSchema, orgStatusSchema } from '../enums';
 
+/** Longest password any route accepts (V16 L4): stops argon2 work on megabyte-long inputs. */
+export const PASSWORD_MAX_LENGTH = 256;
+const PASSWORD_MAX_MESSAGE = `Password must be at most ${PASSWORD_MAX_LENGTH} characters`;
+
 // ── Auth Schemas ─────────────────────────────────────────────────────────────
 
 export const signupRequestSchema = z
   .object({
     email: z.string().email(),
-    password: z.string().min(10, 'Password must be at least 10 characters'),
+    password: z
+      .string()
+      .min(10, 'Password must be at least 10 characters')
+      .max(PASSWORD_MAX_LENGTH, PASSWORD_MAX_MESSAGE),
     fullName: z.string().min(1, 'Full name is required').max(200),
     orgName: z.string().min(1, 'Organization name is required').max(200),
   })
@@ -26,7 +33,7 @@ export type VerifyEmailRequest = z.infer<typeof verifyEmailRequestSchema>;
 export const loginRequestSchema = z
   .object({
     email: z.string().email(),
-    password: z.string().min(1, 'Password is required'),
+    password: z.string().min(1, 'Password is required').max(PASSWORD_MAX_LENGTH, PASSWORD_MAX_MESSAGE),
   })
   .meta({ id: 'LoginRequest' });
 
@@ -43,7 +50,10 @@ export type ForgotPasswordRequest = z.infer<typeof forgotPasswordRequestSchema>;
 export const resetPasswordRequestSchema = z
   .object({
     token: z.string().min(1, 'Token is required'),
-    password: z.string().min(10, 'Password must be at least 10 characters'),
+    password: z
+      .string()
+      .min(10, 'Password must be at least 10 characters')
+      .max(PASSWORD_MAX_LENGTH, PASSWORD_MAX_MESSAGE),
   })
   .meta({ id: 'ResetPasswordRequest' });
 
@@ -51,7 +61,11 @@ export type ResetPasswordRequest = z.infer<typeof resetPasswordRequestSchema>;
 
 export const acceptInviteRequestSchema = z
   .object({
-    password: z.string().min(10, 'Password must be at least 10 characters').optional(),
+    password: z
+      .string()
+      .min(10, 'Password must be at least 10 characters')
+      .max(PASSWORD_MAX_LENGTH, PASSWORD_MAX_MESSAGE)
+      .optional(),
     fullName: z.string().min(1, 'Full name is required').max(200).optional(),
   })
   .meta({ id: 'AcceptInviteRequest' });
@@ -125,8 +139,14 @@ export type UpdateMeRequest = z.infer<typeof updateMeRequestSchema>;
 
 export const changePasswordRequestSchema = z
   .object({
-    currentPassword: z.string().min(1, 'Current password is required'),
-    newPassword: z.string().min(10, 'New password must be at least 10 characters'),
+    currentPassword: z
+      .string()
+      .min(1, 'Current password is required')
+      .max(PASSWORD_MAX_LENGTH, PASSWORD_MAX_MESSAGE),
+    newPassword: z
+      .string()
+      .min(10, 'New password must be at least 10 characters')
+      .max(PASSWORD_MAX_LENGTH, PASSWORD_MAX_MESSAGE),
   })
   .meta({ id: 'ChangePasswordRequest' });
 
@@ -134,7 +154,7 @@ export type ChangePasswordRequest = z.infer<typeof changePasswordRequestSchema>;
 
 export const deleteAccountRequestSchema = z
   .object({
-    password: z.string().min(1, 'Password is required'),
+    password: z.string().min(1, 'Password is required').max(PASSWORD_MAX_LENGTH, PASSWORD_MAX_MESSAGE),
     confirmation: z.literal('DELETE', { error: 'Type DELETE to confirm' }),
   })
   .meta({ id: 'DeleteAccountRequest' });

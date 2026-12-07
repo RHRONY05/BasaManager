@@ -13,11 +13,14 @@ import { findInvitationByTokenHash } from '../../config/db';
 import type { AuthenticatedUser } from '../../middleware/auth';
 import { linkTenantToLease } from '../leases/lease-activation';
 import { verifyUserPasswordWithLockout } from '../auth/auth.helpers';
+import { unlimitedMail, type MailLimiter } from '../../lib/mailLimiter';
 
 export class InvitesService {
   constructor(
     private readonly prisma: Db,
     private readonly env: Env,
+    /** Budget for the "Account locked" alert (V16 review #10); routes pass the Redis one. */
+    private readonly alertLimiter: MailLimiter = unlimitedMail,
   ) {}
 
   /**
@@ -201,7 +204,9 @@ export class InvitesService {
     let userId: string;
     let isPlatformAdmin = false;
     if (existingUser) {
-      await verifyUserPasswordWithLockout(this.prisma, existingUser, body.password, now);
+      await verifyUserPasswordWithLockout(this.prisma, existingUser, body.password, now, {
+        alertLimiter: this.alertLimiter,
+      });
       userId = existingUser.id;
       isPlatformAdmin = Boolean(existingUser.isPlatformAdmin);
       if (!existingUser.emailVerifiedAt) {

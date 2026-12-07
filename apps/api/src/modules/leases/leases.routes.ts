@@ -16,8 +16,9 @@ import type { Env } from '../../config/env';
 import type { Redis } from '../../config/redis';
 import { createRateLimiters } from '../../middleware/rateLimit';
 import { validate } from '../../middleware/validate';
-import { createRequireUser } from '../../middleware/auth';
+import { createRequireUser, requireVerifiedEmail } from '../../middleware/auth';
 import { createRequireMembership, requireRole } from '../../middleware/org';
+import { createMailLimiter } from '../../lib/mailLimiter';
 import { LeasesService } from './leases.service';
 import { LeasesController } from './leases.controller';
 import { MoveOutService } from './moveout.service';
@@ -31,7 +32,7 @@ export interface LeasesRouteDeps {
 
 export function createLeasesRoutes(deps: LeasesRouteDeps): Router {
   const router = Router();
-  const service = new LeasesService(deps.prisma);
+  const service = new LeasesService(deps.prisma, createMailLimiter(deps.redis));
   const moveOut = new MoveOutService(deps.prisma, deps.env, deps.logger);
   const controller = new LeasesController(service, moveOut);
   const rateLimiters = createRateLimiters(deps.redis);
@@ -51,7 +52,13 @@ export function createLeasesRoutes(deps: LeasesRouteDeps): Router {
   );
 
   // Create lease (L only)
-  router.post('/', requireRole('landlord'), validate({ body: createLeaseSchema }), controller.createLease);
+  router.post(
+    '/',
+    requireRole('landlord'),
+    requireVerifiedEmail,
+    validate({ body: createLeaseSchema }),
+    controller.createLease,
+  );
 
   // Get active lease (T gets own active lease; L, C pass ?unitId=)
   router.get('/active', validate({ query: getActiveLeaseQuerySchema }), controller.getActiveLease);
@@ -71,6 +78,7 @@ export function createLeasesRoutes(deps: LeasesRouteDeps): Router {
   router.post(
     '/:id/resend-invite',
     requireRole('landlord'),
+    requireVerifiedEmail,
     validate({ params: idParam }),
     controller.resendInvite,
   );

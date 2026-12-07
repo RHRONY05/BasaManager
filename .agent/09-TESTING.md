@@ -48,18 +48,28 @@ Coverage thresholds (CI fails below): `packages/domain` **95%** lines and branch
   token revokes the family and the new one stops working; reset password revokes other sessions; invite
   single-use, expired, wrong email; Google callback with mocked token: link existing verified email, refuse
   unverified email linking, invite acceptance; CSRF missing/wrong → 403; logout-all disconnects sockets.
+  V16 hardening: a locked account answers exactly like a wrong password and the lock mails the owner once;
+  change-password shares the lockout; 257-char passwords → 400 on every route; 3 mails per address per hour
+  with a silent skip (`security-v16.int.test.ts`); unverified landlord → 403 `EMAIL_NOT_VERIFIED` on the four
+  create/invite routes, 51st staff invite in a day → 429 (`email-verified.int.test.ts`).
 - **Billing:** generation idempotent (run twice, and two concurrent runs → one bill); proration on lease start;
   reading validation; issue applies credit; late fee once (job run twice); waive; adjustment on issued bill.
 - **Payments:** concurrent confirm of two claims on one lease allocates correctly (no lost update);
   duplicate TrxID → 409; void after credit was used; receipt numbers gapless under 20 concurrent payments
-  across one org; rollback when the receipt insert fails (nothing saved).
+  across one org; rollback when the receipt insert fails (nothing saved). Proof file of someone else, or already
+  linked to a payment (also two parallel records) → 409, no payment (`proof-reuse.int.test.ts`).
 - **SSLCommerz:** IPN valid → paid once; same IPN twice → one payment; amount mismatch → `flagged`, no
   payment; browser success return without IPN → nothing paid; re-check job confirms a missed IPN.
 - **Outbox:** event row written in the same tx (rollback → no row); retry with backoff; failed after 5;
   respects preferences; 410 push response deletes the subscription.
-- **Files:** 6 MB → 413; `.exe` renamed to `.jpg` → 415; signed URL only for permitted users and rejected after expiry or with a tampered signature; EXIF/GPS removed from stored images; delete
+- **Files:** 6 MB → 413; `.exe` renamed to `.jpg` → 415; a 16000×16000 PNG (decompression bomb) → 415 (unit); signed URL only for permitted users and rejected after expiry or with a tampered signature; EXIF/GPS removed from stored images; delete
   removes the object.
 - **Deletion:** account deletion anonymises and keeps financial rows; landlord blocked.
+- **Grants:** `bm_app` cannot insert, delete or update any notification column except `read_at`/`updated_at`
+  (`notifications/grants.int.test.ts`, `tenant-isolation.int.test.ts`); staging/prod env refuses missing or dev
+  `JWT_SECRET`/`STORAGE_URL_SECRET` (`env.test.ts`).
+- **Delete account lockout (V16):** `DELETE /me` shares the login lockout and the `authSensitive` limit; the
+  lock alert is skipped when the address used its mail budget (`account/delete-account-lockout.int.test.ts`).
 
 ## E2E specs
 | Spec | Flow (both projects unless noted) |
@@ -118,5 +128,5 @@ for app pages. Local production build in V16, then **prod** in V17.
 Jobs in parallel where possible: `lint+typecheck` → `unit` → `integration` (services: postgres:17, redis:7,
 mailpit) → `e2e` (full stack via `compose.test.yml`, Playwright both projects, upload report +
 traces on failure) · `docs` · `security` (pnpm audit --prod high, gitleaks, CodeQL) · `build-images`
-(V3, on `main` only; not in `ci.yml` yet). Actual job names: `lint-typecheck`, `unit`, `integration`, `e2e`, `docs`, `security`. `integration` uses service containers (postgres:17, mailpit) plus a `docker run` Redis with the test password and runs `infra/postgres/init/01-roles.sql` with `psql`; `e2e` starts `infra/compose.test.yml`. Cache pnpm store and Playwright browsers. Flaky tests are fixed, never retried away
+(V3, on `main` only; not in `ci.yml` yet). Actual job names: `lint-typecheck`, `unit`, `integration`, `e2e-shard` (matrix `1/3`, `2/3`, `3/3`: `pnpm test:e2e --shard=<n>/3`, each shard both Playwright projects, blob reports), `e2e` (aggregating job, `needs: e2e-shard`, passes only when every shard passed; it is the required status check, so its name never changes with the shard count), `docs`, `security`. `integration` uses service containers (postgres:17, mailpit) plus a `docker run` Redis with the test password and runs `infra/postgres/init/01-roles.sql` with `psql`; each `e2e-shard` starts `infra/compose.test.yml`. Cache pnpm store and Playwright browsers. Flaky tests are fixed, never retried away
 (Playwright `retries: 0` locally, `1` in CI with flake report; a flaky test opens a debugger task).

@@ -106,8 +106,14 @@ export async function renderOutboxEmail(
 
     case 'user.security_alert': {
       const accountUrl = buildAppLink(baseUrl, asString(payload.link) ?? '/account');
-      subject = 'Security alert: Session revoked — BasaManager';
-      element = React.createElement(SecurityAlert, { accountUrl });
+      const locked = asString(payload.alert) === 'account_locked';
+      subject = locked
+        ? 'Security alert: Account locked — BasaManager'
+        : 'Security alert: Session revoked — BasaManager';
+      element = React.createElement(SecurityAlert, {
+        accountUrl,
+        kind: locked ? 'account_locked' : 'session_reuse',
+      });
       break;
     }
 

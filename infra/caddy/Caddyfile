@@ -25,15 +25,18 @@
 	}
 }
 
-# args: <env name used in the upstream aliases: prod | staging>
+# args: <env name used in the upstream aliases: prod | staging> <client IP placeholder: {client_ip} (prod, behind Cloudflare) | {remote_host} (staging, DNS-only)>
 (app) {
 	import security_headers
 	encode zstd gzip
 
 	header {
 		# Content-Security-Policy for the React app. Google Fonts hosts are allowed because the design may load its
-		# web fonts from there; tighten this if the fonts are self-hosted. Sentry ingest host is the project's region.
-		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://res.cloudinary.com https://*.tile.openstreetmap.org; connect-src 'self' wss: https://*.ingest.us.sentry.io; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+		# web fonts from there; tighten this if the fonts are self-hosted.
+		# connect-src: 'self' (the API), this host over wss (Socket.io; older Safari does not count 'self' for WebSockets,
+		# and a bare `wss:` would allow any host: V16 L5) and the ONE Sentry ingest host the web DSN points at
+		# (the DSN comes from /api/public-config; staging and prod share the Sentry organisation).
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://res.cloudinary.com https://api.cloudinary.com https://*.tile.openstreetmap.org; connect-src 'self' wss://{host} https://o4512389746982912.ingest.us.sentry.io; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
 	}
 
 	@api path /api/* /socket.io/*
@@ -41,6 +44,11 @@
 		reverse_proxy {args[0]}-api:4000 {
 			# No buffering delay for server-sent events / websockets.
 			flush_interval -1
+			# The API trusts exactly one proxy hop (`trust proxy 1`), so the LAST X-Forwarded-For entry must be the real
+			# visitor, and `header_up` REPLACES whatever the visitor sent (V16 H1).
+			#   prod    {client_ip}   = CF-Connecting-IP, believed only because prod aborts every peer outside Cloudflare's ranges
+			#   staging {remote_host} = the TCP peer itself (DNS-only, no Cloudflare in front: a CF-Connecting-IP header there is forged)
+			header_up X-Forwarded-For {args[1]}
 			# While a container is being replaced, wait for it instead of answering 503: retry the connection
 			# for up to 20 s. (No active health checks: they keep a recreated upstream marked down until the next probe.)
 			lb_try_duration 20s
@@ -65,15 +73,29 @@
 }
 
 basamanager.rhrony05.me {
-	import app prod
+	# Production is reached only through Cloudflare. Anyone who connects to the VM directly (not from a Cloudflare range)
+	# could send a forged CF-Connecting-IP, so those connections are dropped. KEEP THIS LIST EQUAL to trusted_proxies above.
+	# Residual risk: another Cloudflare customer can still reach this origin through Cloudflare (without our zone's rules);
+	# they cannot forge the visitor IP, because Cloudflare sets CF-Connecting-IP itself. Authenticated Origin Pulls would close
+	# that and is an owner step (see 02-ARCHITECTURE.md).
+	@notcf not remote_ip 173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22 2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32
+	handle @notcf {
+		abort
+	}
+	import app prod {client_ip}
 }
 
 staging.basamanager.rhrony05.me {
-	import app staging
+	import app staging {remote_host}
 }
 
 docs.basamanager.rhrony05.me {
 	import security_headers
+	header {
+		# Static VitePress site, no API, no user content. script-src needs 'unsafe-inline' only because VitePress
+		# writes two tiny inline scripts (dark-mode and OS check) and a hash map per build; everything else is locked.
+		Content-Security-Policy "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	}
 	encode zstd gzip
 	reverse_proxy docs:8080
 	log {

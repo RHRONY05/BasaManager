@@ -29,9 +29,22 @@ With the Azure CLI on your laptop (`az login` once):
 /opt/basamanager/bin/restore.sh staging latest
 ```
 
-It downloads the newest dump, starts a throwaway Postgres container, restores into it and prints
-`RESTORE OK`. The container is deleted at the end. The same runs automatically every Monday in
+It downloads the newest dump, starts a throwaway Postgres container, restores into it, prints the **exact row count
+of every table** and then `RESTORE OK`. Read the counts: a dump that restores but has `users = 0` when you expect
+users is a backup of the wrong thing. The container is deleted at the end. The same runs automatically every Monday in
 GitHub (`weekly` workflow, job `restore-drill`); a red run means the backups are broken: fix it first.
+
+### Drill log
+
+One line per manual drill (the weekly GitHub run is the automatic one).
+
+| Date (UTC) | Environment | Dump restored                                                                                                    | Result                                                                                                                                                                                                                 |
+| ---------- | ----------- | ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-06 | staging     | `staging/2026-12-06.dump` (nightly, 181 002 bytes, 37 tables)                                                    | `RESTORE OK` in 6 s: 11 migrations, `job_runs = 52`, every other table 0 (staging had no users that night).                                                                                                            |
+| 2026-12-06 | staging     | `staging/2026-12-07-v16-drill.dump` (taken by hand with `backup.sh staging v16-drill`, 190 387 bytes, 38 tables) | `RESTORE OK` in 7 s. Counts equal the live database: users 11, organizations 1, buildings 2, units 10, leases 8, memberships 10, sessions 3. Throwaway container removed (`docker ps -a` shows no `bm-restore-drill`). |
+
+Not drilled by hand: production (touching prod is a separate decision) and the `--into-live` restore (disaster-only;
+the weekly `restore-drill` job covers the dump-to-container path every Monday).
 
 ## Real restore into a live environment (disaster only)
 

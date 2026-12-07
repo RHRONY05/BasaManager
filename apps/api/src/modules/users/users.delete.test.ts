@@ -74,6 +74,8 @@ function world(o: Opts = {}) {
         .mockResolvedValue(o.user === undefined ? { id: USER, deletedAt: null, passwordHash } : o.user),
     },
     $tx: vi.fn(async (_ctx: unknown, fn: (t: typeof tx) => unknown) => fn(tx)),
+    // V16: a wrong password goes through the login lockout counter (verifyUserPasswordWithLockout)
+    $queryRaw: vi.fn().mockResolvedValue([{ failed_login_count: 1, locked_until: null }]),
   };
   return { tx, db, svc: new UsersService(db as unknown as Db, logger) };
 }

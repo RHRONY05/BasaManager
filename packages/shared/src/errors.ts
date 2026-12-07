@@ -26,6 +26,7 @@ export const ErrorCode = {
   DUPLICATE_REFERENCE: 'DUPLICATE_REFERENCE',
   INVALID_TRANSITION: 'INVALID_TRANSITION',
   UNSUPPORTED_MEDIA_TYPE: 'UNSUPPORTED_MEDIA_TYPE',
+  EMAIL_NOT_VERIFIED: 'EMAIL_NOT_VERIFIED',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
@@ -52,6 +53,7 @@ export const errorStatus = {
   DUPLICATE_REFERENCE: 409,
   INVALID_TRANSITION: 409,
   UNSUPPORTED_MEDIA_TYPE: 415,
+  EMAIL_NOT_VERIFIED: 403,
 } as const satisfies Record<ErrorCode, number>;
 
 // Object.values loses the tuple shape z.enum needs; the object is non-empty, so the cast is safe.

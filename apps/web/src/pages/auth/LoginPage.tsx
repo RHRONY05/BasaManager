@@ -5,7 +5,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { loginRequestSchema, type LoginRequest } from '@bm/shared';
 import { useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, Lock } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 import { apiFetch, ApiRequestError } from '../../lib/api/client';
 import { keys } from '../../lib/api/keys';
 import { homeFor, sanitizeNext } from '../../app/auth/guards';
@@ -21,7 +21,6 @@ export default function LoginPage() {
   const [formError, setFormError] = useState<{
     code: string;
     message: string;
-    minutes?: number;
   } | null>(null);
 
   const googleFailed = searchParams.get('error') === 'google_failed';
@@ -91,16 +90,8 @@ export default function LoginPage() {
       navigate(homeFor(role), { replace: true });
     } catch (err) {
       if (err instanceof ApiRequestError) {
-        if (err.code === 'ACCOUNT_LOCKED') {
-          // Extract remaining minutes from message (e.g. "Try again in 14 minutes")
-          const match = err.message.match(/(\d+)\s*minutes?/i);
-          const minutes = match && match[1] ? parseInt(match[1], 10) : 15;
-          setFormError({
-            code: 'ACCOUNT_LOCKED',
-            message: t('auth.accountLockedWithReset', { minutes }),
-            minutes,
-          });
-        } else if (err.code === 'INVALID_CREDENTIALS') {
+        // A locked account answers INVALID_CREDENTIALS too (V16 L1), so there is no separate lock message.
+        if (err.code === 'INVALID_CREDENTIALS') {
           setFormError({
             code: 'INVALID_CREDENTIALS',
             message: t('auth.invalidCredentials'),
@@ -153,23 +144,9 @@ export default function LoginPage() {
           className="flex items-start gap-3 p-3.5 rounded-lg bg-danger-soft border border-danger-border text-danger-text text-sm"
           role="alert"
         >
-          {formError.code === 'ACCOUNT_LOCKED' ? (
-            <Lock className="w-5 h-5 shrink-0 text-danger-primary mt-0.5" aria-hidden="true" />
-          ) : (
-            <AlertCircle className="w-5 h-5 shrink-0 text-danger-primary mt-0.5" aria-hidden="true" />
-          )}
+          <AlertCircle className="w-5 h-5 shrink-0 text-danger-primary mt-0.5" aria-hidden="true" />
           <div className="flex flex-col gap-1 min-w-0 flex-1">
             <span className="font-medium leading-relaxed">{formError.message}</span>
-            {formError.code === 'ACCOUNT_LOCKED' && (
-              <div className="pt-1">
-                <Link
-                  to="/forgot-password"
-                  className="btn btn--secondary text-xs px-3 py-1 font-semibold border-danger-border text-danger-text inline-flex"
-                >
-                  {t('auth.forgotPassword')}
-                </Link>
-              </div>
-            )}
           </div>
         </div>
       )}
