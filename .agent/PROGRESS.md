@@ -8,11 +8,11 @@
 ## Now
 | | |
 |---|---|
-| **Phase** | **Goal 5 in progress.** V14 merged (`4e09aa9`, staging green); V15 in review (`feat/V15`). |
-| **Next task** | V15 review + merge, then V16 Hardening, V17 Release, Goal 5 bug hunt. |
+| **Phase** | **Goal 5 in progress.** V14 (`4e09aa9`) and V15 (`daf2144`) merged, staging green; V16 in review (`feat/V16`). |
+| **Next task** | V16 review + merge; rest of V16 (isolation/a11y/visual/pwa specs, local Lighthouse); Goal 5 bug hunt; V17. |
 | **Blocked on** | — |
 | **Production URL** | — (will be https://basamanager.rhrony05.me; staging at https://staging.basamanager.rhrony05.me) |
-| **Last updated** | 2026-12-06 by Claude Code (lead): V14 merged + staged; V15 built and opened for review. |
+| **Last updated** | 2026-12-07 by Claude Code (lead): V15 merged + staged; V16 security part opened for review. |
 
 ## Resume here (written at the 2026-11-08 pause)
 **First item:** ✅ done 2026-11-08: VM `vm-basamanager` started (public IP 172.198.71.173, SSH with the deploy key works). The ssh user cannot run `docker ps` (permission denied on the socket), so staging container state is unchecked; devops should check with sudo when finishing #3. **2026-11-09: devops finished all 25 V3 review items (head `fed9bc2`, CI green, blocker proved on staging, runs 42507019561 / 42507429890). Next item: devops fixes the 2026-11-09 Opus re-review of #3 (CHANGES REQUESTED, https://github.com/RHRONY05/BasaManager/pull/3#pullrequestreview-5819099087): (1) BLOCKER: install openssl in the `base` stage of `infra/docker/api.Dockerfile` and `worker.Dockerfile` (migrate fails "Can't write to @prisma/engines" on every new image); prove with a clean build + green migrate on staging. (2) Re-run both rollback drills (migrate/early failure and smoke failure) with the new scripts and record them. (3) Correct PROGRESS and `docs/operations/rollback.md`: runs 42507019561/42507429890 failed at migrate, not at a forced hook. (4) Add a CI step that builds the api image and runs migrate. (5) Nits: deploy.yml:160-161, rollback.sh:566, sentry.test.ts:215-217, provision-secrets.sh:26. Then Opus re-review, squash merge, lead tags `v0.1.0`, checks prod `/api/health`, runs `weekly` once. Environment branch policies are still unset (deployment_branch_policy null on staging and production): set via `gh api` if the token allows, else keep as an owner Human step.**
@@ -33,6 +33,8 @@ The Azure VM is deallocated for the pause. Prod has not been deployed.
 
 ## Human steps
 Things only the human can do. Agents add to this list; the human ticks them.
+- [ ] (2026-12-07) Verify the sending domain `notify.basamanager.rhrony05.me` in Resend: every staging email fails with 550 "domain is not verified" (sign-up, invites, receipts).
+- [ ] (2026-12-07) Decide whether the lead may read the prod database schema (read-only) to confirm whether prod has the pre-#9 V4 drift; the request was denied by the permission classifier. The reconcile migration handles either case.
 - [x] (2026-11-07, all 16 present by length) Follow `.agent/CREDENTIALS-GUIDE.md`: fill `D:\Projects\Project_credentials\BasaManager.env` (Cloudflare, Cloudinary, Resend, Google OAuth, Sentry, SSLCommerz, optional UptimeRobot). Start with SSLCommerz, since its email can take up to a day.
 - [x] (2026-11-08, verified by /project-config: zone active, NS courtney/odin.ns.cloudflare.com) Make sure `rhrony05.me` DNS is on Cloudflare.
 - [x] (2026-11-07) Installed `gh` 2.103.3 + `az` 2.92.0 (winget), Node 22.22.2 (nvm), pnpm 12.18 (Corepack), Docker Desktop running; `gh` logged in as RHRONY05 (repo, workflow, write:packages); `az` on "Azure for Students" (tenant needs MFA: `az login --tenant 7daf625a-663e-4b22-92cc-de91bdf0dff0`).
@@ -136,6 +138,7 @@ Agents append one line per choice the docs didn't cover (newest last). If it cha
 - 2026-12-06 — Lead (Goal 5): owner away and asked the lead to do everything it can, so Goal 5 runs in the Goal 4 session (not a new one). When Gemini Hydrogen hits its quota (it did during V14 docs, reset ~3 h 40 min), Claude subagents take over building so work doesn't stop.
 - 2026-12-07 — Lead (V15 review 1): at move-out the applied deposit and the lease credit pay the lease's unpaid bills oldest first; the lease is `ended` when nothing is left open, else `ended_with_dues`, and a later payment that clears it flips it to `ended`. No late fees or reminders on ended leases; dashboards keep counting remaining dues. An already-issued move-out month is prorated in place (negative "Move-out proration" lines + move-out electricity); an overpaid bill's excess becomes credit and is refunded. Move-out date: not after the current Dhaka month and not before the latest bill's month. Builder choices accepted: nullable `credit_entries.note` (migration `20261206000100_credit_entry_note`, added by the builder without the architect because the tests needed it); leftover credit refunded at move-out is zeroed with a `reversed` row; a final bill never goes below zero (balancing line moves the excess to credit); the shared "paidOn not in the future" check uses the API clock (`packages/shared/src/clock.ts`). Two assertions in the test designer's `settlement.int.test.ts` changed by the lead from `issued` to `paid` (direct consequence of the decision above).
 - 2026-12-06 — Owner: paused the build 22:33–00:00 for the Claude quota; resumed after midnight.
+- 2026-12-07 — Lead (V16 security): the 50/day invite cap applies to staff invites only (a landlord can still set up many tenants in a day; tenant invites are limited per address); `ACCOUNT_LOCKED` stays in ErrorCode but is no longer returned (a locked account answers like a wrong password, the owner gets a lock alert); the per-address mail limiter fails open if Redis is down. Staging drift: PR #9 edited the applied V4 migration in place, so pre-#9 databases (staging) keep old keys and FKs; fixed forward by `20261207000500_reconcile_v4_drift` (no reset), proved by schema-dump equality and idempotence on throwaway DBs.
 
 ## Session logNewest at the bottom. One entry per task. Keep entries short.
 
@@ -1164,3 +1167,11 @@ Did: Claude test designer wrote the failing tests first (a58b3df: domain `comput
 Lead decisions: a former tenant cannot download the settlement PDF after move-out (membership removed; the landlord can); a Google-only account sets a password ("Forgot password") before deleting; `notice:posted` goes to both `building:<id>` and `building:<id>:staff`.
 Tests: int 830/830 ✅ (local, after the V14 merge); unit, lint, typecheck ✅; V15 e2e specs ✅ locally.
 Next: PR, CI, Opus review (billing, account deletion), merge, staging; close #37, #40.
+V15 merged as `daf2144` after a review round 2 (no voids after move-out, earlier drafts block settlement, credit refunded row; Sonnet APPROVE) and an e2e fixture fix (move-out dates past the new bounds); e2e job limit 45 min; staging deploy green.
+
+### 2026-12-07 — Claude Code (lead) — V16 hardening, part 1 (security + ops)
+Did: Opus whole-app security review on main (0 critical, 1 high, 3 medium, 5 low; brief `.agent/briefs/V16-security.md`). Test designer wrote the failing tests (0e90104); a Claude builder fixed all items (6c32126, follow-ups 77fa4f3): verified-email gate (403 EMAIL_NOT_VERIFIED), per-address mail limit + staff-invite cap, image pixel cap, payment proof reuse blocked, silent lockout + lock alert, no secret defaults in staging/prod, change-password and delete-account lockout, 256-char passwords, notifications column grant, glob override. Claude DevOps (7596b47): Caddy sends the real client IP (proved on staging) and a tighter CSP (staging, docs, prod edge), e2e split into 3 shards behind a required `e2e` job, k6 load test, restore drill. Architect (62623f2): reconcile migration for the pre-#9 drift found when staging `db:seed` failed with 42P10.
+Load (k6, staging, VM-internal, 50 VUs + 5 claims/s, 5 min): reads p95 92.8 ms, writes p95 92.3 ms, 0 failed, VM memory peak 59.7%. Restore drill: OK, counts match.
+Tests: unit 1147 ✅ int 898 ✅ lint ✅ docs ✅ e2e auth/onboarding/pay-claim ✅
+Problems / surprises: Hydrogen not used (Claude builders were faster); a lead request to read the prod DB schema was denied (Human step); the Claude usage limit stopped two agents once (resumed).
+Next: PR, CI (check shard timings), Opus review, merge, staging (reconcile migration runs), staging re-seed decision; then isolation/a11y/visual/pwa specs and local Lighthouse.
