@@ -123,6 +123,27 @@ describe('Goal 5 #53: SSLCommerz payments after move-out are flagged for a refun
       expect(await leaseStatus()).toBe('ended_with_dues');
     });
 
+    it('a flagged intent stays final: after a charge raises the dues, a resent IPN still records nothing', async () => {
+      await ipn('BM-G5-DUES-OVER', 735800);
+      expect((await intentRow('BM-G5-DUES-OVER')).status).toBe('flagged');
+      // The landlord adds a charge: the open dues (735,700 + 10,000) now cover the intent's 735,800.
+      const [feb] = await q<{ id: string }>(
+        `select id from bills where lease_id=$1 and period_month='2027-02-01'`,
+        [w.leaseId],
+      );
+      const adj = await w.landlord.agent
+        .post(`/api/bills/${feb!.id}/adjustments`)
+        .send({ amountPoisha: 10000, reason: 'Late key return' });
+      expect(adj.status).toBe(201);
+
+      expect((await ipn('BM-G5-DUES-OVER', 735800)).status).toBe(200);
+      expect(await intentRow('BM-G5-DUES-OVER')).toMatchObject({ status: 'flagged', payment_id: null });
+      expect(await q(`select 1 from payments where lease_id=$1`, [w.leaseId])).toHaveLength(0);
+      expect(await q(`select 1 from credit_entries where lease_id=$1`, [w.leaseId])).toHaveLength(0);
+      expect(await flaggedOutbox()).toHaveLength(1);
+      expect(await leaseStatus()).toBe('ended_with_dues');
+    });
+
     it('a payment of exactly the open dues is recorded and closes the lease', async () => {
       await ipn('BM-G5-DUES-EXACT', 735700);
       const row = await intentRow('BM-G5-DUES-EXACT');

@@ -179,6 +179,23 @@ describe('SslcommerzService', () => {
       expect(res.status).toBe('already_confirmed');
     });
 
+    it('#53: a flagged intent is final: the IPN is not validated and nothing is written', async () => {
+      vi.mocked(mockPrisma.$queryRaw).mockResolvedValue([
+        {
+          id: 'pi-1',
+          org_id: 'org-1',
+          lease_id: 'l-1',
+          tran_id: 'TRAN-1',
+          amount_poisha: 10000,
+          status: 'flagged',
+        },
+      ]);
+      const res = await service.handleIpn({ tran_id: 'TRAN-1', val_id: 'VAL-1', status: 'VALID' });
+      expect(res.status).toBe('flagged');
+      expect(mockClient.validatePayment).not.toHaveBeenCalled();
+      expect(mockPrisma.$tx).not.toHaveBeenCalled();
+    });
+
     it('ignores unauthenticated IPN payload without val_id and leaves intent initiated', async () => {
       vi.mocked(mockPrisma.$queryRaw).mockResolvedValue([
         {
@@ -384,6 +401,42 @@ describe('SslcommerzService', () => {
       const summary = await service.recheckPaymentIntents({ cutoffMinutes: 30 });
       expect(summary.checked).toBe(1);
       expect(summary.confirmed).toBe(1);
+    });
+
+    it('#53: counts the intent as flagged (not confirmed) when its lease ended meanwhile', async () => {
+      vi.mocked(mockPrisma.$queryRaw).mockResolvedValueOnce([
+        {
+          id: 'pi-1',
+          org_id: 'org-1',
+          lease_id: 'l-1',
+          tran_id: 'TRAN-1',
+          amount_poisha: 10000n,
+          created_by: 'u-1',
+          created_at: new Date(),
+        },
+      ]);
+      vi.mocked(mockClient.queryTransaction).mockResolvedValue({
+        APIConnect: 'DONE',
+        no_of_trans_found: 1,
+        element: [
+          { status: 'VALID', tran_id: 'TRAN-1', val_id: 'VAL-1', amount: '100.00', currency_type: 'BDT' },
+        ],
+      });
+      mockTx.$queryRaw
+        .mockResolvedValueOnce([{ id: 'pi-1', status: 'initiated' }]) // lockedIntent
+        .mockResolvedValueOnce([{ id: 'l-1' }]) // lease lock
+        .mockResolvedValueOnce([{ status: 'ended', open: '0' }]); // #53: the lease refuses the payment
+
+      const summary = await service.recheckPaymentIntents({ cutoffMinutes: 30 });
+      expect(summary).toMatchObject({ checked: 1, confirmed: 0, flagged: 1 });
+      expect(mockTx.payment.create).not.toHaveBeenCalled();
+      expect(mockTx.paymentIntent.update).toHaveBeenCalledWith({
+        where: { id: 'pi-1' },
+        data: { status: 'flagged', valId: 'VAL-1' },
+      });
+      expect(mockTx.outboxMessage.createMany).toHaveBeenCalledWith({
+        data: expect.objectContaining({ type: 'payment.flagged', orgId: 'org-1' }),
+      });
     });
 
     it('checks stale intents and confirms when gateway reports VALIDATED', async () => {

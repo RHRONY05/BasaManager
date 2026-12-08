@@ -153,7 +153,7 @@ pays the Feb bill. If the tenant had already **paid** a ৳15,000 Feb bill (rent
    payment is accepted up to the open balance (more → 409) and the lease flips to `ended` when the balance reaches 0.
    An IPN (or the re-check job) whose money cannot be taken this way records **nothing**: the intent becomes
    `flagged` (with its `val_id`), and a `payment.flagged` outbox row tells the landlord "Online payment received after
-   move-out — refund it in SSLCommerz". A repeated IPN for that intent does nothing.
+   move-out — refund it in SSLCommerz". A `flagged` intent is final: a later IPN is not even validated (returns `flagged`) and the re-check job never confirms it, even if the lease could now take the money.
 5. A job re-checks intents stuck in `initiated` for more than 30 minutes using the transaction-query API.
 
 ## Required unit tests

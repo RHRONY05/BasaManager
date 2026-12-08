@@ -221,6 +221,10 @@ export class SslcommerzService {
     if (intent.status === 'confirmed') {
       return { status: 'already_confirmed' };
     }
+    // A flagged intent is final (staff review / refund): never validated or confirmed again (#53).
+    if (intent.status === 'flagged') {
+      return { status: 'flagged' };
+    }
 
     // 2. Blocker 2: Never trust unauthenticated form body status alone.
     // If no val_id is provided, or the form claims failure/cancellation,
@@ -409,6 +413,10 @@ export class SslcommerzService {
         if (!lockedIntent[0] || lockedIntent[0].status === 'confirmed') {
           return 'noop';
         }
+        // Flagged is final: a later IPN or recheck never turns it into a payment, even if the lease could now take it.
+        if (lockedIntent[0].status === 'flagged') {
+          return 'flagged';
+        }
 
         // 2. Lock lease row first
         await tx.$queryRaw`
@@ -424,8 +432,6 @@ export class SslcommerzService {
           Number(intent.amountPoisha),
         );
         if (blocked) {
-          // A repeated IPN (or the recheck job) for an intent already flagged: the landlord was told once.
-          if (lockedIntent[0].status === 'flagged') return 'flagged';
           await tx.paymentIntent.update({
             where: { id: intent.id },
             data: { status: 'flagged', valId },

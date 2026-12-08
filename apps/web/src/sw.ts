@@ -100,7 +100,8 @@ export function sanitizeSameOriginPath(link: unknown, origin: string, fallback =
 /**
  * Deletes every precache entry that is not in the current manifest (#57). Each release has new content-hashed
  * assets under the same cache name, so without this every deploy's bundle would pile up in the installed PWA.
- * An old tab that still needs a lazy chunk of its release fetches it from the network (/assets stays served).
+ * An old tab that still needs a lazy chunk of its release can no longer get it: the deploy replaced the old hashed
+ * files on the server, so that network fetch fails and the tab needs a reload (the same as without a service worker).
  * Exported for the unit test.
  */
 export async function prunePrecache(current: ReadonlySet<string>): Promise<number> {
