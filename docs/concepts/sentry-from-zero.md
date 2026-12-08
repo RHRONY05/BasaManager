@@ -70,8 +70,27 @@ sequenceDiagram
 
 ## Self-check
 
-1. What is a DSN, and why is it safe in the browser?
-2. Why does CI upload source maps but the image does not contain them?
-3. What does "release" give you when a bug appears right after a deploy?
-4. Which errors does the API report to Sentry, and which does it not?
-5. What can the `org:ci` token do, and what can it not do?
+<details>
+<summary>1. What is a DSN, and why is it safe in the browser?</summary>
+A URL that says where to send events; it identifies the project and is not a password. It is visible in network traffic by design, and rate limits and allowed domains protect it.
+</details>
+
+<details>
+<summary>2. Why does CI upload source maps but the image does not contain them?</summary>
+Source maps let Sentry turn minified browser stack traces readable. Keeping them out of the image means visitors cannot download them; CI sends them to Sentry with the `org:ci` token.
+</details>
+
+<details>
+<summary>3. What does "release" give you when a bug appears right after a deploy?</summary>
+Events are tagged with the git SHA, so Sentry shows "first seen in release abc1234" and can flag regressions.
+</details>
+
+<details>
+<summary>4. Which errors does the API report to Sentry, and which does it not?</summary>
+Every unexpected 500 (`captureError`). Expected errors such as validation, not found and auth failures are not reported, otherwise the inbox becomes noise.
+</details>
+
+<details>
+<summary>5. What can the <code>org:ci</code> token do, and what can it not do?</summary>
+It can create releases and upload source maps. It cannot read events; you look at issues in the Sentry website.
+</details>

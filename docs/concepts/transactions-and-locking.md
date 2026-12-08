@@ -1,8 +1,7 @@
 # Transactions, locking & isolation
 
-> **First version (task V4).** Covers transactions as they exist in the code today: `db.$tx`, rollback, the
-> tenant settings and the "history is never deleted" grants. The row-locking section for money is a stub
-> that task V9 completes.
+> Written in task V4 (`db.$tx`, rollback, tenant settings, the "history is never deleted" grants), completed in
+> V9 (row locks for money) and corrected in the V17 docs pass against the code.
 
 ## What problem it solves
 
@@ -103,7 +102,7 @@ Two more guards of the same kind: the `outbox` is insert-only for `bm_app`, and 
 (`payments.amount_poisha > 0`, `bills.paid_poisha <= total_poisha`, ...) make impossible numbers
 unwritable (`apps/api/test/constraints.int.test.ts`).
 
-### Row locks around money (written in V9)
+### Row locks around money
 
 Under PostgreSQL's default `READ COMMITTED` isolation level, two concurrent transactions can read the exact same rows, see the same unpaid bill balances, and both decide to allocate money to the same bill. This would lead to double allocation, over-deductions, or negative unpaid balances that violate check constraints.
 
@@ -130,13 +129,15 @@ SELECT id, lease_id FROM bills WHERE id = $2 FOR UPDATE;
 
 This strict hierarchy is maintained across all payment and billing modules:
 
-- `PaymentsService.confirmManualPayment` & `recordStaffPayment`: locks lease `FOR UPDATE`, then locks bills.
-- `PaymentsService.handleIpnWebhook`: locks intent, then locks lease `FOR UPDATE`, then locks bills.
+- `PaymentsService.recordPayment` and `confirmPayment` (`apps/api/src/modules/payments/payments.service.ts`): lock the proof file when one is attached, then the lease `FOR UPDATE`, then the bills (`allocation.ts`, oldest period first).
+- `PaymentsService.rejectPayment`, `voidPayment`: lock the payment, then the lease, then the bills involved.
+- `SslcommerzService.confirmIntentAndAllocate` (called by `handleIpn`): locks the `payment_intents` row, then the lease, then the bills.
 - `BillingService.issueBillInTx`: reads `leaseId`, locks lease `FOR UPDATE`, then locks bill `FOR UPDATE`.
 - `BillingService.addAdjustment`: reads `leaseId`, locks lease `FOR UPDATE`, then locks bill `FOR UPDATE`.
 - `BillingService.waiveLateFee`: reads `leaseId`, locks lease `FOR UPDATE`, then locks bill `FOR UPDATE`.
 - `BillingService.voidBill`: reads `leaseId`, locks lease `FOR UPDATE`, then locks bill `FOR UPDATE`.
 - `BillingService.enterReading`: locks active lease `FOR UPDATE`, then locks bill `FOR UPDATE`.
+- `MoveOutService.endLease` (`lockLease`): lease first, then bills.
 - `applyLateFees` worker job: locks lease `FOR UPDATE`, then locks bill `FOR UPDATE`.
 
 Because all transactions queue on the parent lease lock before touching child bills, operations on the same lease serialize cleanly and deadlocks cannot occur.
@@ -155,53 +156,53 @@ FOR UPDATE;
 
 All transactions lock bills in the exact same chronological order (`ORDER BY period_month ASC`). Ordering lock acquisition identically across all codepaths guarantees that deadlocks cannot occur.
 
-#### 3. Gapless Sequential Receipt Numbers
+#### 3. Gapless sequential receipt numbers
 
-Receipt numbers must be strictly sequential per organisation and year (e.g., `BM-2026-000001`, `BM-2026-000002`) with no gaps. Generating the number inside `$tx` uses an atomic row-locking upsert on `receipt_counters`:
+Receipt numbers are sequential per organisation and year (`BM-2026-000001`, `BM-2026-000002`). `allocation.ts` takes the next number with one atomic upsert on `receipt_counters` inside the payment's transaction:
 
 ```sql
-INSERT INTO receipt_counters (id, org_id, year, next_seq, updated_at)
-VALUES (gen_random_uuid(), $1, $2, 2, NOW())
+INSERT INTO receipt_counters (org_id, year, last_seq, created_at, updated_at)
+VALUES ($org, $year, 1, now(), now())
 ON CONFLICT (org_id, year)
-DO UPDATE SET next_seq = receipt_counters.next_seq + 1, updated_at = NOW()
-RETURNING next_seq - 1 AS assigned_seq;
+DO UPDATE SET last_seq = receipt_counters.last_seq + 1, updated_at = now()
+RETURNING last_seq
 ```
 
-Postgres locks the `(org_id, year)` counter row for the duration of the transaction. Concurrent payment confirmations for the same organisation line up behind this row lock, each receiving a guaranteed gapless sequence number.
+The year is the Dhaka year. Postgres locks the `(org_id, year)` row until the transaction ends, so concurrent confirmations for the organisation queue behind it and each gets the next number. If the transaction rolls back, the counter update rolls back too, which is why there are no gaps.
 
-#### 4. `FOR UPDATE SKIP LOCKED` for Outbox Processing
+#### 4. `FOR UPDATE SKIP LOCKED` for the outbox
 
-When worker instances poll the outbox for notifications and PDF generation tasks:
+The worker claims outbox rows in `apps/worker/src/jobs/deliverOutbox.ts`:
 
 ```sql
-SELECT * FROM outbox_messages
-WHERE status = 'pending' AND scheduled_at <= NOW()
-ORDER BY scheduled_at ASC
-LIMIT 10
-FOR UPDATE SKIP LOCKED;
+WITH claimed AS (
+  SELECT id FROM outbox
+  WHERE status = 'pending' AND type <> 'pdf.render' AND next_attempt_at <= now()
+  ORDER BY created_at ASC LIMIT $batch
+  FOR UPDATE SKIP LOCKED
+)
+UPDATE outbox o SET status = 'processing', locked_at = now() FROM claimed WHERE o.id = claimed.id
+RETURNING ...
 ```
 
-`SKIP LOCKED` instructs Postgres to skip rows currently locked by another worker transaction. This allows multiple background worker instances to process distinct jobs concurrently without blocking each other or causing duplicate deliveries.
+`SKIP LOCKED` makes a second worker jump over rows another worker has locked instead of waiting, so two workers never send the same row. A row stuck in `processing` for more than five minutes is put back to `pending` (or `failed` after too many attempts) by the same job.
 
 #### 5. Rule 6 Voiding & Security Definer Grants
 
-Database roles enforce that `bm_app` has `REVOKE DELETE` on history tables (`payments`, `bill_lines`, `payment_allocations`, `receipts`, `credit_entries`). However, Rule 6 of the billing engine requires reversing a voided payment's allocations and overpayment credits.
+Database roles enforce that `bm_app` has `REVOKE DELETE` on history tables (`payments`, `bill_lines`, `payment_allocations`, `receipts`, `maintenance_events`, `credit_entries`). However, Rule 6 of the billing engine requires reversing a voided payment's allocations and overpayment credits.
 To accomplish this safely without granting `bm_app` arbitrary `DELETE` permissions, migration `20261108000500_payment_void` introduces a `SECURITY DEFINER` function owned by `bm_owner`:
 
 ```sql
-CREATE OR REPLACE FUNCTION app_void_payment(
-  p_payment_id UUID,
-  p_org_id UUID,
-  p_bill_ids UUID[],
-  p_credit_entry_ids UUID[]
-) RETURNS VOID ...
+CREATE OR REPLACE FUNCTION app_void_payment(p_org_id uuid, p_payment_id uuid)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER ...
+-- deletes the payment's payment_allocations and its 'overpayment' credit_entries
 ```
 
-When a landlord voids a payment, `payments.service.ts` calls `app_void_payment` inside `$tx`, recalculating bill statuses back to `issued` or `partially_paid` and removing allocations atomically.
+When staff void a payment, `PaymentsService.voidPayment` writes the reversing credit rows itself, calls the `SECURITY DEFINER` function `app_void_payment(org_id, payment_id)` (migration `20261108000500_payment_void`) to remove the allocations and the overpayment credit that `bm_app` may not delete, and then recomputes every affected bill, all inside one `$tx`. The function checks that the session's `app.org_id` matches before it deletes anything.
 
 #### Concurrency Test Proof
 
-The integration suite in `apps/api/test/payments/payments.int.test.ts` tests two simultaneous payment confirmations on the same lease (`Promise.all([confirm1, confirm2])`). Thanks to the lease row lock, the transactions run sequentially: the first confirms and allocates against the unpaid bills; the second waits, reads the updated balances, and allocates the remaining amount to subsequent bills or saves it as credit without data corruption or deadlock.
+`apps/api/test/payments/payments.int.test.ts` has two proofs: "#29: concurrent payment confirmation and bill adjustment on the same lease do not deadlock" (a trigger slows the lease lock so the two transactions really overlap) and "20 concurrent payments in one org get gapless receipt numbers 000001..000020". Because every transaction queues on the lease lock first, they run one after the other and each sees the previous one's committed balances.
 
 ## Diagram
 

@@ -76,9 +76,9 @@
   <rect x="1140" y="370" width="480" height="130" rx="6" fill="#FEF3D6" stroke="#1f1f1f" stroke-width="1.2"/>
   <text x="1380" y="400" font-size="14" font-weight="700" fill="#1f1f1f" text-anchor="middle">Credit Application Logic</text>
   <text x="1380" y="425" font-size="13" fill="#3a3a3a" text-anchor="middle">toApply = Math.min(creditBalance, bill.balancePoisha)</text>
-  <text x="1380" y="445" font-size="13" fill="#3a3a3a" text-anchor="middle">1. INSERT INTO credit_entries (-toApply, reason: 'Applied to bill #...')</text>
-  <text x="1380" y="465" font-size="13" fill="#3a3a3a" text-anchor="middle">2. INSERT INTO bill_lines (kind: 'adjustment', -toApply)</text>
-  <text x="1380" y="485" font-size="13" fill="#3a3a3a" text-anchor="middle">3. UPDATE bills SET total_poisha -= toApply</text>
+  <text x="1380" y="445" font-size="13" fill="#3a3a3a" text-anchor="middle">1. INSERT credit_entries (-toApply, kind 'applied')</text>
+  <text x="1380" y="465" font-size="13" fill="#3a3a3a" text-anchor="middle">2. UPDATE bills SET paid_poisha = toApply</text>
+  <text x="1380" y="485" font-size="13" fill="#3a3a3a" text-anchor="middle">3. status = issued | partially_paid | paid</text>
 
   <rect x="1140" y="520" width="480" height="100" rx="6" fill="#C9F2D6" stroke="#1f1f1f" stroke-width="1.2"/>
   <text x="1380" y="550" font-size="14" font-weight="700" fill="#1f1f1f" text-anchor="middle">Guaranteed Zero Overdraft</text>

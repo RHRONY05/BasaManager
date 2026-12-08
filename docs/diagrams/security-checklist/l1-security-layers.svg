@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1700 460" width="1700" height="460" font-family="'Segoe UI', Inter, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1f1f1f"/>
+    </marker>
+  </defs>
+  <rect width="1700" height="460" fill="#ffffff"/>
+  <text x="40" y="52" font-size="28" font-weight="700" fill="#1f1f1f">Security checklist: the locks a request passes, in order</text>
+  <text x="40" y="82" font-size="16" fill="#3a3a3a">Each box can refuse the request. The first refusal ends it. The database is the last lock, in case a lock above had a bug.</text>
+  <g font-size="15" fill="#3a3a3a">
+    <rect x="1220" y="24" width="26" height="18" rx="3" fill="#FEC8C3"/><text x="1256" y="39">person</text>
+    <rect x="1340" y="24" width="26" height="18" rx="3" fill="#FFF1B8"/><text x="1376" y="39">guard</text>
+    <rect x="1220" y="53" width="26" height="18" rx="7" fill="#BFE3FD"/><text x="1256" y="67">our code</text>
+    <circle cx="1353" cy="62" r="9" fill="#E3CCFD"/><text x="1376" y="67">data store</text>
+  </g>
+  <g fill="none" stroke="#1f1f1f" stroke-width="2.4">
+    <path d="M214,205 H248" marker-end="url(#arrow)"/>
+    <path d="M420,205 H454" marker-end="url(#arrow)"/>
+    <path d="M626,205 H660" marker-end="url(#arrow)"/>
+    <path d="M832,205 H866" marker-end="url(#arrow)"/>
+    <path d="M1038,205 H1072" marker-end="url(#arrow)"/>
+    <path d="M1244,205 H1278" marker-end="url(#arrow)"/>
+    <path d="M1450,205 H1484" marker-end="url(#arrow)"/>
+  </g>
+  <rect x="44" y="150" width="170" height="110" rx="6" fill="#FEC8C3"/>
+  <text x="129" y="196" font-size="19" font-weight="700" fill="#1f1f1f" text-anchor="middle">Browser</text>
+  <text x="129" y="222" font-size="14" fill="#3a3a3a" text-anchor="middle">cookie, X-Org-Id</text>
+  <rect x="250" y="150" width="170" height="110" rx="6" fill="#FFF1B8"/>
+  <text x="335" y="196" font-size="19" font-weight="700" fill="#1f1f1f" text-anchor="middle">Caddy edge</text>
+  <text x="335" y="222" font-size="14" fill="#3a3a3a" text-anchor="middle">TLS, real client IP</text>
+  <text x="335" y="300" font-size="14.5" fill="#3a3a3a" text-anchor="middle">CSP header on the page</text>
+  <rect x="456" y="150" width="170" height="110" rx="6" fill="#FFF1B8"/>
+  <text x="541" y="196" font-size="19" font-weight="700" fill="#1f1f1f" text-anchor="middle">Limits + CSRF</text>
+  <text x="541" y="222" font-size="14" fill="#3a3a3a" text-anchor="middle">per-IP limiters</text>
+  <text x="541" y="300" font-size="14.5" fill="#3a3a3a" text-anchor="middle">429 too many</text>
+  <text x="541" y="324" font-size="14.5" fill="#3a3a3a" text-anchor="middle">403 no CSRF header</text>
+  <rect x="662" y="150" width="170" height="110" rx="6" fill="#FFF1B8"/>
+  <text x="747" y="196" font-size="19" font-weight="700" fill="#1f1f1f" text-anchor="middle">requireUser</text>
+  <text x="747" y="222" font-size="14" fill="#3a3a3a" text-anchor="middle">JWT + live session</text>
+  <text x="747" y="300" font-size="14.5" fill="#3a3a3a" text-anchor="middle">401 not signed in</text>
+  <text x="747" y="324" font-size="14.5" fill="#3a3a3a" text-anchor="middle">locked = same 401</text>
+  <rect x="868" y="150" width="170" height="110" rx="6" fill="#FFF1B8"/>
+  <text x="953" y="196" font-size="17" font-weight="700" fill="#1f1f1f" text-anchor="middle">Membership + role</text>
+  <text x="953" y="222" font-size="14" fill="#3a3a3a" text-anchor="middle">org member, right role</text>
+  <text x="953" y="300" font-size="14.5" fill="#3a3a3a" text-anchor="middle">404 not yours</text>
+  <text x="953" y="324" font-size="14.5" fill="#3a3a3a" text-anchor="middle">403 wrong role</text>
+  <rect x="1074" y="150" width="170" height="110" rx="6" fill="#FFF1B8"/>
+  <text x="1159" y="196" font-size="19" font-weight="700" fill="#1f1f1f" text-anchor="middle">Verified email</text>
+  <text x="1159" y="222" font-size="14" fill="#3a3a3a" text-anchor="middle">before data or mail</text>
+  <text x="1159" y="300" font-size="14.5" fill="#3a3a3a" text-anchor="middle">403 EMAIL_NOT_VERIFIED</text>
+  <rect x="1280" y="150" width="170" height="110" rx="48" fill="#BFE3FD"/>
+  <text x="1365" y="196" font-size="19" font-weight="700" fill="#1f1f1f" text-anchor="middle">Zod + service</text>
+  <text x="1365" y="222" font-size="14" fill="#3a3a3a" text-anchor="middle">input, scope, locks</text>
+  <text x="1365" y="300" font-size="14.5" fill="#3a3a3a" text-anchor="middle">400 bad input</text>
+  <text x="1365" y="324" font-size="14.5" fill="#3a3a3a" text-anchor="middle">409 conflict</text>
+  <text x="1365" y="348" font-size="14.5" fill="#3a3a3a" text-anchor="middle">404 outside scope</text>
+  <rect x="1486" y="150" width="170" height="110" rx="55" fill="#E3CCFD"/>
+  <text x="1571" y="196" font-size="19" font-weight="700" fill="#1f1f1f" text-anchor="middle">Postgres</text>
+  <text x="1571" y="222" font-size="14" fill="#3a3a3a" text-anchor="middle">RLS + column grants</text>
+  <text x="1571" y="300" font-size="14.5" fill="#3a3a3a" text-anchor="middle">last lock: wrong org</text>
+  <text x="1571" y="324" font-size="14.5" fill="#3a3a3a" text-anchor="middle">sees zero rows</text>
+  <text x="850" y="410" font-size="15" fill="#3a3a3a" text-anchor="middle">Outside the request path: secrets have no default in staging/prod, CI audits dependencies, and every refusal that could reveal an account is worded the same.</text>
+</svg>

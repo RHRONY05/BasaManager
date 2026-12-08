@@ -13,83 +13,98 @@ Idempotency means that performing an operation once has the exact same side effe
 
 ## How it works here
 
-BasaManager enforces idempotency at two independent layers: the application service layer and the PostgreSQL database engine.
+BasaManager uses several layers, from strongest to weakest. The database is the source of truth; the others save work.
 
-1. **Database Unique Constraints**:
-   PostgreSQL unique indexes act as the immutable source of truth:
-   - `bills(lease_id, period_month)`: A lease can only have one bill per calendar month.
-   - `meter_readings(unit_id, period_month)`: A unit has at most one recorded reading per month.
-   - `payments(trx_id)`: Gateway transaction IDs cannot be inserted twice.
-2. **Safe Pre-Flight Filtering**:
-   Before executing insertions, the service layer queries existing records and filters out already-processed entities:
-   ```typescript
-   const existingBills = await tx.bill.findMany({
-     where: { leaseId: { in: activeLeaseIds }, periodMonth: month },
-   });
-   const unbilledLeases = activeLeases.filter((l) => !existingBillLeaseIds.has(l.id));
-   ```
-3. **Graceful Handling of Concurrency Races**:
-   Bill generation serializes on a PostgreSQL transaction advisory lock hashed from the building ID and period month, followed by an existence check on existing bills. If racing requests occur, execution is serialized and subsequent requests report existing bills as skipped without error. The database composite unique index (`bills(lease_id, period_month)`) acts as the last-resort constraint guard.
-4. **Idempotent Background Jobs**:
-   Worker jobs (`apps/worker/src/jobs/generateBills.ts` and `applyLateFees.ts`) use Redis distributed locks (`withJobLock`) to ensure only one worker node runs at a time, backed by database unique constraints so even if locks expire, no duplicate records are created.
+1. **Unique constraints and indexes** (in `apps/api/prisma/schema.prisma` and the SQL migrations):
+
+   | Constraint                                                           | What it prevents                                                       |
+   | -------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+   | `bills (org_id, lease_id, period_month)`                             | two bills for one lease in one month                                   |
+   | `meter_readings (org_id, unit_id, period_month)`                     | two readings for one unit in one month                                 |
+   | `bill_lines (org_id, bill_id)` where `kind = 'late_fee'`             | two late-fee lines on one bill                                         |
+   | `payments (method, reference)` for bKash/Nagad, not rejected         | one claim per transaction reference (a reference cannot be used twice) |
+   | `payment_intents.tran_id` unique                                     | two online-payment attempts with the same transaction id               |
+   | `receipts (org_id, number)` and `(org_id, payment_id)`               | duplicate receipt numbers; two receipts for one payment                |
+   | `units (org_id, building_id, label)`                                 | the same unit label twice in a building                                |
+   | `leases (org_id, unit_id)` where status is pending, active or notice | two live leases on one unit                                            |
+   | `invitations (org_id, email, role)` while open                       | two open invitations for the same person                               |
+   | `outbox ((payload->>'dedupeKey'))` where the key exists              | the same reminder queued twice                                         |
+
+2. **Locks around read-then-write.** A check followed by an insert is not safe by itself, so the service first takes a lock that makes the second caller wait: `pg_advisory_xact_lock(hashtext('<org>:<building>:<month>'))` at the start of `BillingService.runGeneration`; `SELECT ... FOR UPDATE` on the lease, the bill, the payment intent or the file row elsewhere (see [Transactions & locking](./transactions-and-locking.md)). After the lock, the code re-reads the state and does nothing if the work is already done.
+3. **"Already done" is a success, not an error.** `runGeneration` returns `{ created, skipped }`; a second run reports `created: 0`. A gateway notification (IPN) for an intent that is already `confirmed` returns `already_confirmed` and changes nothing. A late fee is skipped when `late_fee_applied_at` is set.
+4. **Same transaction for the side effect.** The outbox row is inserted in the same transaction as the event, so "event happened" and "message queued" are both true or both false.
+5. **Redis locks for jobs** (`withJobLock`, see [Background jobs](./background-jobs.md)) avoid running a job twice; reminders also use a Redis `SET NX` key `reminder:sent:<bill>:<kind>` and release it if queueing fails.
+
+Not built: an `Idempotency-Key` request header. The decision log defers it because the constraints above already make the money-moving routes safe to retry.
 
 ## Diagram
 
 ```mermaid
 sequenceDiagram
   autonumber
-  participant C as Client / Worker Job
-  participant S as BillingService
-  participant DB as Postgres (Unique Index)
+  participant C as Client or worker
+  participant S as BillingService.runGeneration
+  participant DB as Postgres
 
-  Note over C,DB: First Execution
-  C->>S: generateBills(month: '2026-11')
-  S->>DB: Query existing bills for '2026-11' (finds 0)
-  S->>DB: INSERT INTO bills (lease_id, '2026-11')
-  DB-->>S: Success
-  S-->>C: Generated 10 bills
+  Note over C,DB: First run
+  C->>S: generate {buildingId, month: 2026-11}
+  S->>DB: BEGIN, advisory lock (org:building:month)
+  S->>DB: existing bills for the month: none
+  S->>DB: INSERT bills + bill_lines (one per active lease)
+  S-->>C: {created: 10, skipped: 0}
 
-  Note over C,DB: Second Execution (Retry or Duplicate Click)
-  C->>S: generateBills(month: '2026-11')
-  S->>DB: Query existing bills for '2026-11' (finds 10)
-  Note over S: Filter out active leases with existing bills
-  S-->>C: Generated 0 bills (Idempotent Success!)
+  Note over C,DB: Second run (retry, double click, second worker)
+  C->>S: generate {buildingId, month: 2026-11}
+  S->>DB: BEGIN, advisory lock (waits if the first is still running)
+  S->>DB: existing bills for the month: 10
+  S-->>C: {created: 0, skipped: 10}
+  Note over DB: unique (org_id, lease_id, period_month) is the last guard
 ```
 
 ## Gotchas
 
 1. **Never rely on in-memory checks alone**:
    Checking `if (!exists) { insert(); }` in Node.js without a database unique constraint fails under concurrency. Two concurrent Node processes will both observe `!exists` and both execute `insert()`.
-2. **Outbox event deduplication**:
-   When an operation succeeds, outbox events must be written in the **same transaction**. If the transaction commits, the outbox message is guaranteed to exist exactly once.
+2. **Outbox rows go in the same transaction.** If the transaction commits, the row exists; if it rolls back, it does not. A job that wrote to the outbox after the commit could crash in between and lose the message.
 3. **Idempotency vs Error Responses**:
    A billing generation run on an already-billed building is not an error; it gracefully reports that 0 new drafts were needed. Conversely, submitting conflicting readings or contradictory updates returns a 409 Conflict.
 
 ## Where in code
 
-- `apps/api/src/modules/billing/billing.service.ts`: Idempotent `runGeneration` with advisory locks, existence checks, and composite unique constraints.
-- `apps/worker/src/lib/jobLock.ts`: Distributed Redis locking (`withJobLock`) preventing simultaneous worker invocations.
-- `apps/api/test/billing/billing.int.test.ts`: Integration tests proving generation idempotency when run twice and under concurrency.
-- `prisma/schema.prisma`: Schema constraints `@@unique([leaseId, periodMonth])` and `@@unique([unitId, periodMonth])`.
+- `apps/api/src/modules/billing/billing.service.ts`: `runGeneration` (advisory lock, skip existing).
+- `apps/api/src/modules/payments/sslcommerz.service.ts`: IPN handling locks the `payment_intents` row and returns `already_confirmed`.
+- `apps/worker/src/lib/jobLock.ts`: `withJobLock`; `apps/worker/src/jobs/issueReminders.ts`: the `dedupeKey` and `reminder:sent:` keys; `apps/worker/src/jobs/applyLateFees.ts`: once-only late fee.
+- `apps/api/prisma/schema.prisma` and `apps/api/prisma/migrations/` (for example `20261204000100_outbox_reminder_dedupe`): the constraints.
+- Tests: `apps/api/test/billing/billing.int.test.ts` ("is idempotent: running several times (even concurrently) leaves exactly one bill per lease"), `apps/api/test/buildings/buildings-units.int.test.ts` (two concurrent unit labels), `apps/api/test/auth/invites.int.test.ts` (two concurrent accepts).
 
 ## Self-check
 
 <details>
-<summary>1. What PostgreSQL constraint prevents duplicate bills for the same lease in the same month?</summary>
-The composite unique index <code>@@unique([leaseId, periodMonth])</code> defined on the <code>bills</code> table.
+<summary>1. What stops two bills for the same lease in the same month?</summary>
+The unique constraint on <code>bills (org_id, lease_id, period_month)</code>. The advisory lock and the "skip existing" check in <code>runGeneration</code> avoid ever hitting it in normal use.
 </details>
 
 <details>
-<summary>2. What happens if a landlord clicks the "Generate Drafts" button twice within 100 milliseconds?</summary>
-Both requests reach the server. The first request takes a PostgreSQL advisory lock on the building and period month and generates the draft bills. The second request waits on the advisory lock, then sees that bills already exist and reports 0 new drafts created. The composite unique constraint on <code>bills(lease_id, period_month)</code> acts as the last-resort guard. Zero duplicate bills are created.
+<summary>2. What happens if a landlord double-clicks "Generate" within 100 ms?</summary>
+Both requests start a transaction; the first takes the advisory lock for that organisation, building and month. The second waits, then sees the bills and reports <code>{ created: 0, skipped: N }</code>. No duplicates and no error.
 </details>
 
 <details>
-<summary>3. Why is a distributed Redis lock used in addition to database unique constraints?</summary>
-The Redis lock prevents wasteful CPU and query churn across worker containers. While the database unique constraint guarantees absolute correctness, the Redis lock prevents multiple containers from running identical full-table scans and calculations concurrently.
+<summary>3. Why is there a Redis lock for jobs when the database already prevents duplicates?</summary>
+The database guarantees correctness; the Redis lock saves the work of two workers scanning and calculating the same thing, and keeps logs and job history clean.
 </details>
 
 <details>
-<summary>4. What does the API return if <code>POST /api/billing/generate</code> is called when all units are already billed?</summary>
-It returns <code>200 OK</code> with <code>{ generatedCount: 0 }</code>, signifying that the requested end-state is satisfied.
+<summary>4. What happens if SSLCommerz sends the same payment notification twice?</summary>
+The second call finds the intent already <code>confirmed</code> (after taking <code>FOR UPDATE</code> on the intent row) and returns <code>already_confirmed</code>. No second payment, allocation or receipt is created.
+</details>
+
+<details>
+<summary>5. Two staff both try to record the same bKash reference.</summary>
+The partial unique index <code>payments (method, reference)</code> lets only one non-rejected claim exist; the other gets a duplicate-reference error (<code>DUPLICATE_REFERENCE</code>).
+</details>
+
+<details>
+<summary>6. What does a second <code>POST /api/billing/generate</code> for an already-billed month return?</summary>
+Success with <code>created: 0</code> and the number of skipped leases, because the requested end state already holds.
 </details>

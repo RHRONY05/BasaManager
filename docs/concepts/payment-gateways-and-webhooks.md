@@ -151,14 +151,27 @@ sequenceDiagram
 
 ## Self-check
 
-1. **Why does `/api/payments/sslcommerz/return/success` never allocate money or mark a bill as paid?**  
-   _Answer_: Because the return endpoint is hit by the user's browser, which can be spoofed, replayed, or manipulated by the client. Financial state changes only occur when the gateway directly contacts our server via IPN and our server independently verifies the transaction with the SSLCommerz validation API.
+<details>
+<summary>1. Why does <code>/api/payments/sslcommerz/return/success</code> never allocate money or mark a bill as paid?</summary>
+Because the return endpoint is hit by the user's browser, which can be spoofed, replayed, or manipulated by the client. Financial state changes only occur when the gateway directly contacts our server via IPN and our server independently verifies the transaction with the SSLCommerz validation API.
+</details>
 
-2. **What happens if a tenant pays through SSLCommerz, but their internet drops before their browser returns to BasaManager?**  
-   _Answer_: The payment is still completely safe. SSLCommerz delivers the server-to-server IPN directly to our API in the background. Even if the IPN were delayed, the 10-minute worker job (`recheckPaymentIntents`) polls SSLCommerz, confirms the transaction, allocates the payment, and generates the receipt.
+<details>
+<summary>2. What happens if a tenant pays through SSLCommerz, but their internet drops before their browser returns to BasaManager?</summary>
+The payment is still completely safe. SSLCommerz delivers the server-to-server IPN directly to our API in the background. Even if the IPN were delayed, the 10-minute worker job (`recheckPaymentIntents`) polls SSLCommerz, confirms the transaction, allocates the payment, and generates the receipt.
+</details>
 
-3. **How does BasaManager prevent an attacker from paying ৳10 at the gateway but claiming they paid ৳10,000 in the IPN?**  
-   _Answer_: The system never trusts the amount reported in the IPN POST body. It uses the `val_id` to query the SSLCommerz validation server directly, extracts the server-verified amount, converts it to integer poisha, and checks that it matches the `amountPoisha` recorded in `payment_intents`. If it differs by even 1 poisha, the intent is stamped `flagged` and no payment is recorded.
+<details>
+<summary>3. How does BasaManager prevent an attacker from paying ৳10 at the gateway but claiming they paid ৳10,000 in the IPN?</summary>
+The system never trusts the amount reported in the IPN POST body. It uses the `val_id` to query the SSLCommerz validation server directly, extracts the server-verified amount, converts it to integer poisha, and checks that it matches the `amountPoisha` recorded in `payment_intents`. If it differs by even 1 poisha, the intent is stamped `flagged` and no payment is recorded.
+</details>
 
-4. **Why is `app_find_payment_intent_by_tran_id` implemented as a `SECURITY DEFINER` function?**  
-   _Answer_: In BasaManager's multi-tenant architecture, `payment_intents` is isolated by Postgres Row-Level Security (`org_isolation`). When an unauthenticated webhook hits our public IPN endpoint, the server does not yet know which organisation owns the `tran_id`. The `SECURITY DEFINER` function allows looking up the single matching intent by its globally unique `tran_id` to safely resolve `org_id` before entering an org-isolated transaction.
+<details>
+<summary>4. Why is <code>app_find_payment_intent_by_tran_id</code> implemented as a <code>SECURITY DEFINER</code> function?</summary>
+In BasaManager's multi-tenant architecture, `payment_intents` is isolated by Postgres Row-Level Security (`org_isolation`). When an unauthenticated webhook hits our public IPN endpoint, the server does not yet know which organisation owns the `tran_id`. The `SECURITY DEFINER` function allows looking up the single matching intent by its globally unique `tran_id` to safely resolve `org_id` before entering an org-isolated transaction.
+</details>
+
+<details>
+<summary>5. What happens if the same IPN is delivered twice?</summary>
+The second delivery finds the intent already confirmed and changes nothing: one payment, one receipt, one outbox event. Test: "replaying the same IPN changes nothing (one payment, one receipt, one outbox event)" in `apps/api/test/payments/sslcommerz.int.test.ts`.
+</details>

@@ -40,7 +40,7 @@ Stories from `.agent/01-PRODUCT.md`:
 
 Data in: Lease parameters (unit, tenant email, rent poisha, deposit, household size), Invitation token acceptance, Deposit ledger records.  
 Data out: Computed Lease DTOs, Tenant portal active lease state, Landlord tenant tenancy history.  
-Postgres stores `leases`, `lease_tenants`, `lease_charges`, `deposit_entries`, `invitations`, and `outbox_messages` under strict RLS isolation.
+Postgres stores `leases`, `lease_tenants`, `lease_charges`, `deposit_entries`, `invitations`, and `outbox` under strict RLS isolation.
 
 ## 4. Level 1 diagram
 
@@ -51,7 +51,7 @@ All lease operations pass through the security perimeter:
 1. `requireUser` and `requireMembership` establish user identity and organisation context (`app.org_id`).
 2. `requireRole('landlord')` protects mutating actions: creating leases, recording deposits, resending invites. Caretakers may only read leases in assigned buildings.
 3. `leasesService` enforces domain invariants inside Postgres transactions (`$tx`).
-4. Emails are written to the `outbox_messages` table within the same transaction to prevent phantom invites or dropped notifications.
+4. Emails are written to the `outbox` table within the same transaction to prevent phantom invites or dropped notifications.
 
 ## 5. Level 2 diagram
 
@@ -61,7 +61,7 @@ Security deposit accounting uses an immutable, append-only ledger:
 
 1. Entries belong to one of three kinds: `received` (+), `applied_to_dues` (-), or `refunded` (-).
 2. The current held deposit is calculated on the fly as `Σ(received) - Σ(applied_to_dues) - Σ(refunded)`.
-3. Balance cannot drop below zero; entries cannot be updated or deleted, providing complete audit protection against financial disputes.
+3. A refund or applied amount above the held balance is rejected with `400 VALIDATION_FAILED` ("Refund or applied amount cannot exceed held deposit balance"); entries cannot be updated or deleted, providing complete audit protection against financial disputes.
 
 ## 6. Sequence diagrams
 
@@ -86,7 +86,7 @@ sequenceDiagram
   S->>DB: INSERT INTO lease_charges (...)
   S->>DB: Generate token, hash = SHA256(token)
   S->>DB: INSERT INTO invitations (role: 'tenant', token_hash, expires_at: now + 7d)
-  S->>DB: INSERT INTO outbox_messages (type: 'invite.sent', payload: {token, email})
+  S->>DB: INSERT INTO outbox (type: 'invite.sent', payload: {token, email})
   S->>DB: COMMIT TX
   S->>OB: deliverOutboxNow (immediate delivery in dev/test)
   OB-->>L: 201 Created (Lease DTO)
@@ -136,7 +136,7 @@ sequenceDiagram
 
 ## 7. Code walk
 
-- **`packages/shared/src/api/leases.ts`**: Defines Zod validation schemas for `createLeaseSchema`, `recordDepositSchema`, `listLeasesQuerySchema`, and types `LeaseDto`, `DepositEntryDto`, `TenantHistoryDto`.
+- **`packages/shared/src/api/leases.ts`**: Defines Zod validation schemas for `createLeaseSchema`, `recordDepositSchema`, `listLeasesQuerySchema`, and types `LeaseDto`, `depositEntryResponseSchema`, `TenantHistoryDto`.
 - **`apps/api/src/modules/leases/leases.routes.ts`**: Configures REST routes with middleware stacks:
   - `POST /api/leases`: Landlords only, validates lease inputs and charges.
   - `GET /api/leases`: Lists leases across organisation, scoped by caretaker building assignments if staff.
@@ -144,6 +144,8 @@ sequenceDiagram
   - `GET /api/leases/:id`: Fetches detailed lease representation including charges, deposit balance, and tenants.
   - `POST /api/leases/:id/deposit`: Landlords only, appends deposit ledger transactions.
   - `POST /api/leases/:id/resend-invite`: Revokes pending invite and generates a fresh token.
+  - `POST /api/leases/:id/cancel`: Landlords only, cancels a pending lease and revokes its invitation.
+  - `POST /api/leases/:id/notice`, `GET /api/leases/:id/settlement-preview`, `POST /api/leases/:id/end`: the V15 move-out routes, see [Move-out & settlement](move-out.md).
   - `GET /api/tenants/:id/history`: Landlords only, returns full tenancy timeline.
 - **`apps/api/src/modules/leases/leases.controller.ts`**: Extracts tenant context (`req.tenantCtx`), delegates to `leasesService`, and wraps responses in standard `dataEnvelope`.
 - **`apps/api/src/modules/leases/leases.service.ts`**: Pure business logic and database transaction manager:
@@ -156,14 +158,14 @@ sequenceDiagram
 
 ## 8. Where the data lives
 
-| Table             | Columns                                                                                                                                 | Purpose                                               | RLS Policy                                                                   |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `leases`          | `id`, `org_id`, `unit_id`, `status`, `start_date`, `end_date`, `monthly_rent_poisha`, `deposit_poisha`, `move_in_reading`, `created_by` | Core rental contract record                           | Landlord full access; Caretaker for assigned buildings; Tenant for own lease |
-| `lease_tenants`   | `id`, `org_id`, `lease_id`, `membership_id`, `is_primary`, `created_at`                                                                 | Join table associating users/memberships with a lease | Same as `leases`                                                             |
-| `lease_charges`   | `id`, `org_id`, `lease_id`, `name`, `amount_poisha`                                                                                     | Recurring monthly charges specific to this tenancy    | Same as `leases`                                                             |
-| `deposit_entries` | `id`, `org_id`, `lease_id`, `kind`, `amount_poisha`, `note`, `created_at`                                                               | Append-only security deposit financial ledger         | Landlord manage; Caretaker view assigned; Tenant view own                    |
-| `invitations`     | `id`, `org_id`, `email`, `role`, `lease_id`, `token_hash`, `expires_at`, `accepted_at`, `revoked_at`                                    | Tenant and staff invitation tokens                    | Landlord manage; Unauthenticated preview via token hash                      |
-| `outbox_messages` | `id`, `org_id`, `type`, `payload`, `status`, `attempts`, `created_at`                                                                   | Transactional email delivery queue                    | Internal system / worker access                                              |
+| Table             | Columns                                                                                                                                                                                                         | Purpose                                               | RLS Policy                                                                   |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `leases`          | `id`, `org_id`, `unit_id`, `status`, `start_date`, `end_date`, `notice_date`, `monthly_rent_poisha`, `deposit_poisha`, `household_size`, `move_in_reading`, `move_out_reading`, `settlement_json`, `created_by` | Core rental contract record                           | Landlord full access; Caretaker for assigned buildings; Tenant for own lease |
+| `lease_tenants`   | `org_id`, `lease_id`, `membership_id` (composite key), `is_primary` (one primary per lease), `created_at`                                                                                                       | Join table associating users/memberships with a lease | Same as `leases`                                                             |
+| `lease_charges`   | `id`, `org_id`, `lease_id`, `name`, `amount_poisha`                                                                                                                                                             | Recurring monthly charges specific to this tenancy    | Same as `leases`                                                             |
+| `deposit_entries` | `id`, `org_id`, `lease_id`, `kind`, `amount_poisha`, `note`, `recorded_by`, `created_at`                                                                                                                        | Append-only security deposit financial ledger         | Landlord manage; Caretaker view assigned; Tenant view own                    |
+| `invitations`     | `id`, `org_id`, `email`, `role`, `building_ids`, `lease_id`, `token_hash`, `expires_at`, `accepted_at`, `revoked_at`, `invited_by`                                                                              | Tenant and staff invitation tokens                    | Landlord manage; Unauthenticated preview via token hash                      |
+| `outbox`          | `id`, `org_id`, `type` (`invite.sent`), `payload`, `status`, `attempts`, `next_attempt_at`                                                                                                                      | Transactional email delivery queue                    | Internal system / worker access                                              |
 
 ## 9. Data lifecycle
 
@@ -187,17 +189,19 @@ All lifecycle transitions execute within PostgreSQL transactions with `SET LOCAL
 
 ## 10. Edge cases & failure modes
 
-| Scenario                                                    | System Behavior                                                       | Error Code / Result                                            |
-| ----------------------------------------------------------- | --------------------------------------------------------------------- | -------------------------------------------------------------- |
-| Concurrent lease creation on same unit                      | DB unique partial index or transaction check catches conflict         | `409 CONFLICT` ("Unit already has an active or pending lease") |
-| Lease starts after building bill day (#30)                  | Prorated initial draft bill created immediately upon lease activation | Bill created in `draft` status with prorated lines             |
-| Tenant clicks expired invitation link (> 7 days)            | Preview service checks `expires_at < now`                             | `410 GONE` / `400 BAD_REQUEST` ("Invitation has expired")      |
-| Tenant clicks invite link after it was resent               | Previous token was revoked (`revoked_at IS NOT NULL`)                 | `400 BAD_REQUEST` ("Invitation has been revoked")              |
-| Landlord attempts to record negative deposit                | Zod schema validation requires positive integer                       | `400 BAD_REQUEST` validation error                             |
-| Caretaker attempts to view leases outside assigned property | Leases service filters queries by `caretaker_buildings`               | Returns empty array or `404 NOT_FOUND`                         |
-| Tenant tries to view other tenant's lease                   | RLS policy and membership check verify lease assignment               | `404 NOT_FOUND` (no leak of lease existence)                   |
-| Cancelling pending lease with held deposit or linked tenant | Checked inside transaction before status update                       | `409 CONFLICT` ("Cannot cancel lease with...")                 |
-| Non-landlord attempts to create lease or record deposit     | Role guard checks `ctx.role === 'landlord'`                           | `403 FORBIDDEN`                                                |
+| Scenario                                                    | System Behavior                                                       | Error Code / Result                                                                      |
+| ----------------------------------------------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Concurrent lease creation on same unit                      | DB unique partial index or transaction check catches conflict         | `409 CONFLICT` ("Unit already has an active or pending lease")                           |
+| Lease starts after building bill day (#30)                  | Prorated initial draft bill created immediately upon lease activation | Bill created in `draft` status with prorated lines                                       |
+| Tenant clicks expired invitation link (> 7 days)            | Preview service checks `expires_at < now`                             | `400 TOKEN_INVALID` ("Invalid or expired invitation")                                    |
+| Tenant clicks invite link after it was resent               | Previous token was revoked (`revoked_at IS NOT NULL`)                 | `400 TOKEN_INVALID` (same message, nothing is revealed)                                  |
+| Landlord attempts to record negative deposit                | Zod schema validation requires positive integer                       | `400 VALIDATION_FAILED`                                                                  |
+| Caretaker attempts to view leases outside assigned property | Leases service filters queries by `caretaker_buildings`               | List: other buildings are left out; one lease: `404 NOT_FOUND`                           |
+| Tenant tries to view other tenant's lease                   | RLS policy and membership check verify lease assignment               | `404 NOT_FOUND` (no leak of lease existence)                                             |
+| Cancelling pending lease with held deposit or linked tenant | Checked inside transaction before status update                       | `409 CONFLICT` ("Cannot cancel lease with held deposit. Settle or refund deposit first") |
+| Non-landlord attempts to create lease or record deposit     | Role guard checks `ctx.role === 'landlord'`                           | `403 FORBIDDEN`                                                                          |
+
+Proof, all in `apps/api/test/leases/leases.int.test.ts`: "two concurrent creates on one unit: exactly one 201, the other 409 CONFLICT, one lease row"; "a used or revoked tenant invite is TOKEN_INVALID and links nothing"; "two concurrent accepts of one tenant invite: exactly one wins, one lease_tenants row"; "rejects refund exceeding held deposit balance with 400"; "rejects cancellation if deposit is held on the lease"; "concurrent race: cancel vs accept on future lease never creates ended lease with tenant"; "concurrent race: resend vs accept never deadlocks or returns 500"; "activates lease when clock is 19:30Z and lease start date is the next calendar day (Asia/Dhaka)"; "skips suspended organisations (01-PRODUCT X2) and activates once reactivated"; "caretaker: assigned building 200, unassigned 404 identical to a non-existent lease".
 
 ## 11. Security
 
@@ -220,7 +224,7 @@ All lifecycle transitions execute within PostgreSQL transactions with `SET LOCAL
   - `apps/api/src/modules/leases/leases.service.test.ts`: Verifies lease creation, role checks, duplicate charge detection, deposit calculations, and tenant history generation.
   - `apps/api/src/modules/leases/leases.controller.test.ts`: Controller unit tests ensuring proper payload unpacking and HTTP status codes.
 - **Integration Tests**:
-  - `apps/api/test/leases/leases.int.test.ts`: 51 integration tests run against real PostgreSQL and Redis containers verifying RLS policies, multi-tenant isolation, unique lease constraints, and concurrent transaction rollbacks.
+  - `apps/api/test/leases/leases.int.test.ts`: 55 integration tests run against real PostgreSQL and Redis containers verifying RLS policies, multi-tenant isolation, unique lease constraints, and concurrent transaction rollbacks.
 - **End-to-End Tests**:
   - `tests/e2e/tenant-invite.spec.ts`: Full lifecycle test: landlord creates building & unit -> initiates lease stepper -> Mailpit extracts invite token -> verify 409 conflict on duplicate creation -> tenant accepts invite in incognito context -> tenant inspects `/t/lease` -> landlord records security deposit payment and verifies updated balance.
 
@@ -259,7 +263,7 @@ Tokens are hashed with SHA-256 before storage. If an unauthorized party gains re
 
 <details>
 <summary>5. What ensures an invite email is not lost if the email server is temporarily down?</summary>
-The Transactional Outbox pattern. The `outbox_messages` entry is written in the exact same transaction as the lease. Even if immediate delivery fails, the background worker will retry delivery.
+The Transactional Outbox pattern. The `outbox` entry is written in the exact same transaction as the lease. Even if immediate delivery fails, the background worker will retry delivery.
 </details>
 
 <details>
@@ -275,4 +279,14 @@ No. Lease creation and deposit recording require the `landlord` role (`ctx.role 
 <details>
 <summary>8. How is floating-point inaccuracy avoided in financial calculations?</summary>
 All currency values (monthly rent, fixed charges, security deposits) are stored and computed strictly as integer poisha (1 BDT = 100 poisha).
+</details>
+
+<details>
+<summary>9. What happens if two landlords' browsers submit "Create lease" for the same unit at the same instant?</summary>
+Exactly one lease is created. The service locks the unit row and checks for an active or pending lease; the second request sees the first one and answers `409 CONFLICT` ("Unit already has an active or pending lease"). Test: "two concurrent creates on one unit: exactly one 201, the other 409 CONFLICT, one lease row".
+</details>
+
+<details>
+<summary>10. What happens if the landlord cancels a pending lease at the same moment the tenant accepts the invitation?</summary>
+Both operations lock the invitation first and the lease second, in the same order, so they take turns instead of deadlocking. Whichever commits first wins: either the lease is cancelled and the accept fails with `TOKEN_INVALID`, or the tenant is linked and the cancel fails with `409 CONFLICT` ("Cannot cancel lease that already has an accepted tenant"). It never ends up cancelled with a tenant attached. Test: "concurrent race: cancel vs accept on future lease never creates ended lease with tenant".
 </details>

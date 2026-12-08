@@ -27,7 +27,7 @@ Caretakers and landlords review pending claims in their payments queue (`apps/we
 2. Allocates money across bills following **Rule 5** (oldest unpaid bill filled first, remaining balance overflowing to the next).
 3. If payment exceeds all outstanding dues, the surplus is preserved as a credit ledger entry (`credit_entries`), which automatically offsets subsequent bills.
 4. Atomically increments the organisation's gapless receipt sequence (`BM-<year>-<seq 6 digits>`) via an UPSERT on `receipt_counters`.
-5. Emits a `payment.confirmed` event to the transactional outbox (`outbox_messages`).
+5. Emits a `payment.confirmed` event to the transactional outbox (`outbox`).
 
 If a payment was recorded erroneously, landlords can void it (`POST /api/payments/:id/void`) with a mandatory explanation. Under **Rule 6**, voiding deletes the payment allocations, reverses any credit created, reopens affected bills to unpaid or partially paid, and marks the receipt as VOID—without violating the immutable database audit trail.
 
@@ -320,7 +320,7 @@ sequenceDiagram
    - Switch back to the tenant window and refresh the bill detail page.
    - View the payment listed in the history table and click **Download receipt**.
 5. **Break it exercise**:
-   - In `apps/api/src/modules/payments/payments.service.ts`, comment out the lease row lock `await tx.$executeRaw` in `confirmPayment`.
+   - In `apps/api/src/modules/payments/payments.service.ts`, comment out the lease row lock (`SELECT id FROM leases ... FOR UPDATE`, a `tx.$queryRaw`) in `confirmPayment`.
    - Run `pnpm test:int apps/api/test/payments/payments.int.test.ts`.
    - Observe how concurrent confirmations can lead to race conditions under load. Revert the change.
 
@@ -333,7 +333,7 @@ Financial history must remain immutable for landlord accounting and dispute reso
 
 <details>
 <summary>2. How are gapless receipt numbers guaranteed under concurrent payments?</summary>
-By executing an atomic <code>INSERT ... ON CONFLICT (org_id, year) DO UPDATE SET next_seq = receipt_counters.next_seq + 1 RETURNING next_seq - 1</code> inside the payment transaction.
+By executing an atomic <code>INSERT INTO receipt_counters ... ON CONFLICT (org_id, year) DO UPDATE SET last_seq = receipt_counters.last_seq + 1 RETURNING last_seq</code> inside the payment transaction.
 </details>
 
 <details>
