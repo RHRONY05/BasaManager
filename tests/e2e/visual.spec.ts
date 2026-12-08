@@ -6,7 +6,8 @@ import { createLeaseWorld } from '../helpers/e2e-lease';
  * @visual: screenshot baselines of the main screens per role at 1440x900 (desktop project) and 390x844
  * (mobile project). Baselines are PNGs rendered by the machine that made them: font hinting and anti-aliasing
  * differ between Windows, macOS and Linux, so Playwright names the files per platform
- * (`...-desktop-win32.png`) and a run on another platform has no baseline. For that reason the spec is excluded
+ * (`...-desktop-linux.png` are the committed ones, made in the Playwright Docker image; a Windows run would look for
+ * `...-desktop-win32.png`) and a run on a platform without baselines has nothing to compare with. For that reason the spec is excluded
  * from the default `pnpm test:e2e` run (like `@capture`) and runs with `pnpm test:visual`.
  * Update after an intended visual change: `pnpm test:visual -- --update-snapshots`.
  *

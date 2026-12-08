@@ -160,10 +160,19 @@ async function csrfHeaders(page: Page, orgId: string): Promise<Record<string, st
   return { 'X-CSRF-Token': csrf, 'X-Org-Id': orgId, Origin: 'http://localhost:4173' };
 }
 
+/**
+ * Waits until the page has finished loading its data. Not `networkidle`: the app keeps a Socket.io long-poll open
+ * whenever the websocket upgrade is not available, so the network never goes idle. Skeletons gone is the real signal.
+ */
+async function settle(page: Page): Promise<void> {
+  await page.waitForLoadState('load');
+  await expect(page.locator('[data-skeleton]')).toHaveCount(0, { timeout: 15_000 });
+}
+
 /** Pastes `path` into the browser and asserts: an error surface is shown and none of `secrets` is on the page. */
 async function expectPageHidden(page: Page, path: string, secrets: string[]): Promise<void> {
   await page.goto(path);
-  await page.waitForLoadState('networkidle');
+  await settle(page);
   const alert = page.getByRole('alert').or(page.getByRole('heading', { name: /not found/i }));
   const redirected = !new URL(page.url()).pathname.startsWith(
     path.split('?')[0]!.split('/').slice(0, 3).join('/'),
@@ -188,12 +197,39 @@ async function expectApiHidden(
   for (const s of secrets) expect(body, `${method} ${path} leaked "${s}"`).not.toContain(s);
 }
 
+/** The GET endpoints pasted by the outsider; the owner's session must get a 2xx on every one of them (202 = receipt rendering). */
+const apiGetPaths = (side: LeaseSide): string[] => [
+  `/api/buildings/${side.buildingId}`,
+  `/api/buildings/${side.buildingId}/units`,
+  `/api/leases/${side.leaseId}`,
+  `/api/leases/${side.leaseId}/documents`,
+  `/api/bills/${side.billId}`,
+  `/api/receipts/${side.receiptId}/download`,
+  `/api/maintenance/${side.requestId}`,
+  `/api/files/${side.fileId}/url`,
+  `/api/files/${side.fileId}/url?variant=thumb`,
+];
+
+/** The owner's session reads the same path successfully: proves the 404s above are isolation, not a broken path. */
+async function expectApiVisible(
+  api: APIRequestContext,
+  headers: Record<string, string>,
+  path: string,
+): Promise<void> {
+  const res = await api.get(path, { headers });
+  expect(
+    res.status(),
+    `owner GET ${path} -> ${res.status()}: ${(await res.text()).slice(0, 200)}`,
+  ).toBeLessThan(300);
+  expect(res.status()).toBeGreaterThanOrEqual(200);
+}
+
 test.beforeEach(async () => {
   await clearRateLimits();
 });
 
 test.describe('Isolation (V16)', () => {
-  test('landlord of org B pastes org A URLs: error surface, 404s, no data', async ({ page }) => {
+  test('landlord of org B pastes org A URLs: error surface, 404s, no data', async ({ page, browser }) => {
     test.setTimeout(120_000);
     const a = await createVerifiedLandlord({ orgName: 'Isolation Org A' });
     const b = await createVerifiedLandlord({ orgName: 'Isolation Org B' });
@@ -219,7 +255,7 @@ test.describe('Isolation (V16)', () => {
     // Org B's own lists show nothing of org A.
     for (const path of ['/l/buildings', '/l/tenants', '/l/maintenance', '/l/notices', '/l/payments']) {
       await page.goto(path);
-      await page.waitForLoadState('networkidle');
+      await settle(page);
       const text = await page.locator('body').innerText();
       for (const s of side.secrets) expect(text, `${path} leaked "${s}"`).not.toContain(s);
     }
@@ -227,17 +263,7 @@ test.describe('Isolation (V16)', () => {
     // 2. The API, with B's session: every id is a 404 and the body carries nothing.
     const headers = await csrfHeaders(page, orgB.orgId);
     const api = page.request;
-    for (const path of [
-      `/api/buildings/${side.buildingId}`,
-      `/api/buildings/${side.buildingId}/units`,
-      `/api/leases/${side.leaseId}`,
-      `/api/leases/${side.leaseId}/documents`,
-      `/api/bills/${side.billId}`,
-      `/api/receipts/${side.receiptId}/download`,
-      `/api/maintenance/${side.requestId}`,
-      `/api/files/${side.fileId}/url`,
-      `/api/files/${side.fileId}/url?variant=thumb`,
-    ]) {
+    for (const path of apiGetPaths(side)) {
       await expectApiHidden(api, headers, 'GET', path, side.secrets);
     }
     for (const path of [`/api/notices/${side.noticeId}`, `/api/documents/${side.documentId}`]) {
@@ -250,6 +276,20 @@ test.describe('Isolation (V16)', () => {
     const claim = await csrfHeaders(page, orgA.orgId);
     for (const path of [`/api/buildings/${side.buildingId}`, `/api/leases/${side.leaseId}`]) {
       await expectApiHidden(api, claim, 'GET', path, side.secrets, [401, 403, 404]);
+    }
+
+    // Positive control: org A's own landlord, in a second browser context, reads every one of those URLs and
+    // sees the building page.
+    const ownerContext = await browser.newContext();
+    try {
+      const ownerPage = await ownerContext.newPage();
+      await uiLogin(ownerPage, a.email, a.password, /\/l$/);
+      const ownerHeaders = await csrfHeaders(ownerPage, orgA.orgId);
+      for (const path of apiGetPaths(side)) await expectApiVisible(ownerPage.request, ownerHeaders, path);
+      await ownerPage.goto(`/l/buildings/${side.buildingId}`);
+      await expect(ownerPage.getByText(side.secrets[0]!).first()).toBeVisible();
+    } finally {
+      await ownerContext.close();
     }
 
     // The deleted-looking rows are all still there: nothing above changed org A's data.
@@ -282,21 +322,13 @@ test.describe('Isolation (V16)', () => {
       await expectPageHidden(page, path, two.secrets);
     }
     await page.goto('/t/lease');
-    await page.waitForLoadState('networkidle');
+    await settle(page);
     const own = await page.locator('body').innerText();
     for (const s of two.secrets) expect(own, `/t/lease leaked "${s}"`).not.toContain(s);
 
     const headers = await csrfHeaders(page, org.orgId);
     const api = page.request;
-    for (const path of [
-      `/api/bills/${two.billId}`,
-      `/api/leases/${two.leaseId}`,
-      `/api/leases/${two.leaseId}/documents`,
-      `/api/receipts/${two.receiptId}/download`,
-      `/api/maintenance/${two.requestId}`,
-      `/api/files/${two.fileId}/url`,
-      `/api/buildings/${two.buildingId}/units`,
-    ]) {
+    for (const path of apiGetPaths(two)) {
       await expectApiHidden(api, headers, 'GET', path, two.secrets, [403, 404]);
     }
     await expectApiHidden(
@@ -309,9 +341,13 @@ test.describe('Isolation (V16)', () => {
     );
     await expectApiHidden(api, headers, 'DELETE', `/api/notices/${two.noticeId}`, two.secrets, [403, 404]);
 
-    // The tenant's own data still works (the checks above did not just fail everything).
-    const mine = await api.get(`/api/bills/${one.billId}`, { headers });
-    expect(mine.status()).toBe(200);
+    // Positive control: the same paths for the tenant's own lease succeed (a tenant never lists a building's units,
+    // so that one path is the single exception), and the tenant's own bill page shows.
+    for (const path of apiGetPaths(one).filter((x) => !x.endsWith('/units'))) {
+      await expectApiVisible(api, headers, path);
+    }
+    await page.goto(`/t/bills/${one.billId}`);
+    await expect(page.getByRole('heading').first()).toBeVisible();
   });
 
   test('caretaker of building 1 pastes building 2 URLs (same organisation): not found, no data', async ({
@@ -345,36 +381,30 @@ test.describe('Isolation (V16)', () => {
     await expectPageHidden(page, `/c/maintenance?request=${two.requestId}`, two.secrets);
     for (const path of ['/c', '/c/billing', '/c/payments', '/c/maintenance', '/c/notices']) {
       await page.goto(path);
-      await page.waitForLoadState('networkidle');
+      await settle(page);
       const text = await page.locator('body').innerText();
       for (const s of two.secrets) expect(text, `${path} leaked "${s}"`).not.toContain(s);
     }
     // Landlord-only pages bounce a caretaker away before any building 2 data is asked for.
     for (const path of [`/l/buildings/${two.buildingId}`, `/l/leases/${two.leaseId}`]) {
       await page.goto(path);
-      await page.waitForLoadState('networkidle');
+      await settle(page);
       expect(new URL(page.url()).pathname, `${path} must not stay on a landlord page`).not.toMatch(/^\/l\//);
     }
 
     const headers = await csrfHeaders(page, org.orgId);
     const api = page.request;
-    for (const path of [
-      `/api/buildings/${two.buildingId}/units`,
-      `/api/leases/${two.leaseId}`,
-      `/api/bills/${two.billId}`,
-      `/api/receipts/${two.receiptId}/download`,
-      `/api/maintenance/${two.requestId}`,
-      `/api/files/${two.fileId}/url`,
-      `/api/leases/${two.leaseId}/documents`,
-    ]) {
+    for (const path of apiGetPaths(two)) {
       await expectApiHidden(api, headers, 'GET', path, two.secrets, [403, 404]);
     }
     await expectApiHidden(api, headers, 'DELETE', `/api/notices/${two.noticeId}`, two.secrets, [403, 404]);
     const notices = await api.get(`/api/notices?buildingId=${two.buildingId}`, { headers });
     expect(await notices.text()).not.toContain(two.noticeId);
 
-    // Their own building works.
-    const mine = await api.get(`/api/maintenance/${one.requestId}`, { headers });
-    expect(mine.status()).toBe(200);
+    // Positive control: the same paths for the caretaker's own building succeed.
+    // (A caretaker has no lease-documents list by design: the API answers 404 for the role, so that path is left out.)
+    for (const path of apiGetPaths(one).filter((x) => !x.endsWith('/documents'))) {
+      await expectApiVisible(api, headers, path);
+    }
   });
 });

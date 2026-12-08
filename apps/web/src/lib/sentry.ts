@@ -1,4 +1,3 @@
-import * as Sentry from '@sentry/react';
 import type { PublicConfig } from '@bm/shared';
 
 /** Strips cookies, headers and bodies from an event before it is sent. */
@@ -26,8 +25,10 @@ export const SENTRY_DATA_COLLECTION = {
  * same image runs in staging and prod. The release (git SHA) is baked at build time (`VITE_RELEASE`) because the
  * source maps uploaded to Sentry in CI are keyed by it. No DSN = off.
  */
-export function initSentry(config: Pick<PublicConfig, 'appEnv' | 'sentryDsn'>): boolean {
+export async function initSentry(config: Pick<PublicConfig, 'appEnv' | 'sentryDsn'>): Promise<boolean> {
   if (!config.sentryDsn) return false;
+  // Loaded on demand (V16 Lighthouse): the SDK is ~100 kB that no first paint needs, and with no DSN it is never fetched.
+  const Sentry = await import('@sentry/react');
   Sentry.init({
     dsn: config.sentryDsn,
     release: import.meta.env.VITE_RELEASE || undefined,
@@ -40,7 +41,7 @@ export function initSentry(config: Pick<PublicConfig, 'appEnv' | 'sentryDsn'>): 
   return true;
 }
 
-/** Reports an error the UI caught (e.g. a route error boundary). A no-op when Sentry is off. */
+/** Reports an error the UI caught (e.g. a route error boundary). The SDK is fetched only when an error happens; the call is harmless when Sentry was never initialised. */
 export function captureError(err: unknown): void {
-  Sentry.captureException(err);
+  void import('@sentry/react').then((Sentry) => Sentry.captureException(err));
 }

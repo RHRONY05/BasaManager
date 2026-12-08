@@ -26,16 +26,16 @@ describe('web sentry privacy', () => {
     expect(SENTRY_DATA_COLLECTION.httpBodies).toEqual([]);
   });
 
-  it('passes every collection switch off and the scrubber to Sentry.init when a DSN is given', () => {
-    expect(initSentry({ appEnv: 'test', sentryDsn: 'https://k@example.ingest.sentry.io/1' } as never)).toBe(
-      true,
-    );
+  it('passes every collection switch off and the scrubber to Sentry.init when a DSN is given', async () => {
+    await expect(
+      initSentry({ appEnv: 'test', sentryDsn: 'https://k@example.ingest.sentry.io/1' } as never),
+    ).resolves.toBe(true);
     const opts = vi.mocked(Sentry.init).mock.calls[0]![0]!;
     expect(opts.dataCollection).toEqual(SENTRY_DATA_COLLECTION);
     expect(opts.beforeSend).toBe(scrubEvent);
   });
 
-  it('stays off without a DSN', () => {
-    expect(initSentry({ appEnv: 'test', sentryDsn: null } as never)).toBe(false);
+  it('stays off without a DSN', async () => {
+    await expect(initSentry({ appEnv: 'test', sentryDsn: null } as never)).resolves.toBe(false);
   });
 });

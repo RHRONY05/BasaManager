@@ -5,6 +5,7 @@ import { publicConfigQuery } from '../lib/api/publicConfig';
 import { AuthProvider } from './auth';
 import { RealtimeProvider } from './RealtimeProvider';
 import { ToastProvider } from '../components/ui/Toast';
+import { OfflineWriteLock } from '../components/ui/OfflineWriteLock';
 import '../lib/i18n';
 
 export interface ProvidersProps {
@@ -21,6 +22,7 @@ export function Providers({ children }: ProvidersProps) {
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <ToastProvider>
+          <OfflineWriteLock />
           <RealtimeProvider>{children}</RealtimeProvider>
         </ToastProvider>
       </AuthProvider>

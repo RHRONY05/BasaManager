@@ -322,9 +322,16 @@ with Service ৳1,500, Lift ৳500, Garbage ৳100. The caretaker is assigned to
 It runs as `bm_app` through `db.$tx` (RLS applies) using thin functions in `prisma/seed-repo.ts`. Idempotent and additive:
 every section creates what is missing by its natural key and skips what exists (users by email, org by slug, members,
 buildings by name, units by label, one live lease per unit, notices by title, readings by unit+month, bills by
-lease+month, payments by `SEED-` reference, requests by lease+title); it never updates or deletes. Re-running on a
-partly seeded org (a failed earlier run) fills the gaps; on a complete org it changes nothing
-(`apps/api/test/seed.int.test.ts` covers both).
+lease+month, requests by lease+title); it never updates or deletes. "Keep what exists" is literal: an existing lease is
+used as it is (no tenant is attached to it), charges are added only to units the seed created in that run, and only the
+seed's own leases' bills are issued. Payments are decided by **bill state**, not by reference: a payment is recorded only
+when the lease's bill for that month is issued with nothing paid, the lease's open balance covers it and no confirmed
+payment with the same lease, date, amount and method exists (referenced or not), so a hand-recorded or older unreferenced
+payment is never doubled. A missing meter reading is taken from the bill's electricity line for a bill that is already
+issued (never guessed), or entered through the service for a draft. Re-running on a partly seeded org (a failed earlier
+run) fills the gaps; on a complete org it changes nothing. The run ends with one line per section ("N created, M kept").
+`apps/api/test/seed.int.test.ts` covers both, plus two pre-recorded payment states that must end with the same
+payment, credit and paid totals as the complete seed.
 
 **Growth plan:** each task replaces the matching `seed-repo.ts` function with its service and adds its data:
 V5 users (auth service), V6 org/buildings/units/staff, V7 the 8 leases, V8 three months of bills, V9 manual

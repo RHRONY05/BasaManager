@@ -3,6 +3,8 @@ import { clock } from '../src/lib/clock';
 import { q } from './helpers/pg';
 import { appUrl } from './helpers/env';
 import { buildTestApp, loginAs, newAgent, resetAll, type TestCtx } from './helpers/auth';
+import { createPrisma } from '../src/config/db';
+import { PaymentsService } from '../src/modules/payments/payments.service';
 import { DEMO_ORG_SLUG, runSeed } from '../prisma/seed';
 
 const SEED_TEST_PASSWORD = 'Seed-Demo-Password-123';
@@ -183,5 +185,79 @@ describe('V14: demo seed (seed.ts) & dashboard figures', () => {
     // A further run changes nothing.
     await runSeed(opts);
     expect(await countRows()).toEqual(filled);
+  });
+
+  // Payments are decided by bill state, not by reference: a payment that already covers a bill (one the old seed made
+  // without a reference, or a real one with another reference) must not be paid a second time.
+  it.each([
+    [
+      'an unreferenced cash payment like the old seed made',
+      { leaseUnit: '1B', amount: 1_558_000, method: 'cash' as const, reference: undefined },
+    ],
+    [
+      'a confirmed payment that is not from the seed',
+      { leaseUnit: '1A', amount: 1_576_000, method: 'bkash' as const, reference: 'REAL-BKASH-0001' },
+    ],
+  ])('does not pay a bill twice when it already has %s', async (_name, pre) => {
+    clock.set('2026-03-06T06:00:00.000Z');
+    const opts = { databaseUrl: appUrl(), password: SEED_TEST_PASSWORD, appEnv: 'test' as const };
+    const totals = async () => ({
+      payments: Number((await q<{ n: string }>(`select count(*)::int as n from payments`))[0]!.n),
+      credits: Number((await q<{ n: string }>(`select count(*)::int as n from credit_entries`))[0]!.n),
+      paid: String(
+        (await q<{ s: string }>(`select coalesce(sum(paid_poisha), 0)::text as s from bills`))[0]!.s,
+      ),
+    });
+
+    await runSeed(opts);
+    const complete = await totals();
+    await resetAll(ctx);
+    clock.set('2026-03-06T06:00:00.000Z');
+
+    // Failed earlier run: everything up to January's issued, unpaid bills, then one payment made some other way.
+    await runSeed(opts);
+    for (const t of ['maintenance_requests', 'notices', 'meter_readings', 'payments']) {
+      await q(`truncate ${t} cascade`);
+    }
+    await q(
+      `delete from bill_lines where bill_id in (select id from bills where period_month <> '2026-01-01')`,
+    );
+    await q(`delete from bills where period_month <> '2026-01-01'`);
+    await q(`update bills set status = 'issued', paid_poisha = 0`);
+
+    const lease = (
+      await q<{ id: string; org_id: string }>(
+        `select l.id, l.org_id from leases l join units u on u.id = l.unit_id
+          join buildings b on b.id = u.building_id
+         where b.name = 'Rahman Villa' and u.label = $1`,
+        [pre.leaseUnit],
+      )
+    )[0]!;
+    const landlord = (
+      await q<{ user_id: string; id: string }>(
+        `select m.user_id, m.id from memberships m where m.org_id = $1 and m.role = 'landlord'`,
+        [lease.org_id],
+      )
+    )[0]!;
+    const db = createPrisma(appUrl());
+    try {
+      await new PaymentsService(db).recordPayment(
+        { orgId: lease.org_id, userId: landlord.user_id, role: 'landlord', membershipId: landlord.id },
+        {
+          leaseId: lease.id,
+          amountPoisha: pre.amount,
+          method: pre.method,
+          reference: pre.reference,
+          paidOn: '2026-01-08',
+        },
+      );
+    } finally {
+      await db.$disconnect();
+    }
+
+    await runSeed(opts);
+    expect(await totals()).toEqual(complete);
+    await runSeed(opts);
+    expect(await totals()).toEqual(complete);
   });
 });

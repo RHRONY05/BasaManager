@@ -11,6 +11,12 @@
  * by label, live lease per unit, notices by title, readings by unit+month, bills by lease+month, payments by
  * SEED- reference, requests by lease+title). Nothing is ever updated or deleted, so re-running on a partly
  * seeded org (e.g. one left by a failed run) fills in the rest, and a complete org is left untouched.
+ * What "keep" means: an existing row is used as it is and never changed. In particular the seed does not attach
+ * tenants to a lease it did not create, adds fixed charges only to units it creates, and issues only the draft bills
+ * of its own leases (one at a time). A payment is recorded only when the lease's bill for that month is issued with
+ * nothing paid, the open balance covers it, and no confirmed payment of the same lease/date/amount/method exists.
+ * A missing reading is restored from the issued bill's own electricity line (an error if there is none).
+ * `runGeneration` still drafts a bill for every active lease in the two seed buildings (the service cannot filter).
  * Refuses to run when APP_ENV=prod. Password: `SEED_PASSWORD`.
  *
  * ── Hand-computed Landlord Dashboard figures for Rahman Properties (current seed month m2) ─────────
@@ -61,6 +67,8 @@ import {
   ensureUnit,
   seedBillingAndPayments,
   seedMaintenanceRequests,
+  tally,
+  type SeedReport,
   upsertUser,
   VILLA_MOVE_IN_READINGS,
   type BuildingInput,
@@ -202,9 +210,11 @@ export async function runSeed(options: SeedOptions = {}): Promise<void> {
     );
     if (existing) say(`"${DEMO_ORG_SLUG}" exists (${existing.id}); adding whatever is missing.`);
 
+    const report: SeedReport = {};
     // The new org's id must be the transaction's app.org_id, or the org_self_insert policy refuses the insert.
     const orgId = existing?.id ?? newId();
     const seedContext = await db.$tx({ orgId, userId: landlordId, role: 'landlord' }, async (tx) => {
+      tally(report, 'organization', !existing);
       if (!existing) {
         await ensureOrg(tx, {
           id: orgId,
@@ -214,20 +224,20 @@ export async function runSeed(options: SeedOptions = {}): Promise<void> {
           createdBy: landlordId,
         });
       }
-      const landlordMembership = await ensureMember(tx, orgId, landlordId, 'landlord');
-      const caretakerMembership = await ensureMember(tx, orgId, caretakerId, 'caretaker');
+      const landlordMembership = await ensureMember(tx, orgId, landlordId, 'landlord', report);
+      const caretakerMembership = await ensureMember(tx, orgId, caretakerId, 'caretaker', report);
       const tenantMemberships: string[] = [];
       for (const id of tenantIds) {
-        tenantMemberships.push(await ensureMember(tx, orgId, id, 'tenant'));
+        tenantMemberships.push(await ensureMember(tx, orgId, id, 'tenant', report));
       }
 
-      const villaId = await ensureBuilding(tx, orgId, VILLA);
-      const towerId = await ensureBuilding(tx, orgId, TOWER);
+      const villaId = await ensureBuilding(tx, orgId, VILLA, report);
+      const towerId = await ensureBuilding(tx, orgId, TOWER, report);
       const villaUnitIds: string[] = [];
-      for (const u of VILLA_UNITS) villaUnitIds.push(await ensureUnit(tx, orgId, villaId, u));
+      for (const u of VILLA_UNITS) villaUnitIds.push(await ensureUnit(tx, orgId, villaId, u, report));
       const towerUnitIds: string[] = [];
-      for (const u of TOWER_UNITS) towerUnitIds.push(await ensureUnit(tx, orgId, towerId, u));
-      await ensureCaretaker(tx, orgId, caretakerMembership, villaId);
+      for (const u of TOWER_UNITS) towerUnitIds.push(await ensureUnit(tx, orgId, towerId, u, report));
+      await ensureCaretaker(tx, orgId, caretakerMembership, villaId, report);
 
       // V7: 8 active leases across the 10 units (5 in Villa, 3 in Tower; Villa 3B & Tower 4-R1 vacant)
       const currentMonth = getDhakaDateString(now).slice(0, 7);
@@ -248,7 +258,10 @@ export async function runSeed(options: SeedOptions = {}): Promise<void> {
       ) => {
         const unit = (building === 'villa' ? VILLA_UNITS : TOWER_UNITS)[unitIdx]!;
         const unitIds = building === 'villa' ? villaUnitIds : towerUnitIds;
-        return ensureLease(tx, orgId, {
+        return ensureLease(
+          tx,
+          orgId,
+          {
           unitId: unitIds[unitIdx]!,
           tenantMembershipId: tenantMemberships[tenantIdx]!,
           tenantUserId: tenantIds[tenantIdx]!,
@@ -260,7 +273,9 @@ export async function runSeed(options: SeedOptions = {}): Promise<void> {
           moveInReading,
           createdBy: landlordId,
           charges,
-        });
+          },
+          report,
+        );
       };
       const villaLeases = [
         await leaseFor('villa', 0, 0, 2n, 3, villaCharges, VILLA_MOVE_IN_READINGS[0]),
@@ -285,14 +300,18 @@ export async function runSeed(options: SeedOptions = {}): Promise<void> {
       db.$tx(landlordCtx, (tx) =>
         tx.notice.findFirst({ where: { orgId, buildingId, title, deletedAt: null }, select: { id: true } }),
       );
-    if (!(await noticeExists(seedContext.villaId, 'Water tank cleaning this Friday')))
+    const villaNoticeMissing = !(await noticeExists(seedContext.villaId, 'Water tank cleaning this Friday'));
+    tally(report, 'notices', villaNoticeMissing);
+    if (villaNoticeMissing)
       await noticesService.createNotice(landlordCtx, seedContext.landlordMembership, {
         buildingId: seedContext.villaId,
         title: 'Water tank cleaning this Friday',
         body: 'Overhead tank cleaning runs 9:00 AM to 1:00 PM on Friday. Please store water beforehand.',
         pinned: true,
       });
-    if (!(await noticeExists(seedContext.towerId, 'Generator servicing next Tuesday')))
+    const towerNoticeMissing = !(await noticeExists(seedContext.towerId, 'Generator servicing next Tuesday'));
+    tally(report, 'notices', towerNoticeMissing);
+    if (towerNoticeMissing)
       await noticesService.createNotice(landlordCtx, seedContext.landlordMembership, {
         buildingId: seedContext.towerId,
         title: 'Generator servicing next Tuesday',
@@ -310,6 +329,7 @@ export async function runSeed(options: SeedOptions = {}): Promise<void> {
       months: seedContext.seedMonths,
       villaLeases: seedContext.villaLeases,
       towerLeases: seedContext.towerLeases,
+      report,
     });
 
     await seedMaintenanceRequests(db, {
@@ -320,13 +340,12 @@ export async function runSeed(options: SeedOptions = {}): Promise<void> {
       caretakerMembershipId: seedContext.caretakerMembership,
       villaLeases: seedContext.villaLeases,
       towerLeases: seedContext.towerLeases,
+      report,
     });
 
-    const unitCount = VILLA_UNITS.length + TOWER_UNITS.length;
-    say(
-      `${existing ? 'completed' : 'created'} "Rahman Properties" (${orgId}): ${userCount} users, 2 buildings, ${unitCount} units, ` +
-        '8 leases, 24 bills, 19 payments (18 confirmed, 1 pending_claim), 2 notices, 5 requests.',
-    );
+    const lines = Object.entries(report).map(([k, r]) => `${k}: ${r.created} created, ${r.skipped} kept`);
+    say(`${existing ? 'completed' : 'created'} "Rahman Properties" (${orgId}); ${userCount} users upserted.`);
+    for (const line of lines) say(`  ${line}`);
   } finally {
     if (ownsDb) {
       await db.$disconnect();

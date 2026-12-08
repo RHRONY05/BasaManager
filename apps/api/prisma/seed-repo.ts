@@ -49,6 +49,15 @@ export async function upsertUser(
   return row.id;
 }
 
+/** What each seed section did: rows it created and rows it found already there and left alone. */
+export type SeedReport = Record<string, { created: number; skipped: number }>;
+
+export function tally(report: SeedReport, section: string, created: boolean): void {
+  const row = (report[section] ??= { created: 0, skipped: 0 });
+  if (created) row.created += 1;
+  else row.skipped += 1;
+}
+
 /**
  * Every `ensure*` function below is "create what is missing, keep what exists": it looks the row up by its natural
  * key and creates it only when absent. Nothing is updated or deleted, so re-running the seed on a partly seeded
@@ -67,11 +76,13 @@ export async function ensureMember(
   orgId: string,
   userId: string,
   role: MembershipRole,
+  report: SeedReport,
 ): Promise<string> {
   const found = await tx.membership.findUnique({
     where: { orgId_userId: { orgId, userId } },
     select: { id: true },
   });
+  tally(report, 'members', !found);
   if (found) return found.id;
   const m = await tx.membership.create({ data: { orgId, userId, role }, select: { id: true } });
   return m.id;
@@ -92,8 +103,14 @@ export type BuildingInput = {
   electricityRatePoisha: number;
 };
 
-export async function ensureBuilding(tx: Tx, orgId: string, b: BuildingInput): Promise<string> {
+export async function ensureBuilding(
+  tx: Tx,
+  orgId: string,
+  b: BuildingInput,
+  report: SeedReport,
+): Promise<string> {
   const found = await tx.building.findFirst({ where: { orgId, name: b.name }, select: { id: true } });
+  tally(report, 'buildings', !found);
   if (found) return found.id;
   const row = await tx.building.create({ data: { orgId, ...b }, select: { id: true } });
   return row.id;
@@ -108,36 +125,41 @@ export type UnitInput = {
   charges: { name: string; amountPoisha: bigint }[];
 };
 
-export async function ensureUnit(tx: Tx, orgId: string, buildingId: string, u: UnitInput): Promise<string> {
+/**
+ * Creates the unit (with its fixed charges) only when the building has no unit with that label. An existing unit is
+ * kept exactly as it is, including its charges: the seed never adds charges to a unit it did not create.
+ */
+export async function ensureUnit(
+  tx: Tx,
+  orgId: string,
+  buildingId: string,
+  u: UnitInput,
+  report: SeedReport,
+): Promise<string> {
   const found = await tx.unit.findFirst({
     where: { orgId, buildingId, label: u.label },
     select: { id: true },
   });
-  const id =
-    found?.id ??
-    (
-      await tx.unit.create({
-        data: {
-          orgId,
-          buildingId,
-          label: u.label,
-          floor: u.floor,
-          type: u.type,
-          defaultRentPoisha: u.rentPoisha,
-          electricityMode: u.electricityMode,
-        },
-        select: { id: true },
-      })
-    ).id;
-
+  tally(report, 'units', !found);
+  if (found) return found.id;
+  const row = await tx.unit.create({
+    data: {
+      orgId,
+      buildingId,
+      label: u.label,
+      floor: u.floor,
+      type: u.type,
+      defaultRentPoisha: u.rentPoisha,
+      electricityMode: u.electricityMode,
+    },
+    select: { id: true },
+  });
   if (u.charges.length > 0) {
-    // (org, unit, name) is unique: existing charges are skipped, missing ones are added.
     await tx.unitCharge.createMany({
-      data: u.charges.map((c) => ({ orgId, unitId: id, name: c.name, amountPoisha: c.amountPoisha })),
-      skipDuplicates: true,
+      data: u.charges.map((c) => ({ orgId, unitId: row.id, name: c.name, amountPoisha: c.amountPoisha })),
     });
   }
-  return id;
+  return row.id;
 }
 
 export async function ensureCaretaker(
@@ -145,11 +167,11 @@ export async function ensureCaretaker(
   orgId: string,
   membershipId: string,
   buildingId: string,
+  report: SeedReport,
 ): Promise<void> {
-  await tx.caretakerBuilding.createMany({
-    data: [{ orgId, membershipId, buildingId }],
-    skipDuplicates: true,
-  });
+  const found = await tx.caretakerBuilding.findFirst({ where: { orgId, membershipId, buildingId } });
+  tally(report, 'caretaker assignments', !found);
+  if (!found) await tx.caretakerBuilding.create({ data: { orgId, membershipId, buildingId } });
 }
 
 export type LeaseSeedInput = {
@@ -169,15 +191,21 @@ export type LeaseSeedInput = {
 export interface SeededLease {
   leaseId: string;
   unitId: string;
-  userId: string;
-  membershipId: string;
+  /** The lease's primary tenant; null when an existing live lease has none (the seed does not attach one). */
+  userId: string | null;
+  membershipId: string | null;
 }
 
 /**
- * A unit has at most one live lease (pending, active or notice). If it already has one, that lease and its primary
- * tenant are used as they are; otherwise the seed lease is created.
+ * A unit has at most one live lease (pending, active or notice). If it already has one, that lease is used exactly
+ * as it is (its tenants, charges and dates are not touched); otherwise the seed lease is created.
  */
-export async function ensureLease(tx: Tx, orgId: string, l: LeaseSeedInput): Promise<SeededLease> {
+export async function ensureLease(
+  tx: Tx,
+  orgId: string,
+  l: LeaseSeedInput,
+  report: SeedReport,
+): Promise<SeededLease> {
   const live = await tx.lease.findFirst({
     where: { orgId, unitId: l.unitId, status: { in: ['pending', 'active', 'notice'] } },
     select: {
@@ -188,19 +216,14 @@ export async function ensureLease(tx: Tx, orgId: string, l: LeaseSeedInput): Pro
       },
     },
   });
+  tally(report, 'leases', !live);
   if (live) {
-    let primary = live.tenants[0];
-    if (!primary) {
-      await tx.leaseTenant.create({
-        data: { orgId, leaseId: live.id, membershipId: l.tenantMembershipId, isPrimary: true },
-      });
-      primary = { membershipId: l.tenantMembershipId, membership: { userId: l.tenantUserId } };
-    }
+    const primary = live.tenants[0];
     return {
       leaseId: live.id,
       unitId: l.unitId,
-      userId: primary.membership.userId,
-      membershipId: primary.membershipId,
+      userId: primary?.membership.userId ?? null,
+      membershipId: primary?.membershipId ?? null,
     };
   }
 
@@ -236,8 +259,9 @@ export interface MaintenanceSeedInput {
   landlordMembershipId: string;
   caretakerUserId: string;
   caretakerMembershipId: string;
-  villaLeases: Array<{ leaseId: string; userId: string; membershipId: string }>;
-  towerLeases: Array<{ leaseId: string; userId: string; membershipId: string }>;
+  villaLeases: SeededLease[];
+  towerLeases: SeededLease[];
+  report: SeedReport;
 }
 
 /**
@@ -258,11 +282,11 @@ export async function seedMaintenanceRequests(db: Db, input: MaintenanceSeedInpu
     role: 'caretaker' as const,
     membershipId: input.caretakerMembershipId,
   };
-  const tenantCtx = (t: { userId: string; membershipId: string }) => ({
+  const tenantCtx = (t: SeededLease) => ({
     orgId: input.orgId,
-    userId: t.userId,
+    userId: t.userId!,
     role: 'tenant' as const,
-    membershipId: t.membershipId,
+    membershipId: t.membershipId!,
   });
 
   const t1 = input.villaLeases[0]!;
@@ -271,21 +295,24 @@ export async function seedMaintenanceRequests(db: Db, input: MaintenanceSeedInpu
   const t4 = input.villaLeases[3]!;
   const t7 = input.towerLeases[1]!;
 
-  // A request is created (with its whole status history) only when no request with that title exists on the lease.
-  const once = async (leaseId: string, title: string, create: () => Promise<void>): Promise<void> => {
+  // A request is created (with its whole status history) only when no request with that title exists on the lease
+  // and the lease has a tenant to file it as.
+  const once = async (lease: SeededLease, title: string, create: () => Promise<void>): Promise<void> => {
     const found = await db.$tx(
       { orgId: input.orgId, userId: input.landlordUserId, role: 'landlord', isAdmin: false },
       (tx) =>
         tx.maintenanceRequest.findFirst({
-          where: { orgId: input.orgId, leaseId, title },
+          where: { orgId: input.orgId, leaseId: lease.leaseId, title },
           select: { id: true },
         }),
     );
-    if (!found) await create();
+    const skip = Boolean(found) || !lease.userId || !lease.membershipId;
+    tally(input.report, 'maintenance requests', !skip);
+    if (!skip) await create();
   };
 
   // 1. open (Rahman Tower 2A)
-  await once(t7.leaseId, 'Lift 2nd floor call button stuck', async () => {
+  await once(t7, 'Lift 2nd floor call button stuck', async () => {
     await maintenance.createRequest(tenantCtx(t7), {
       leaseId: t7.leaseId,
       category: 'lift',
@@ -297,7 +324,7 @@ export async function seedMaintenanceRequests(db: Db, input: MaintenanceSeedInpu
   });
 
   // 2. assigned (Rahman Villa 1A)
-  await once(t1.leaseId, 'Kitchen sink pipe leaking', async () => {
+  await once(t1, 'Kitchen sink pipe leaking', async () => {
     const r2 = await maintenance.createRequest(tenantCtx(t1), {
       leaseId: t1.leaseId,
       category: 'plumbing',
@@ -313,7 +340,7 @@ export async function seedMaintenanceRequests(db: Db, input: MaintenanceSeedInpu
   });
 
   // 3. in_progress (Rahman Villa 1B)
-  await once(t2.leaseId, 'Bedroom ceiling fan regulator sparking', async () => {
+  await once(t2, 'Bedroom ceiling fan regulator sparking', async () => {
     const r3 = await maintenance.createRequest(tenantCtx(t2), {
       leaseId: t2.leaseId,
       category: 'electrical',
@@ -330,7 +357,7 @@ export async function seedMaintenanceRequests(db: Db, input: MaintenanceSeedInpu
   });
 
   // 4. resolved (Rahman Villa 2A)
-  await once(t3.leaseId, 'Low gas stove pressure in evening', async () => {
+  await once(t3, 'Low gas stove pressure in evening', async () => {
     const r4 = await maintenance.createRequest(tenantCtx(t3), {
       leaseId: t3.leaseId,
       category: 'gas',
@@ -348,7 +375,7 @@ export async function seedMaintenanceRequests(db: Db, input: MaintenanceSeedInpu
   });
 
   // 5. closed (Rahman Villa 2B)
-  await once(t4.leaseId, 'Stairwell drain blocked near 2B', async () => {
+  await once(t4, 'Stairwell drain blocked near 2B', async () => {
     const r5 = await maintenance.createRequest(tenantCtx(t4), {
       leaseId: t4.leaseId,
       category: 'cleaning',
@@ -377,8 +404,9 @@ export interface BillingPaymentSeedInput {
   villaId: string;
   towerId: string;
   months: [string, string, string];
-  villaLeases: Array<{ leaseId: string; unitId: string; userId: string; membershipId: string }>;
-  towerLeases: Array<{ leaseId: string; unitId: string; userId: string; membershipId: string }>;
+  villaLeases: SeededLease[];
+  towerLeases: SeededLease[];
+  report: SeedReport;
 }
 
 // Monthly kWh consumption per Rahman Villa submeter unit (rate = 900 poisha / kWh = ৳9.00/kWh).
@@ -422,76 +450,121 @@ export async function seedBillingAndPayments(db: Db, input: BillingPaymentSeedIn
     isAdmin: false,
   };
 
-  // Idempotence: a reading is entered only if the unit has none for the month (an existing one also becomes the
-  // base of the next month), and every payment carries a unique SEED- reference and is recorded only if no
-  // payment with that reference exists.
-  const recordOnce = async (p: Parameters<typeof payments.recordPayment>[1]): Promise<void> => {
-    const found = await db.$tx(landlordTenantCtx, (tx) =>
-      tx.payment.findFirst({ where: { orgId: input.orgId, reference: p.reference }, select: { id: true } }),
+  const monthDate = (month: string): Date => new Date(`${month}-01T00:00:00.000Z`);
+  const billOf = (leaseId: string, month: string) =>
+    db.$tx(landlordTenantCtx, (tx) =>
+      tx.bill.findFirst({
+        where: { orgId: input.orgId, leaseId, periodMonth: monthDate(month) },
+        select: {
+          id: true,
+          status: true,
+          needsReading: true,
+          totalPoisha: true,
+          paidPoisha: true,
+          lines: { where: { kind: 'electricity' }, select: { meta: true } },
+        },
+      }),
     );
-    if (!found) await payments.recordPayment(landlordPaymentCtx, p);
+
+  // Payments are decided by the state of the bill, never by a reference: the old seed recorded cash payments without
+  // one, and a real payment may already cover the bill. A seed payment is recorded only when
+  //   - the lease's bill for that month is `issued` and nothing has been paid on it,
+  //   - the lease's open balance (issued and partly paid bills) covers the amount, and
+  //   - no confirmed payment already exists for the same lease, date, amount and method (with or without reference).
+  const recordOnce = async (p: Parameters<typeof payments.recordPayment>[1]): Promise<void> => {
+    const bill = await billOf(p.leaseId, p.paidOn.slice(0, 7));
+    let record = bill?.status === 'issued' && bill.paidPoisha === 0n;
+    if (record) {
+      const open = await db.$tx(landlordTenantCtx, (tx) =>
+        tx.bill.findMany({
+          where: { orgId: input.orgId, leaseId: p.leaseId, status: { in: ['issued', 'partially_paid'] } },
+          select: { totalPoisha: true, paidPoisha: true },
+        }),
+      );
+      const balance = open.reduce((sum, b) => sum + (b.totalPoisha - b.paidPoisha), 0n);
+      record = balance >= BigInt(p.amountPoisha);
+    }
+    if (record) {
+      const same = await db.$tx(landlordTenantCtx, (tx) =>
+        tx.payment.findFirst({
+          where: {
+            orgId: input.orgId,
+            leaseId: p.leaseId,
+            status: 'confirmed',
+            method: p.method,
+            paidOn: new Date(p.paidOn),
+            amountPoisha: BigInt(p.amountPoisha),
+          },
+          select: { id: true },
+        }),
+      );
+      record = !same;
+    }
+    tally(input.report, 'payments', record);
+    if (record) await payments.recordPayment(landlordPaymentCtx, p);
   };
 
   const generateAndIssueMonth = async (month: string): Promise<void> => {
     for (const [idx, lease] of v.entries()) {
+      // A reading that exists is kept, and becomes the base of the next month.
       const existing = await db.$tx(landlordTenantCtx, (tx) =>
         tx.meterReading.findUnique({
           where: {
             orgId_unitId_periodMonth: {
               orgId: input.orgId,
               unitId: lease.unitId,
-              periodMonth: new Date(`${month}-01T00:00:00.000Z`),
+              periodMonth: monthDate(month),
             },
           },
           select: { reading: true },
         }),
       );
       if (existing) {
+        tally(input.report, 'meter readings', false);
         runningReadings[idx] = existing.reading;
         continue;
       }
-      // A bill already exists for this lease and month (an earlier run got that far) but its reading is missing:
-      // the bill is issued and frozen, so the service would refuse a new reading.
-      const billed = await db.$tx(landlordTenantCtx, (tx) =>
-        tx.bill.findFirst({
-          where: {
-            orgId: input.orgId,
-            leaseId: lease.leaseId,
-            periodMonth: new Date(`${month}-01T00:00:00.000Z`),
-          },
-          select: { id: true },
-        }),
-      );
-      if (billed) {
-        const frozen = runningReadings[idx]! + VILLA_KWH_PER_MONTH[idx]!;
-        runningReadings[idx] = frozen;
-        // The missing reading row is recorded as it was (no billing side effects) so the next month's
-        // "previous reading" is right.
+      const bill = await billOf(lease.leaseId, month);
+      if (bill && bill.status !== 'draft') {
+        // The bill was issued but its reading row is missing. The service refuses readings on issued bills, and
+        // this state needs manual tampering (the app never deletes a reading), so the row is restored directly from
+        // the value the bill recorded. Nothing is guessed: no electricity line means a loud error.
+        const curr = (bill.lines[0]?.meta as { curr?: unknown } | undefined)?.curr;
+        if (typeof curr !== 'number') {
+          throw new Error(
+            `seed: ${month} bill ${bill.id} is ${bill.status} but has no electricity reading in its line meta; fix the data by hand`,
+          );
+        }
         await db.$tx(landlordTenantCtx, (tx) =>
           tx.meterReading.create({
             data: {
               orgId: input.orgId,
               unitId: lease.unitId,
-              periodMonth: new Date(`${month}-01T00:00:00.000Z`),
-              reading: frozen,
+              periodMonth: monthDate(month),
+              reading: curr,
               enteredBy: input.landlordUserId,
             },
           }),
         );
+        tally(input.report, 'meter readings', true);
+        runningReadings[idx] = curr;
         continue;
       }
+      // No bill yet, or a draft: the service enters the reading and prices the draft.
       const nextReading = runningReadings[idx]! + VILLA_KWH_PER_MONTH[idx]!;
       runningReadings[idx] = nextReading;
-      await billing.enterReading(landlordBillingCtx, {
-        unitId: lease.unitId,
-        month,
-        reading: nextReading,
-      });
+      await billing.enterReading(landlordBillingCtx, { unitId: lease.unitId, month, reading: nextReading });
+      tally(input.report, 'meter readings', true);
     }
     await billing.runGeneration(landlordBillingCtx, { buildingId: input.villaId, month });
     await billing.runGeneration(landlordBillingCtx, { buildingId: input.towerId, month });
-    await billing.issueReadyBills(landlordBillingCtx, { buildingId: input.villaId, month });
-    await billing.issueReadyBills(landlordBillingCtx, { buildingId: input.towerId, month });
+    // Issue only the seed's own leases' drafts, one bill at a time (the batch call would also issue other leases').
+    for (const lease of [...v, ...t]) {
+      const bill = await billOf(lease.leaseId, month);
+      const issue = bill?.status === 'draft' && !bill.needsReading;
+      tally(input.report, 'bills issued', issue);
+      if (issue) await billing.issueBill(landlordBillingCtx, bill.id);
+    }
   };
 
   // Month m0 (2 months ago): all 8 leases billed and paid in full across cash, bkash, nagad, bank
@@ -632,27 +705,38 @@ export async function seedBillingAndPayments(db: Db, input: BillingPaymentSeedIn
     paidOn: m2PaidOn,
   });
 
-  // One pending_claim submitted by Villa 2A tenant for staff confirmation
+  // One pending_claim submitted by Villa 2A tenant for staff confirmation (skipped if a payment for the same lease,
+  // date, amount and method exists in any state, or the lease has no tenant to submit it).
+  const claimTenant = v[2]!;
   const claimExists = await db.$tx(landlordTenantCtx, (tx) =>
     tx.payment.findFirst({
-      where: { orgId: input.orgId, reference: 'SEED-CLAIM-M2-V2A' },
+      where: {
+        orgId: input.orgId,
+        leaseId: claimTenant.leaseId,
+        method: 'bkash',
+        paidOn: new Date(m2PaidOn),
+        amountPoisha: 1_803_000n,
+      },
       select: { id: true },
     }),
   );
-  if (!claimExists)
+  const submit = !claimExists && Boolean(claimTenant.userId) && Boolean(claimTenant.membershipId);
+  tally(input.report, 'payment claims', submit);
+  if (submit) {
     await payments.submitClaim(
       {
         orgId: input.orgId,
-        userId: v[2]!.userId,
+        userId: claimTenant.userId!,
         role: 'tenant',
-        membershipId: v[2]!.membershipId,
+        membershipId: claimTenant.membershipId!,
       },
       {
-        leaseId: v[2]!.leaseId,
+        leaseId: claimTenant.leaseId,
         amountPoisha: 1_803_000,
         method: 'bkash',
         reference: 'SEED-CLAIM-M2-V2A',
         paidOn: m2PaidOn,
       },
     );
+  }
 }

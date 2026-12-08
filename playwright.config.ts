@@ -7,7 +7,7 @@ if (existsSync('.env.test') && typeof process.loadEnvFile === 'function') {
 
 // Opt-in specs, left out of the default run: @capture writes doc screenshots (CAPTURE_SCREENSHOTS=1); @visual compares
 // screenshot baselines that only exist for the platform that made them, so it runs on request (`pnpm test:visual`).
-const wantsVisual = process.argv.some((a) => a.includes('@visual'));
+const wantsVisual = process.env.VISUAL === '1';
 const skip = [process.env.CAPTURE_SCREENSHOTS ? '' : '@capture', wantsVisual ? '' : '@visual'].filter(
   Boolean,
 );

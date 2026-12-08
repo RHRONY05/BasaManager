@@ -99,9 +99,32 @@ Things only the human can do. Agents add to this list; the human ticks them.
 | Cloudflare DNS | ✅ | Zone `rhrony05.me` active, NS courtney/odin.ns.cloudflare.com |
 
 ## Lighthouse
-| Page | Mobile perf / a11y / BP | Desktop perf / a11y / BP |
-|---|---|---|
-| — | — | — |
+Local production build (V16, 2026-12-08): `vite build` (production mode), served on :4173 by a small static server that does what Caddy does in prod (brotli, immutable cache on `/assets`, SPA fallback, `/api` proxied to the API on :4100 with the e2e Postgres/Redis). Lighthouse 13 (Node API, Chromium 1255 headless, default simulated throttling: mobile = Moto G class, 4x CPU, slow 4G; desktop preset). App pages were audited after a real UI login with the seeded demo users (`tenant1@demo.test`, `landlord@demo.test`), session kept in the same browser. Prod re-run is V17.
+
+| Page | Device | Perf | A11y | BP | SEO | LCP s | CLS | TBT ms |
+|---|---|---|---|---|---|---|---|---|
+| `/` landing | mobile | 97 | 100 | 96 | 100 | 1.01 | 0.004 | 165 |
+| `/` landing | desktop | 100 | 100 | 96 | 100 | 0.24 | 0.03 | 7 |
+| `/login` | mobile | 97 | 100 | 96 | 100 | 1.20 | 0 | 207 |
+| `/login` | desktop | 100 | 100 | 96 | 100 | 0.23 | 0.014 | 19 |
+| tenant `/t` | mobile | 93 | 100 | 100 | n/a | 1.69 | 0 | 305 |
+| tenant `/t` | desktop | 100 | 100 | 100 | n/a | 0.49 | 0.003 | 9 |
+| tenant `/t/bills/:id` | mobile | 91 | 100 | 100 | n/a | 0.73 | 0 | 371 |
+| tenant `/t/bills/:id` | desktop | 100 | 100 | 100 | n/a | 0.54 | 0.003 | 24 |
+| landlord `/l` | mobile | 87 | 100 | 100 | n/a | 2.16 | 0 | 476 |
+| landlord `/l` | desktop | 100 | 100 | 100 | n/a | 0.43 | 0.006 | 15 |
+| landlord `/l/billing` | mobile | 87 | 100 | 100 | n/a | 1.98 | 0 | 488 |
+| landlord `/l/billing` | desktop | 100 | 100 | 100 | n/a | 0.54 | 0 | 9 |
+
+Baseline before fixes (same method): mobile perf 85-90 (landing 90, login 89, `/l` 85), TBT 322-550 ms, SEO 82 on every page, BP 96 on logged-out pages.
+
+**Fixed (web only):** (1) `index.html` had no meta description and there was no `robots.txt` (SEO 82 to 100): added both (`apps/web/public/robots.txt` allows `/` and `/login`, disallows the app areas and `/api/`). (2) `@sentry/react` was in the entry chunk (429 kB to 339 kB raw): `initSentry`/`captureError` now `import()` it on demand (only when a DSN exists or an error is reported); `initSentry` is async, its test updated. (3) The `en-XA` pseudo-locale was built at start-up in production although production never offers it: now only outside production builds. Effect: landing/login mobile perf 90/89 to 97/97, TBT 322/460 to 165/207; `/t` TBT 410 to 305.
+
+**Misses (explained, allowed by the AC):**
+- *Mobile TBT over 200 ms on the four app pages (305-488 ms; landing 165 passes, login 207 is on the line).* Lighthouse's mobile profile slows the CPU 4x, so the SPA's start-up (React, router, TanStack Query, i18n, then the first data render) is counted four times over; TBT also varies about +-100 ms between runs of the same page on this laptop (landlord `/l`: 373, 476). Desktop TBT is 7-24 ms. LCP, CLS and Accessibility pass everywhere. Perf is 87-93 on app pages (target 90): `/l` and `/l/billing` are 3 points short, only because of TBT. The entry chunk is 339 kB raw (about 105 kB brotli); the next saving is route-level code split of what the dashboard imports eagerly and trimming `keys`/shared schema code from the entry, a refactor too wide for this pass. Re-measure on the real prod (V17: real CDN-free Caddy, real device profile).
+- *Best Practices 96 on `/` and `/login` (target 95, passes).* The only deduction is "errors logged to the console": the 401 from the `/api/me` session probe when nobody is signed in. Left as is: skipping the probe would change the auth bootstrap and the 401 is the API's correct answer.
+- *SEO 63 on app pages.* `is-crawlable` fails on purpose: the new `robots.txt` disallows the private app areas (`/t/`, `/l/`, `/c/`, `/a/`); the SEO target is the landing page only (100).
+- *Bill page URL:* a real seeded bill id (`/t/bills/<id>`) was used.
 
 ## Decisions made during the build
 Agents append one line per choice the docs didn't cover (newest last). If it changes a doc, update the doc too.
