@@ -160,4 +160,55 @@ describe('Receipt Template & PDF Service', () => {
     expect(result).toBeNull();
     expect(softDeletedFileId).toBeTruthy();
   });
+
+  it('prints the Dhaka calendar day as the issue date (UTC 20:30 is already the next day in Dhaka)', async () => {
+    const service = new PdfService();
+    const receipt = {
+      id: 'receipt-2',
+      orgId: 'org-1',
+      status: 'valid',
+      number: 'BM-2026-000002',
+      fileId: null,
+      createdAt: new Date('2026-12-07T20:30:00Z'),
+      payment: {
+        id: 'pay-2',
+        orgId: 'org-1',
+        leaseId: 'lease-1',
+        amountPoisha: 100000n,
+        method: 'cash',
+        status: 'confirmed',
+        reference: null,
+        paidOn: new Date('2026-12-08T00:00:00Z'),
+        confirmedBy: 'user-1',
+        submittedBy: 'user-1',
+        allocations: [],
+        lease: {
+          tenants: [{ membership: { user: { fullName: 'Tenant A', email: 'tenant@example.com' } } }],
+          unit: { label: '1A', building: { name: 'Building 1' } },
+        },
+      },
+      org: { name: 'Org 1' },
+    };
+    const mockTx = {
+      receipt: { findUniqueOrThrow: async () => receipt },
+      creditEntry: { findFirst: async () => null },
+    };
+    const mockPrisma = {
+      $tx: async (_ctx: unknown, cb: (tx: typeof mockTx) => Promise<unknown>) => cb(mockTx),
+    };
+    let html = '';
+    vi.spyOn(service, 'renderHtmlToPdf').mockImplementation(async (h: string) => {
+      html = h;
+      throw new Error('stop after the HTML is built');
+    });
+
+    await expect(
+      service.generateAndStoreReceiptPdf(
+        mockPrisma as unknown as Parameters<typeof service.generateAndStoreReceiptPdf>[0],
+        'receipt-2',
+      ),
+    ).rejects.toThrow('stop after');
+    expect(html).toContain('Issued: 2026-12-08');
+    expect(html).not.toContain('Issued: 2026-12-07');
+  });
 });

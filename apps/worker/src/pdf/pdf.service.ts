@@ -2,6 +2,7 @@ import puppeteer, { type Browser } from 'puppeteer';
 import { pdfLaunchOptions } from './launchOptions.js';
 import crypto from 'node:crypto';
 import type { Db, TenantCtx } from '@bm/api/config/db';
+import { getDhakaDateString } from '@bm/api/lib/clock';
 import { storage } from '@bm/api/config/storage/index';
 import { renderReceiptHtml, type ReceiptTemplateData } from './receipt.template.js';
 
@@ -138,7 +139,8 @@ export class PdfService {
         method: payment.method,
         reference: payment.reference,
         paidOn: payment.paidOn.toISOString().split('T')[0]!,
-        issuedAt: receipt.createdAt.toISOString().split('T')[0]!,
+        // The Dhaka calendar day (UTC+6): a receipt made at 02:00 in Dhaka is still the previous day in UTC.
+        issuedAt: getDhakaDateString(receipt.createdAt),
         allocations: payment.allocations.map((a) => ({
           periodMonth: a.bill.periodMonth.toISOString().split('T')[0]!,
           amountPoisha: Number(a.amountPoisha),
