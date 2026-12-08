@@ -46,7 +46,7 @@ on the door (the lock) stops a second cleaner from starting the same room.
    | `retention`             | daily 03:30      | 120 s    | orphan uploads, lease documents after 365 days, outbox, sessions and tokens                    |
    | `monthlyStatements`     | 06:00 on the 1st | 120 s    | queues last month's statement PDFs                                                             |
    | `issueReminders`        | daily 09:00      | 120 s    | reminders 3 days before, on, 1 and 7 days after the due date                                   |
-   | `recheckPaymentIntents` | every 10 minutes | 50 s     | asks SSLCommerz about online payments stuck `pending` for more than 30 minutes                 |
+   | `recheckPaymentIntents` | every 10 minutes | 50 s     | asks SSLCommerz about online payments stuck `initiated` for more than 30 minutes               |
    | `renderReceipts`        | every minute     | 50 s     | renders receipt PDFs that have no file yet                                                     |
    | `renderStatements`      | every minute     | 120 s    | renders statement and settlement PDFs queued in the outbox                                     |
    | `deliverOutbox`         | every 15 seconds | 30 s     | claims pending outbox rows and sends them (see [outbox](./notification-pipeline-outbox.md))    |

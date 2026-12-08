@@ -34,9 +34,9 @@ PDF generation is strictly asynchronous or backgrounded away from the main HTTP 
 
 The PDF layout is defined as clean, responsive HTML and CSS with print-specific media styles:
 
-- **Standard A4 Page Rules**: `@page { size: A4 portrait; margin: 15mm; }`
+- **A4 page and margins**: the template has no `@page` rule. A4 and the 15 mm margins are set where the PDF is made, in `page.pdf({ format: 'A4', margin })` in `PdfService.renderHtmlToPdf` (`apps/worker/src/pdf/pdf.service.ts`).
 - **Typography & Details**: Displays organisation header, landlord contact, receipt number, issue date, tenant details (name, phone, unit number), breakdown of allocated bills and line items, payment method, transaction reference, and total amount in BDT (৳).
-- **Conditional VOID Watermark**: If `receipt.status === 'void'` (`isVoid` in `generateAndStoreReceiptPdf`), the template injects a semi-transparent red diagonal watermark spanning the center of the page (`transform: rotate(-45deg); font-size: 72pt; color: rgba(220, 38, 38, 0.2);`).
+- **Conditional VOID Watermark**: If `receipt.status === 'void'` (`isVoid` in `generateAndStoreReceiptPdf`), the template injects a semi-transparent red diagonal watermark spanning the center of the page (`.void-watermark` in `receipt.template.ts`: `transform: rotate(-30deg); font-size: 110px; font-weight: 900; letter-spacing: 12px; color: rgba(239, 68, 68, 0.18); border: 8px solid rgba(239, 68, 68, 0.25);`).
 
 ### 3. Puppeteer Headless Rendering
 
@@ -121,7 +121,7 @@ flowchart TD
 
 - **Resource Leakage (Zombie Chromium Processes):** If an unhandled exception occurs before `browser.close()`, zombie Chrome processes remain in memory, consuming RAM and eventually causing server OOM. The browser launch and closure must **always** be wrapped in a `try ... finally` block.
 - **Linux Docker Dependencies:** Headless Chromium requires underlying OS libraries (e.g. `libnss3`, `libatk-bridge2.0-0`, `libxss1`, `libasound2`). The application Dockerfile includes these standard dependencies for production deployment.
-- **Font Availability:** If custom fonts fail to load or are blocked by network policies, Chromium falls back to system fonts, shifting text bounding boxes. Templates must specify standard web-safe fallback stacks (`system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif`).
+- **Font Availability:** If custom fonts fail to load or are blocked by network policies, Chromium falls back to system fonts, shifting text bounding boxes. Templates must specify standard web-safe fallback stacks (the receipt template uses `-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif`).
 - **Voided Receipt Reproducibility:** When a payment is voided, `PaymentsService.voidPayment` soft-deletes the old PDF's `files` row, sets the receipt to `void` and clears `receipts.file_id`. The worker's `renderReceiptsJob` re-renders the receipt with a prominent diagonal VOID watermark. Because voiding deletes the original allocations and overpayment entries, the void receipt preserves payment header details with a VOID watermark, maintaining full financial auditability without serving an un-voided receipt.
 
 ---

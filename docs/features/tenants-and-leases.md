@@ -224,7 +224,7 @@ Proof, all in `apps/api/test/leases/leases.int.test.ts`: "two concurrent creates
   - `apps/api/src/modules/leases/leases.service.test.ts`: Verifies lease creation, role checks, duplicate charge detection, deposit calculations, and tenant history generation.
   - `apps/api/src/modules/leases/leases.controller.test.ts`: Controller unit tests ensuring proper payload unpacking and HTTP status codes.
 - **Integration Tests**:
-  - `apps/api/test/leases/leases.int.test.ts`: 55 integration tests run against real PostgreSQL and Redis containers verifying RLS policies, multi-tenant isolation, unique lease constraints, and concurrent transaction rollbacks.
+  - `apps/api/test/leases/leases.int.test.ts`: integration tests run against real PostgreSQL and Redis containers verifying RLS policies, multi-tenant isolation, unique lease constraints, and concurrent transaction rollbacks.
 - **End-to-End Tests**:
   - `tests/e2e/tenant-invite.spec.ts`: Full lifecycle test: landlord creates building & unit -> initiates lease stepper -> Mailpit extracts invite token -> verify 409 conflict on duplicate creation -> tenant accepts invite in incognito context -> tenant inspects `/t/lease` -> landlord records security deposit payment and verifies updated balance.
 

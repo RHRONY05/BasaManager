@@ -223,7 +223,7 @@ Puppeteer uses headless Chromium, which consumes substantial CPU and memory (50-
 
 <details>
 <summary>5. How does the system ensure voided receipts are never mistaken for valid proof of payment?</summary>
-The PDF template conditionally checks if the payment status is voided and renders a large, 45-degree rotated semi-transparent red "VOID" watermark across the center of the A4 page.
+The PDF template conditionally checks if the receipt status is void and renders a large, 30-degree rotated semi-transparent red "VOID" watermark across the center of the A4 page.
 </details>
 
 <details>
