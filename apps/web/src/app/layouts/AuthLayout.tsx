@@ -2,6 +2,7 @@ import { Suspense } from 'react';
 import { Outlet, Link, useLocation } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { TopProgressBar } from '../../components/ui/TopProgressBar';
+import { OfflineBanner } from '../../components/ui/OfflineBanner';
 import { RouteSkeleton } from '../../components/ui/RouteSkeleton';
 import { BrandMark } from '../../components/ui/BrandMark';
 import {
@@ -49,6 +50,7 @@ export function AuthLayout() {
   return (
     <div className="min-h-dvh flex flex-col bg-bg text-fg">
       <TopProgressBar />
+      <OfflineBanner />
 
       {/* Mobile top bar (< 768px) */}
       <header className="md:hidden flex items-center justify-between px-4 py-2 border-b border-border-muted bg-bg shrink-0">

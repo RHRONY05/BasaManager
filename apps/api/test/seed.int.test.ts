@@ -3,9 +3,38 @@ import { clock } from '../src/lib/clock';
 import { q } from './helpers/pg';
 import { appUrl } from './helpers/env';
 import { buildTestApp, loginAs, newAgent, resetAll, type TestCtx } from './helpers/auth';
+import { createPrisma } from '../src/config/db';
+import { PaymentsService } from '../src/modules/payments/payments.service';
 import { DEMO_ORG_SLUG, runSeed } from '../prisma/seed';
 
 const SEED_TEST_PASSWORD = 'Seed-Demo-Password-123';
+
+const COUNTED_TABLES = [
+  'organizations',
+  'memberships',
+  'buildings',
+  'units',
+  'unit_charges',
+  'leases',
+  'lease_charges',
+  'lease_tenants',
+  'meter_readings',
+  'bills',
+  'bill_lines',
+  'payments',
+  'payment_allocations',
+  'receipts',
+  'maintenance_requests',
+  'notices',
+] as const;
+
+async function countRows(): Promise<Record<string, number>> {
+  const out: Record<string, number> = {};
+  for (const t of COUNTED_TABLES) {
+    out[t] = Number((await q<{ n: string }>(`select count(*)::int as n from ${t}`))[0]!.n);
+  }
+  return out;
+}
 
 describe('V14: demo seed (seed.ts) & dashboard figures', () => {
   let ctx: TestCtx;
@@ -97,5 +126,138 @@ describe('V14: demo seed (seed.ts) & dashboard figures', () => {
     const meAdmin = await admin.get('/api/me');
     expect(meAdmin.status).toBe(200);
     expect(meAdmin.body.data.user.isPlatformAdmin).toBe(true);
+  });
+
+  it('completes a partly seeded org without deleting or duplicating anything; a second run creates nothing', async () => {
+    clock.set('2026-03-06T06:00:00.000Z');
+    const opts = { databaseUrl: appUrl(), password: SEED_TEST_PASSWORD, appEnv: 'test' as const };
+
+    // Reference: what a complete seed produces.
+    await runSeed(opts);
+    const complete = await countRows();
+    await resetAll(ctx);
+    clock.set('2026-03-06T06:00:00.000Z');
+
+    // A failed earlier run: org, buildings, units, leases, and only January's bills (still unpaid), nothing else.
+    await runSeed(opts);
+    for (const t of ['maintenance_requests', 'notices', 'meter_readings']) {
+      await q(`truncate ${t} cascade`);
+      expect((await countRows())['bills'], `truncate ${t} must not touch bills`).toBe(24);
+    }
+    await q(`truncate payments cascade`);
+    expect((await countRows())['bills']).toBe(24);
+    await q(
+      `delete from bill_lines where bill_id in (select id from bills where period_month <> '2026-01-01')`,
+    );
+    await q(`delete from bills where period_month <> '2026-01-01'`);
+    await q(`update bills set status = 'issued', paid_poisha = 0`);
+    const partial = await countRows();
+    expect(partial['bills']).toBe(8);
+    expect(partial['payments']).toBe(0);
+    expect(partial['maintenance_requests']).toBe(0);
+    const orgBefore = (await q<{ id: string }>(`select id from organizations`))[0]!.id;
+    const leasesBefore = (await q<{ id: string }>(`select id from leases order by id`)).map((r) => r.id);
+
+    await runSeed(opts);
+
+    // Same shape as a complete seed; existing rows are the very same rows.
+    const filled = await countRows();
+    expect(filled).toEqual(complete);
+    expect((await q<{ id: string }>(`select id from organizations`))[0]!.id).toBe(orgBefore);
+    expect((await q<{ id: string }>(`select id from leases order by id`)).map((r) => r.id)).toEqual(
+      leasesBefore,
+    );
+
+    // Dashboards are consistent with the hand-computed figures.
+    const landlord = await loginAs(newAgent(ctx), 'landlord@demo.test', SEED_TEST_PASSWORD);
+    const res = await landlord.get('/api/dashboard/landlord').set('X-Org-Id', orgBefore);
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({
+      month: '2026-03',
+      billedPoisha: 13_986_000,
+      collectedPoisha: 2_576_000,
+      outstandingPoisha: 13_178_000,
+      overdueCount: 2,
+      occupancy: { occupiedUnits: 8, totalUnits: 10 },
+      openRequests: { urgent: 2, normal: 1, low: 0, total: 3 },
+    });
+
+    // A further run changes nothing.
+    await runSeed(opts);
+    expect(await countRows()).toEqual(filled);
+  });
+
+  // Payments are decided by bill state, not by reference: a payment that already covers a bill (one the old seed made
+  // without a reference, or a real one with another reference) must not be paid a second time.
+  it.each([
+    [
+      'an unreferenced cash payment like the old seed made',
+      { leaseUnit: '1B', amount: 1_558_000, method: 'cash' as const, reference: undefined },
+    ],
+    [
+      'a confirmed payment that is not from the seed',
+      { leaseUnit: '1A', amount: 1_576_000, method: 'bkash' as const, reference: 'REAL-BKASH-0001' },
+    ],
+  ])('does not pay a bill twice when it already has %s', async (_name, pre) => {
+    clock.set('2026-03-06T06:00:00.000Z');
+    const opts = { databaseUrl: appUrl(), password: SEED_TEST_PASSWORD, appEnv: 'test' as const };
+    const totals = async () => ({
+      payments: Number((await q<{ n: string }>(`select count(*)::int as n from payments`))[0]!.n),
+      credits: Number((await q<{ n: string }>(`select count(*)::int as n from credit_entries`))[0]!.n),
+      paid: String(
+        (await q<{ s: string }>(`select coalesce(sum(paid_poisha), 0)::text as s from bills`))[0]!.s,
+      ),
+    });
+
+    await runSeed(opts);
+    const complete = await totals();
+    await resetAll(ctx);
+    clock.set('2026-03-06T06:00:00.000Z');
+
+    // Failed earlier run: everything up to January's issued, unpaid bills, then one payment made some other way.
+    await runSeed(opts);
+    for (const t of ['maintenance_requests', 'notices', 'meter_readings', 'payments']) {
+      await q(`truncate ${t} cascade`);
+    }
+    await q(
+      `delete from bill_lines where bill_id in (select id from bills where period_month <> '2026-01-01')`,
+    );
+    await q(`delete from bills where period_month <> '2026-01-01'`);
+    await q(`update bills set status = 'issued', paid_poisha = 0`);
+
+    const lease = (
+      await q<{ id: string; org_id: string }>(
+        `select l.id, l.org_id from leases l join units u on u.id = l.unit_id
+          join buildings b on b.id = u.building_id
+         where b.name = 'Rahman Villa' and u.label = $1`,
+        [pre.leaseUnit],
+      )
+    )[0]!;
+    const landlord = (
+      await q<{ user_id: string; id: string }>(
+        `select m.user_id, m.id from memberships m where m.org_id = $1 and m.role = 'landlord'`,
+        [lease.org_id],
+      )
+    )[0]!;
+    const db = createPrisma(appUrl());
+    try {
+      await new PaymentsService(db).recordPayment(
+        { orgId: lease.org_id, userId: landlord.user_id, role: 'landlord', membershipId: landlord.id },
+        {
+          leaseId: lease.id,
+          amountPoisha: pre.amount,
+          method: pre.method,
+          reference: pre.reference,
+          paidOn: '2026-01-08',
+        },
+      );
+    } finally {
+      await db.$disconnect();
+    }
+
+    await runSeed(opts);
+    expect(await totals()).toEqual(complete);
+    await runSeed(opts);
+    expect(await totals()).toEqual(complete);
   });
 });

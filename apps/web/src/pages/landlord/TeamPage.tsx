@@ -218,7 +218,11 @@ export default function TeamPage() {
                         type="button"
                         onClick={() => setRemovingMember(m)}
                         className="btn btn--danger-ghost btn--sm"
-                        aria-label={t('team.removeMember')}
+                        aria-label={
+                          m.user?.fullName
+                            ? t('actions.deleteNamed', { name: m.user.fullName })
+                            : t('actions.delete')
+                        }
                       >
                         <Trash2 className="h-3.5 w-3.5 mr-1" />
                         {t('actions.delete')}

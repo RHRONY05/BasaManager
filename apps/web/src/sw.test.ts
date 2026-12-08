@@ -96,4 +96,33 @@ describe('sw same-origin link validation', () => {
     expect(openWindow).toHaveBeenCalledWith(`${self.location.origin}/notifications`);
     addSpy.mockRestore();
   });
+
+  it('serves a precached module script even when the stored copy varied on Origin (ignoreVary)', async () => {
+    const stored = new Response('export {}');
+    const match = vi.fn().mockResolvedValue(stored);
+    vi.stubGlobal('caches', { open: vi.fn().mockResolvedValue({ match }) });
+    Object.defineProperty(self, '__WB_MANIFEST', { configurable: true, value: ['/assets/app.js'] });
+
+    const listeners = new Map<string, (ev: unknown) => void>();
+    const addSpy = vi
+      .spyOn(self, 'addEventListener')
+      .mockImplementation((type: string, cb: EventListenerOrEventListenerObject | null) => {
+        if (typeof cb === 'function') listeners.set(type, cb as (ev: unknown) => void);
+      });
+
+    vi.resetModules();
+    await import('./sw');
+
+    const pending: Promise<unknown>[] = [];
+    const respondWith = vi.fn((p: Promise<unknown>) => pending.push(p));
+    const request = new Request(`${self.location.origin}/assets/app.js`, { headers: { Origin: 'null' } });
+    listeners.get('fetch')!({ request, respondWith });
+    const answer = await Promise.all(pending);
+
+    expect(match).toHaveBeenCalledWith(request, { ignoreVary: true });
+    expect(answer[0]).toBe(stored);
+    addSpy.mockRestore();
+    vi.unstubAllGlobals();
+    Reflect.deleteProperty(self, '__WB_MANIFEST');
+  });
 });

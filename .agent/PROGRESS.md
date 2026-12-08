@@ -34,6 +34,7 @@ The Azure VM is deallocated for the pause. Prod has not been deployed.
 ## Human steps
 Things only the human can do. Agents add to this list; the human ticks them.
 - [ ] (2026-12-07) Verify the sending domain `notify.basamanager.rhrony05.me` in Resend: every staging email fails with 550 "domain is not verified" (sign-up, invites, receipts).
+- [ ] (2026-12-08) Enable Cloudflare Authenticated Origin Pulls for the prod hostname; then the lead adds `client_auth` with Cloudflare's origin-pull CA to the prod Caddy block.
 - [ ] (2026-12-07) Decide whether the lead may read the prod database schema (read-only) to confirm whether prod has the pre-#9 V4 drift; the request was denied by the permission classifier. The reconcile migration handles either case.
 - [x] (2026-11-07, all 16 present by length) Follow `.agent/CREDENTIALS-GUIDE.md`: fill `D:\Projects\Project_credentials\BasaManager.env` (Cloudflare, Cloudinary, Resend, Google OAuth, Sentry, SSLCommerz, optional UptimeRobot). Start with SSLCommerz, since its email can take up to a day.
 - [x] (2026-11-08, verified by /project-config: zone active, NS courtney/odin.ns.cloudflare.com) Make sure `rhrony05.me` DNS is on Cloudflare.
@@ -98,9 +99,32 @@ Things only the human can do. Agents add to this list; the human ticks them.
 | Cloudflare DNS | ✅ | Zone `rhrony05.me` active, NS courtney/odin.ns.cloudflare.com |
 
 ## Lighthouse
-| Page | Mobile perf / a11y / BP | Desktop perf / a11y / BP |
-|---|---|---|
-| — | — | — |
+Local production build (V16, 2026-12-08): `vite build` (production mode), served on :4173 by a small static server that does what Caddy does in prod (brotli, immutable cache on `/assets`, SPA fallback, `/api` proxied to the API on :4100 with the e2e Postgres/Redis). Lighthouse 13 (Node API, Chromium 1255 headless, default simulated throttling: mobile = Moto G class, 4x CPU, slow 4G; desktop preset). App pages were audited after a real UI login with the seeded demo users (`tenant1@demo.test`, `landlord@demo.test`), session kept in the same browser. Prod re-run is V17.
+
+| Page | Device | Perf | A11y | BP | SEO | LCP s | CLS | TBT ms |
+|---|---|---|---|---|---|---|---|---|
+| `/` landing | mobile | 97 | 100 | 96 | 100 | 1.01 | 0.004 | 165 |
+| `/` landing | desktop | 100 | 100 | 96 | 100 | 0.24 | 0.03 | 7 |
+| `/login` | mobile | 97 | 100 | 96 | 100 | 1.20 | 0 | 207 |
+| `/login` | desktop | 100 | 100 | 96 | 100 | 0.23 | 0.014 | 19 |
+| tenant `/t` | mobile | 93 | 100 | 100 | n/a | 1.69 | 0 | 305 |
+| tenant `/t` | desktop | 100 | 100 | 100 | n/a | 0.49 | 0.003 | 9 |
+| tenant `/t/bills/:id` | mobile | 91 | 100 | 100 | n/a | 0.73 | 0 | 371 |
+| tenant `/t/bills/:id` | desktop | 100 | 100 | 100 | n/a | 0.54 | 0.003 | 24 |
+| landlord `/l` | mobile | 87 | 100 | 100 | n/a | 2.16 | 0 | 476 |
+| landlord `/l` | desktop | 100 | 100 | 100 | n/a | 0.43 | 0.006 | 15 |
+| landlord `/l/billing` | mobile | 87 | 100 | 100 | n/a | 1.98 | 0 | 488 |
+| landlord `/l/billing` | desktop | 100 | 100 | 100 | n/a | 0.54 | 0 | 9 |
+
+Baseline before fixes (same method): mobile perf 85-90 (landing 90, login 89, `/l` 85), TBT 322-550 ms, SEO 82 on every page, BP 96 on logged-out pages.
+
+**Fixed (web only):** (1) `index.html` had no meta description and there was no `robots.txt` (SEO 82 to 100): added both (`apps/web/public/robots.txt` allows `/` and `/login`, disallows the app areas and `/api/`). (2) `@sentry/react` was in the entry chunk (429 kB to 339 kB raw): `initSentry`/`captureError` now `import()` it on demand (only when a DSN exists or an error is reported); `initSentry` is async, its test updated. (3) The `en-XA` pseudo-locale was built at start-up in production although production never offers it: now only outside production builds. Effect: landing/login mobile perf 90/89 to 97/97, TBT 322/460 to 165/207; `/t` TBT 410 to 305.
+
+**Misses (explained, allowed by the AC):**
+- *Mobile TBT over 200 ms on the four app pages (305-488 ms; landing 165 passes, login 207 is on the line).* Lighthouse's mobile profile slows the CPU 4x, so the SPA's start-up (React, router, TanStack Query, i18n, then the first data render) is counted four times over; TBT also varies about +-100 ms between runs of the same page on this laptop (landlord `/l`: 373, 476). Desktop TBT is 7-24 ms. LCP, CLS and Accessibility pass everywhere. Perf is 87-93 on app pages (target 90): `/l` and `/l/billing` are 3 points short, only because of TBT. The entry chunk is 339 kB raw (about 105 kB brotli); the next saving is route-level code split of what the dashboard imports eagerly and trimming `keys`/shared schema code from the entry, a refactor too wide for this pass. Re-measure on the real prod (V17: real CDN-free Caddy, real device profile).
+- *Best Practices 96 on `/` and `/login` (target 95, passes).* The only deduction is "errors logged to the console": the 401 from the `/api/me` session probe when nobody is signed in. Left as is: skipping the probe would change the auth bootstrap and the 401 is the API's correct answer.
+- *SEO 63 on app pages.* `is-crawlable` fails on purpose: the new `robots.txt` disallows the private app areas (`/t/`, `/l/`, `/c/`, `/a/`); the SEO target is the landing page only (100).
+- *Bill page URL:* a real seeded bill id (`/t/bills/<id>`) was used.
 
 ## Decisions made during the build
 Agents append one line per choice the docs didn't cover (newest last). If it changes a doc, update the doc too.
@@ -1175,3 +1199,9 @@ Load (k6, staging, VM-internal, 50 VUs + 5 claims/s, 5 min): reads p95 92.8 ms, 
 Tests: unit 1147 ✅ int 898 ✅ lint ✅ docs ✅ e2e auth/onboarding/pay-claim ✅
 Problems / surprises: Hydrogen not used (Claude builders were faster); a lead request to read the prod DB schema was denied (Human step); the Claude usage limit stopped two agents once (resumed).
 Next: PR, CI (check shard timings), Opus review, merge, staging (reconcile migration runs), staging re-seed decision; then isolation/a11y/visual/pwa specs and local Lighthouse.
+
+### 2026-12-08 — Claude Code (lead) — V16 hardening, part 2 (specs, a11y, baselines, seed)
+Did: `isolation.spec.ts` (cross-org, cross-lease, cross-building; UI and API), `pwa.spec.ts`, `a11y.spec.ts` (axe, every role, light and dark, no exclusions), `visual.spec.ts` (`@visual`). The specs found real gaps, fixed in the app: PWA icons and manifest (there were none), an offline banner (there was none), a service-worker bug (`Vary: Origin` made precache lookups miss, so the shell broke offline: `ignoreVary`), label-in-name on the account menu, brand link, flat buttons, team delete and photo dropzone, unlabelled billing pickers and photo input, focusable scroll regions, illustration plaque contrast, a stepper role. Review nits from #50: resend-invite shows the email-not-verified notice; sharp pipelines time out after 20 s. Seed is now additive and idempotent (see 03-DATABASE.md), so re-running it on staging's partial org fills in readings, payments, maintenance and notices without deleting anything.
+Visual baselines: Linux `*-linux.png` baselines were made in the official Playwright Docker image (`v1.65.0-noble`) driven from Windows (`PW_REMOTE_WS`, `VISUAL_PLATFORM=linux`, see 09-TESTING.md) and were identical on two consecutive runs. `@visual` stays out of the default CI run: CI has not yet rendered them on a real runner (its Chromium and system fonts may differ), and the dashboard month comes from the server clock. Enable it by adding `pnpm test:visual` to a non-required job once one CI run confirms a zero diff.
+Tests: unit ✅ int ✅ lint ✅ new specs ✅ both projects, layout.spec 2392 ✅.
+Next: PR, CI, merge, staging re-seed (`pnpm db:seed` on staging completes the org), local Lighthouse, Goal 5 bug hunt, V17.

@@ -16,6 +16,7 @@ const jsFiles = files.filter((f) => f.endsWith('.js'));
 
 // Non-entry chunks budget: 100 KB gzip
 const MAX_CHUNK_GZIP_BYTES = 100 * 1024;
+const MAX_SENTRY_GZIP_BYTES = 200 * 1024;
 
 const results = [];
 let overLimitCount = 0;
@@ -34,6 +35,18 @@ for (const file of jsFiles) {
       gzipSize: `${gzipKb} KB`,
       limit: '200 KB',
       status: 'OK',
+    });
+  } else if (content.includes('sentry.javascript')) {
+    // The Sentry SDK is fetched on demand after first paint (lib/sentry.ts), never on a route's critical path:
+    // it has its own, looser budget instead of the route-chunk one.
+    const isOver = gzipBytes > MAX_SENTRY_GZIP_BYTES;
+    if (isOver) overLimitCount++;
+    results.push({
+      file,
+      type: 'deferred (Sentry SDK)',
+      gzipSize: `${gzipKb} KB`,
+      limit: '200 KB',
+      status: isOver ? 'OVER LIMIT' : 'OK',
     });
   } else {
     const isOver = gzipBytes > MAX_CHUNK_GZIP_BYTES;

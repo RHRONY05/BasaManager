@@ -223,7 +223,7 @@ export function CreateLeaseDialog({
         </div>
 
         {/* Stepper Progress */}
-        <div className="flex items-center gap-2 py-2" aria-label={t('leases.progressSteps')}>
+        <div role="group" className="flex items-center gap-2 py-2" aria-label={t('leases.progressSteps')}>
           {[1, 2, 3, 4].map((s) => (
             <div
               key={s}

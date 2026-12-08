@@ -87,12 +87,23 @@ Coverage thresholds (CI fails below): `packages/domain` **95%** lines and branch
 | `move-out.spec.ts` | give notice → end lease → settlement figures → PDF |
 | `account.spec.ts` | preferences, sessions revoke, delete account (tenant) |
 | `admin.spec.ts` (desktop) | suspend org → landlord sees suspended screen → reactivate |
-| `isolation.spec.ts` | landlord B pastes org A URLs → 404 pages |
-| `pwa.spec.ts` (desktop chromium) | manifest valid, SW registered, offline banner |
+| `isolation.spec.ts` | landlord B pastes org A URLs (building, lease, bill, tenant, request; API: units, documents, receipt, file URL, notice/document delete) → error surface, 404, no secret strings; tenant of lease A pastes lease B URLs and caretaker of building 1 pastes building 2 URLs (same org) → same. Both projects |
+| `pwa.spec.ts` (desktop chromium) | manifest valid (name, start_url, standalone, theme colour, real PNG icons 192/512 + maskable), SW registers and controls the page, offline banner appears/disappears (`context.setOffline`) and the shell still opens offline |
 | `layout.spec.ts` | `auditLayout()` from `mobile-layout-qa` on every route per role at 320/360/390/414/768 + 1440, light/dark, stress org + `en-XA`: zero violations. Routes come from `ROUTE_PATHS` (`preload.ts`); each UI task adds its page there |
 | `states.spec.ts` | The six checks in `ui-states` (slow API, slow chunks, cached back nav, errors, mutation pending, filters) for each role's navigation. Routes come from `ROUTE_PATHS` (`preload.ts`); each UI task adds its page there |
-| `a11y.spec.ts` | axe on every main page per role, light and dark: no serious/critical |
-| `visual.spec.ts` | screenshot main screens per role, compared once by the designer with `design/`, then baselines |
+| `a11y.spec.ts` | axe (`@axe-core/playwright`, all rules, no exclusions) on every main page per role (public/auth, landlord, caretaker, tenant, admin), light and dark, both projects: zero serious/critical. Moderate/minor findings are logged, not failed |
+| `visual.spec.ts` (`@visual`) | `toHaveScreenshot` of the main screens per role at 1440×900 and 390×844 (clock fixed, times/emails/ids masked). Baselines are per platform (`*-linux.png` are the committed ones; a Windows run writes `*-win32.png`); the spec is excluded from the default run like `@capture` and runs with `pnpm test:visual` (`--update-snapshots` to refresh). Committed baselines are `*-linux.png`, made in the Playwright Docker image (see "Visual baselines (Linux)" below); not in the default CI run |
+
+## Visual baselines (Linux)
+Baselines are named per platform (`snapshotPathTemplate` in `playwright.config.ts`). Make or refresh the Linux ones from any OS with the
+stack (Postgres, Redis, Mailpit, api, web) running locally as for `pnpm test:e2e`:
+```
+docker run -d --name pwserver --ipc=host -p 3100:3100 mcr.microsoft.com/playwright:v<@playwright/test version>-noble   sh -c "npx -y playwright@<version> run-server --port 3100 --host 0.0.0.0"
+PW_REMOTE_WS=ws://localhost:3100/ VISUAL_PLATFORM=linux pnpm test:visual -- --update-snapshots   # PowerShell: $env:PW_REMOTE_WS=...
+docker rm -f pwserver
+```
+The browser runs in the container; tests and servers stay local (`exposeNetwork: '<loopback>'`). Re-run without `--update-snapshots` to confirm
+a zero diff. `@visual` is not part of the default CI run until one CI run on a real runner shows a zero diff against these files.
 
 ## Speed checks in CI
 - **Query count:** `tests/helpers/queryCounter.ts` counts the SQL statements Prisma sends (Prisma `$on('query')`
@@ -120,7 +131,7 @@ for app pages. Local production build in V16, then **prod** in V17.
 | TBT | < 200 ms | < 100 ms |
 
 ## Scripts (root `package.json`)
-`typecheck`, `lint` (eslint + prettier check + token lint), `test`, `test:cov` (= `vitest run --coverage`; what CI runs, enforces the coverage thresholds), `test:int`, `test:e2e`, `test:load`,
+`typecheck`, `lint` (eslint + prettier check + token lint), `test`, `test:cov` (= `vitest run --coverage`; what CI runs, enforces the coverage thresholds), `test:int`, `test:e2e`, `test:visual`, `test:load`,
 `docs:check`, `test:all` (= typecheck + lint + test + test:int + test:e2e + docs:check), `db:migrate`,
 `db:seed`, `e2e:seed`, `db:docs` / `db:docs:check` / `db:lint` (db-docs skill; scratch DB from the migrations on the test Postgres), `dev` (all apps + `compose.dev.yml`).
 

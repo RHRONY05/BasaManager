@@ -253,6 +253,8 @@ border-strong colours, so classes such as `text-fg-secondary` and `text-danger-t
    the normal utilities; never `p-[13px]`.
 
 ## Notes for the lead (found while auditing)
+- BuildingCutaway plaque (2026-12-08, V16 a11y): the "12/B" house-number plaque used `brick` text-on-fill that failed WCAG AA
+  contrast against `facade`; it now uses the `frame` token as its fill. WCAG contrast wins over the artboard colour; no new token.
 - Fixed in `tests/helpers/layout-audit.ts` (V5 prep, 2026-11-09): `overlapping-targets` skips pairs where only one
   control is inside `[data-bottom-nav]` or `.action-bar` (geometry ignores stacking), and `wrapped-label` counts
   vertical line bands, so a label mixing font sizes is one line.

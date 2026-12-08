@@ -87,7 +87,13 @@ export default function TenantHistoryPage() {
             <EmptyState title={t('tenantHistory.noLeases')} description="" />
           </div>
         ) : (
-          <div className="table-wrap overflow-x-auto" data-scroll-x>
+          <div
+            className="table-wrap overflow-x-auto"
+            data-scroll-x
+            tabIndex={0}
+            role="region"
+            aria-label={t('tenantHistory.leasesRegion')}
+          >
             <table className="table">
               <thead>
                 <tr>
@@ -143,7 +149,13 @@ export default function TenantHistoryPage() {
             <EmptyState title={t('tenantHistory.noBills')} description="" />
           </div>
         ) : (
-          <div className="table-wrap overflow-x-auto" data-scroll-x>
+          <div
+            className="table-wrap overflow-x-auto"
+            data-scroll-x
+            tabIndex={0}
+            role="region"
+            aria-label={t('tenantHistory.billsRegion')}
+          >
             <table className="table">
               <thead>
                 <tr>
@@ -185,7 +197,13 @@ export default function TenantHistoryPage() {
             <EmptyState title={t('tenantHistory.noPayments')} description="" />
           </div>
         ) : (
-          <div className="table-wrap overflow-x-auto" data-scroll-x>
+          <div
+            className="table-wrap overflow-x-auto"
+            data-scroll-x
+            tabIndex={0}
+            role="region"
+            aria-label={t('tenantHistory.paymentsRegion')}
+          >
             <table className="table">
               <thead>
                 <tr>

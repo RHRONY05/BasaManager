@@ -4,7 +4,8 @@ import commonEn from '../locales/en/common.json';
 import { generatePseudoLocale } from './pseudo-locale';
 import { resolveInitialLng } from './lng';
 
-const pseudoCommon = generatePseudoLocale(commonEn);
+// The pseudo-locale only exists outside production builds (see lng.ts), so production never pays to build it.
+const pseudoCommon = import.meta.env.MODE === 'production' ? commonEn : generatePseudoLocale(commonEn);
 
 function safeLocalStorage(): Storage | null {
   try {
