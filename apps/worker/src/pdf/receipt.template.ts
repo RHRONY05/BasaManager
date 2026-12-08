@@ -34,7 +34,7 @@ export function renderReceiptHtml(data: ReceiptTemplateData): string {
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Payment Receipt - ${data.receiptNumber}</title>
+  <title>Payment Receipt - ${escapeHtml(data.receiptNumber)}</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -197,7 +197,7 @@ export function renderReceiptHtml(data: ReceiptTemplateData): string {
     <div class="receipt-badge">
       <div class="receipt-number">${escapeHtml(data.receiptNumber)}</div>
       <span class="badge ${data.isVoid ? 'badge-void' : 'badge-valid'}">${data.isVoid ? 'VOID' : 'PAID'}</span>
-      <div style="font-size: 12px; color: #64748b; margin-top: 4px;">Issued: ${data.issuedAt}</div>
+      <div style="font-size: 12px; color: #64748b; margin-top: 4px;">Issued: ${escapeHtml(data.issuedAt)}</div>
     </div>
   </div>
 

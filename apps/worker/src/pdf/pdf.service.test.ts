@@ -1,4 +1,6 @@
+import puppeteer from 'puppeteer';
 import { describe, it, expect, vi } from 'vitest';
+import { pdfLaunchOptions } from './launchOptions.js';
 import { renderReceiptHtml, formatTaka } from './receipt.template.js';
 import { PdfService } from './pdf.service.js';
 
@@ -71,6 +73,30 @@ describe('Receipt Template & PDF Service', () => {
     // PDF magic bytes %PDF
     expect(pdfBuf.toString('ascii', 0, 4)).toBe('%PDF');
   }, 20000);
+
+  it('renders but never loads remote resources, and does not run scripts', async () => {
+    const browser = await puppeteer.launch(pdfLaunchOptions());
+    const failed: string[] = [];
+    const finished: string[] = [];
+    const realNewPage = browser.newPage.bind(browser);
+    browser.newPage = async () => {
+      const page = await realNewPage();
+      page.on('requestfailed', (r) => failed.push(r.url()));
+      page.on('requestfinished', (r) => finished.push(r.url()));
+      return page;
+    };
+    try {
+      const html =
+        '<html><body><h1 id="t">Receipt</h1><img src="http://127.0.0.1:1/x">' +
+        '<script>document.getElementById("t").textContent="SCRIPT RAN"</script></body></html>';
+      const pdf = await new PdfService().renderHtmlToPdf(html, browser);
+      expect(pdf.toString('ascii', 0, 4)).toBe('%PDF');
+      expect(failed).toContain('http://127.0.0.1:1/x');
+      expect(finished.filter((u) => !u.startsWith('data:') && !u.startsWith('about:'))).toEqual([]);
+    } finally {
+      await browser.close();
+    }
+  }, 30000);
 
   it('aborts attaching and soft deletes generated file if receipt status changes during render', async () => {
     const service = new PdfService();

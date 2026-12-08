@@ -23,7 +23,7 @@ FROM node:22.23.4-bookworm-slim@sha256:5ec23b7c622b00547753bc6ffd78085dd868a68ae
 # fonts-noto-core has the Bengali script, so Bangla text and the taka sign render instead of empty boxes; fonts-liberation
 # is the Latin fallback. The container stays non-root (USER node below); see apps/worker/src/pdf/launchOptions.ts for the
 # sandbox decision.
-RUN apt-get update  && apt-get install -y --no-install-recommends openssl chromium fonts-noto-core fonts-liberation  && rm -rf /var/lib/apt/lists/*
+RUN apt-get update  && apt-get install -y --no-install-recommends     openssl     chromium     fonts-noto-core     fonts-liberation  && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production     PUPPETEER_SKIP_DOWNLOAD=1     PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
 WORKDIR /app
 COPY --from=build /out /app

@@ -6,6 +6,12 @@ describe('pdfLaunchOptions', () => {
     expect(pdfLaunchOptions({})).toEqual({ headless: true, args: DEFAULT_PDF_BROWSER_ARGS });
   });
 
+  it('disables extensions and the GPU by default', () => {
+    expect(DEFAULT_PDF_BROWSER_ARGS).toEqual(
+      expect.arrayContaining(['--disable-extensions', '--disable-gpu']),
+    );
+  });
+
   it('replaces the flags from PDF_BROWSER_ARGS (empty value = sandbox on)', () => {
     expect(pdfLaunchOptions({ PDF_BROWSER_ARGS: '--disable-gpu  --foo' }).args).toEqual([
       '--disable-gpu',

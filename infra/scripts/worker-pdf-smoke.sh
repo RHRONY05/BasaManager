@@ -6,7 +6,7 @@ set -euo pipefail
 IMAGE="${1:?usage: worker-pdf-smoke.sh <image>}"
 test "$(docker run --rm --entrypoint id "$IMAGE" -un)" = node
 docker run --rm --entrypoint fc-list "$IMAGE" :lang=bn family | grep -qi bengali
-docker run --rm --entrypoint node "$IMAGE" --import tsx -e '
+docker run --rm --cap-drop ALL --security-opt no-new-privileges --entrypoint node "$IMAGE" --import tsx -e '
 const { PdfService } = await import("/app/src/pdf/pdf.service.ts");
 const html = "<html><body><h1>Receipt BM-2026-000001</h1><p>\u09F3 1,500.00 \u09AC\u09BE\u09B8\u09BE</p></body></html>";
 const pdf = await new PdfService().renderHtmlToPdf(html);

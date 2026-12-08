@@ -23,6 +23,15 @@ export class PdfService {
     try {
       const page = await browser.newPage();
       try {
+        // Defence in depth for the no-sandbox browser (see launchOptions.ts): no scripts, and no request except inline
+        // data: / about: ones, so a template can never make Chrome fetch a remote or local URL.
+        await page.setJavaScriptEnabled(false);
+        await page.setRequestInterception(true);
+        page.on('request', (request) => {
+          const url = request.url();
+          if (url.startsWith('data:') || url.startsWith('about:')) void request.continue();
+          else void request.abort();
+        });
         await page.setContent(html, { waitUntil: 'load' });
         const pdfUint8Array = await page.pdf({
           format: 'A4',
