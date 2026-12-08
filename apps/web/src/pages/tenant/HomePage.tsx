@@ -408,6 +408,7 @@ export default function HomePage() {
                 <div className="btn-row">
                   {!isIosSafari && (
                     <button
+                      data-writes
                       type="button"
                       onClick={() => void handleEnablePush()}
                       disabled={subscribing}

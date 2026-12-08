@@ -85,7 +85,7 @@ export default function PaymentResultPage() {
           </div>
           <h1 className="text-xl font-bold text-fg">{t('status.error', 'Error')}</h1>
           <p className="text-xs text-fg-muted">
-            {error?.message || t('common.errorOccurred', 'An unexpected error occurred.')}
+            {error?.message || t('status.errorOccurred', 'An unexpected error occurred.')}
           </p>
           <div className="pt-2">
             <Link to="/t/bills" className="btn btn--secondary text-xs w-full">

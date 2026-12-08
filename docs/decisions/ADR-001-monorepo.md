@@ -57,12 +57,12 @@ extra orchestration tool.
   copy `apps/api` too.
 - **Shared code must stay "erasable" TypeScript** (no `enum`, no `namespace`): `scripts/openapi.mjs` runs the
   `shared` sources directly with Node's type stripping.
-- **A failure anywhere blocks everyone.** CI has six required checks; a red check in a package you did not touch
+- **A failure anywhere blocks everyone.** CI has several required checks; a red check in a package you did not touch
   still stops your merge. The upside is that you learn immediately that you broke something.
 - **Parallel work needs separate ports and databases.** Several worktrees running at once would collide, hence
   `scripts/ports.mjs` (see [Environments & config](/concepts/environments)).
-- **`packages/domain` is only a shell** until task V8; its `package.json` and `tsconfig.json` exist, its code
-  does not.
+- **`packages/domain` holds the billing maths** (built in V8): pure functions, so a change there is checked by
+  its own 95%-coverage tests.
 
 ## Where to see it
 

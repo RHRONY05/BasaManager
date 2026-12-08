@@ -470,7 +470,8 @@ export async function seedBillingAndPayments(db: Db, input: BillingPaymentSeedIn
   // one, and a real payment may already cover the bill. A seed payment is recorded only when
   //   - the lease's bill for that month is `issued` and nothing has been paid on it,
   //   - the lease's open balance (issued and partly paid bills) covers the amount, and
-  //   - no confirmed payment already exists for the same lease, date, amount and method (with or without reference).
+  //   - no payment (in any state but `rejected`: a pending claim counts) already exists for the same lease, date,
+  //     amount and method (with or without reference).
   const recordOnce = async (p: Parameters<typeof payments.recordPayment>[1]): Promise<void> => {
     const bill = await billOf(p.leaseId, p.paidOn.slice(0, 7));
     let record = bill?.status === 'issued' && bill.paidPoisha === 0n;
@@ -490,7 +491,7 @@ export async function seedBillingAndPayments(db: Db, input: BillingPaymentSeedIn
           where: {
             orgId: input.orgId,
             leaseId: p.leaseId,
-            status: 'confirmed',
+            status: { not: 'rejected' },
             method: p.method,
             paidOn: new Date(p.paidOn),
             amountPoisha: BigInt(p.amountPoisha),
@@ -705,9 +706,11 @@ export async function seedBillingAndPayments(db: Db, input: BillingPaymentSeedIn
     paidOn: m2PaidOn,
   });
 
-  // One pending_claim submitted by Villa 2A tenant for staff confirmation (skipped if a payment for the same lease,
-  // date, amount and method exists in any state, or the lease has no tenant to submit it).
+  // One pending_claim submitted by Villa 2A tenant for staff confirmation. Like recordOnce it is decided by the bill:
+  // only when the lease's current-month bill is issued with nothing paid, no payment for the same lease, date,
+  // amount and method exists (any state but rejected), and the lease has a tenant to submit it.
   const claimTenant = v[2]!;
+  const claimBill = await billOf(claimTenant.leaseId, m2);
   const claimExists = await db.$tx(landlordTenantCtx, (tx) =>
     tx.payment.findFirst({
       where: {
@@ -716,11 +719,17 @@ export async function seedBillingAndPayments(db: Db, input: BillingPaymentSeedIn
         method: 'bkash',
         paidOn: new Date(m2PaidOn),
         amountPoisha: 1_803_000n,
+        status: { not: 'rejected' },
       },
       select: { id: true },
     }),
   );
-  const submit = !claimExists && Boolean(claimTenant.userId) && Boolean(claimTenant.membershipId);
+  const submit =
+    claimBill?.status === 'issued' &&
+    claimBill.paidPoisha === 0n &&
+    !claimExists &&
+    Boolean(claimTenant.userId) &&
+    Boolean(claimTenant.membershipId);
   tally(input.report, 'payment claims', submit);
   if (submit) {
     await payments.submitClaim(

@@ -144,6 +144,7 @@ export default function BillingPage() {
         {isLandlord && (
           <div className="flex flex-wrap items-center gap-2">
             <button
+              data-writes
               type="button"
               className="btn btn--secondary btn--sm"
               onClick={handleRunBilling}
@@ -154,6 +155,7 @@ export default function BillingPage() {
             </button>
             {activeTab === 'drafts' && readyDraftsCount > 0 && (
               <button
+                data-writes
                 type="button"
                 className="btn btn--primary btn--sm"
                 onClick={handleIssueReady}
@@ -282,6 +284,7 @@ export default function BillingPage() {
               <p className="font-semibold text-fg">{t('billing.emptyDrafts')}</p>
               {isLandlord && (
                 <button
+                  data-writes
                   type="button"
                   className="btn btn--secondary btn--sm mt-2"
                   onClick={handleRunBilling}
@@ -336,6 +339,7 @@ export default function BillingPage() {
 
                     {isLandlord && (
                       <button
+                        data-writes
                         type="button"
                         className="btn btn--secondary btn--sm"
                         disabled={bill.needsReading || issueBill.isPending}
@@ -563,6 +567,7 @@ export default function BillingPage() {
                           </td>
                           <td className="p-3 text-right">
                             <button
+                              data-writes
                               type="button"
                               className="btn btn--secondary btn--sm"
                               disabled={enterReading.isPending || !input.reading}

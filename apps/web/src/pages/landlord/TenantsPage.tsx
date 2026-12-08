@@ -87,7 +87,7 @@ export default function TenantsPage() {
               <tr>
                 <th>{t('leases.reviewTenant')}</th>
                 <th>{t('tenantHistory.unit')}</th>
-                <th>{t('common.building')}</th>
+                <th>{t('leases.building')}</th>
                 <th>{t('leases.startDate')}</th>
                 <th className="r">{t('leases.monthlyRent')}</th>
                 <th className="r">{t('leases.depositHeld')}</th>

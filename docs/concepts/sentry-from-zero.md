@@ -20,7 +20,10 @@ URL that says "send events here"; it identifies the project and is not a passwor
   not found, auth) are not reported.
 - **web** (`apps/web/src/lib/sentry.ts`): the browser fetches `/api/public-config`, which includes the web DSN,
   then starts Sentry. So **no secret or DSN is baked into the build** and one image serves staging and prod.
-  Route errors are reported from the route error screen.
+  Route errors are reported from the route error screen. The SDK (~100 kB) is a lazy chunk named `sentry-*.js`,
+  downloaded only once the config has a DSN. Until then `installEarlyErrorCapture()` (first line of `main.tsx`)
+  listens for `error` and `unhandledrejection` and keeps up to 20 errors (with `captureError` calls) in a queue that
+  is replayed when Sentry is ready, or dropped when there is no DSN.
 - **Release = git SHA.** The images get `SENTRY_RELEASE` (api, worker) and `VITE_RELEASE` (web) set to the
   commit. Sentry then shows "first seen in release abc1234". CI creates that release.
 - **Source maps.** The browser runs minified JavaScript, so a raw stack trace is unreadable. CI uploads the
@@ -70,8 +73,27 @@ sequenceDiagram
 
 ## Self-check
 
-1. What is a DSN, and why is it safe in the browser?
-2. Why does CI upload source maps but the image does not contain them?
-3. What does "release" give you when a bug appears right after a deploy?
-4. Which errors does the API report to Sentry, and which does it not?
-5. What can the `org:ci` token do, and what can it not do?
+<details>
+<summary>1. What is a DSN, and why is it safe in the browser?</summary>
+A URL that says where to send events; it identifies the project and is not a password. It is visible in network traffic by design, and rate limits and allowed domains protect it.
+</details>
+
+<details>
+<summary>2. Why does CI upload source maps but the image does not contain them?</summary>
+Source maps let Sentry turn minified browser stack traces readable. Keeping them out of the image means visitors cannot download them; CI sends them to Sentry with the `org:ci` token.
+</details>
+
+<details>
+<summary>3. What does "release" give you when a bug appears right after a deploy?</summary>
+Events are tagged with the git SHA, so Sentry shows "first seen in release abc1234" and can flag regressions.
+</details>
+
+<details>
+<summary>4. Which errors does the API report to Sentry, and which does it not?</summary>
+Every unexpected 500 (`captureError`). Expected errors such as validation, not found and auth failures are not reported, otherwise the inbox becomes noise.
+</details>
+
+<details>
+<summary>5. What can the <code>org:ci</code> token do, and what can it not do?</summary>
+It can create releases and upload source maps. It cannot read events; you look at issues in the Sentry website.
+</details>

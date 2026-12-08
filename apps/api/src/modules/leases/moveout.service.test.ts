@@ -52,6 +52,8 @@ interface WorldOpts {
   /** Credit and open bills the allocation helper sees inside the end transaction. */
   creditInTx?: string;
   billsInTx?: Array<{ id: string; period_month: string; total_poisha: bigint; paid_poisha: bigint }>;
+  pendingClaims?: number;
+  inFlightIntents?: number;
 }
 
 let lineSeq = 0;
@@ -126,6 +128,9 @@ function makeTx(o: WorldOpts = {}) {
     creditEntry: {
       aggregate: vi.fn().mockResolvedValue({ _sum: { amountPoisha: o.credit ?? null } }),
     },
+    // #53: no pending claims or in-flight SSLCommerz intents unless a test sets them.
+    payment: { count: vi.fn().mockResolvedValue(o.pendingClaims ?? 0) },
+    paymentIntent: { count: vi.fn().mockResolvedValue(o.inFlightIntents ?? 0) },
     bill: {
       findMany: vi.fn().mockResolvedValue(o.bills ?? []),
       create: vi.fn().mockResolvedValue({ id: 'bill-new' }),
@@ -367,6 +372,21 @@ describe('MoveOutService.buildPlan', () => {
     );
     expect(e.code).toBe(ErrorCode.CONFLICT);
     expect(e.message).toMatch(/draft bills of earlier months/);
+  });
+
+  it('#53: 409 while a payment claim is pending or an SSLCommerz intent is in flight', async () => {
+    for (const o of [{ pendingClaims: 1 }, { inFlightIntents: 2 }]) {
+      const { tx } = makeTx(o);
+      const e = await apiError(plan(tx));
+      expect(e.code).toBe(ErrorCode.CONFLICT);
+      expect(e.message).toBe('Resolve pending payment claims and online payments first');
+      expect(tx.payment.count).toHaveBeenCalledWith({
+        where: { orgId: expect.any(String), leaseId: LEASE, status: 'pending_claim' },
+      });
+      expect(tx.paymentIntent.count).toHaveBeenCalledWith({
+        where: { orgId: expect.any(String), leaseId: LEASE, status: 'initiated' },
+      });
+    }
   });
 
   it('creditRefunded = refund - deposit refunded; no warnings by default', async () => {

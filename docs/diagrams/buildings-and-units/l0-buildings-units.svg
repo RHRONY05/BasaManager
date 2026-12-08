@@ -6,7 +6,7 @@
   </defs>
   <rect width="1700" height="800" fill="#ffffff"/>
   <text x="40" y="52" font-size="28" font-weight="700" fill="#1f1f1f">Buildings &amp; units, level 0</text>
-  <text x="40" y="82" font-size="16" fill="#3a3a3a">Property hierarchy: landlords and caretakers manage buildings, floors, units, and recurring utility charge templates under RLS isolation.</text>
+  <text x="40" y="82" font-size="16" fill="#3a3a3a">Landlords manage buildings, units and charge templates; caretakers read the buildings they are assigned to; Postgres RLS isolates every organisation.</text>
   <g font-size="15" fill="#3a3a3a">
     <line x1="1130" y1="36" x2="1190" y2="36" stroke="#1f1f1f" stroke-width="2.4" marker-end="url(#arrow)"/>
     <text x="1202" y="41">call / read</text>
@@ -29,17 +29,17 @@
   <text x="145" y="405" font-size="15" fill="#3a3a3a" text-anchor="middle">web client / PWA</text>
   <text x="145" y="427" font-size="15" fill="#3a3a3a" text-anchor="middle">X-Org-Id header</text>
   <text x="145" y="449" font-size="14" fill="#666666" text-anchor="middle">(caretakers scoped)</text>
-  <text x="382" y="388" font-size="16" fill="#1f1f1f" text-anchor="middle">CRUD buildings &amp; units</text>
-  <text x="382" y="466" font-size="16" fill="#1f1f1f" text-anchor="middle">JSON responses &amp; stats</text>
+  <text x="382" y="388" font-size="16" fill="#1f1f1f" text-anchor="middle">create / edit / archive</text>
+  <text x="382" y="466" font-size="16" fill="#1f1f1f" text-anchor="middle">JSON + unit counts</text>
   <rect x="520" y="240" width="560" height="320" rx="56" fill="#BFE3FD"/>
   <text x="800" y="315" font-size="24" font-weight="700" fill="#1f1f1f" text-anchor="middle">Buildings &amp; Units Service</text>
   <text x="800" y="350" font-size="15" fill="#3a3a3a" text-anchor="middle">enforce org ownership &amp; caretaker building scope</text>
-  <text x="800" y="375" font-size="15" fill="#3a3a3a" text-anchor="middle">manage building address, coordinates &amp; geo map</text>
-  <text x="800" y="400" font-size="15" fill="#3a3a3a" text-anchor="middle">maintain floor, unit number &amp; status (vacant/occupied)</text>
-  <text x="800" y="425" font-size="15" fill="#3a3a3a" text-anchor="middle">configure recurring charge templates (fixed &amp; metered)</text>
-  <text x="800" y="450" font-size="15" fill="#3a3a3a" text-anchor="middle">compute building occupancy &amp; unit counts</text>
-  <text x="800" y="475" font-size="15" fill="#3a3a3a" text-anchor="middle">prevent unit deletion when active lease exists</text>
-  <text x="800" y="500" font-size="15" fill="#3a3a3a" text-anchor="middle">prevent building deletion when units remain</text>
+  <text x="800" y="375" font-size="15" fill="#3a3a3a" text-anchor="middle">keep building address, billing days, late fee, map point</text>
+  <text x="800" y="400" font-size="15" fill="#3a3a3a" text-anchor="middle">keep units: label, floor, type, rent, meter mode</text>
+  <text x="800" y="425" font-size="15" fill="#3a3a3a" text-anchor="middle">store named fixed charges per unit</text>
+  <text x="800" y="450" font-size="15" fill="#3a3a3a" text-anchor="middle">count units, occupied and on-notice</text>
+  <text x="800" y="475" font-size="15" fill="#3a3a3a" text-anchor="middle">archive a unit only with no open lease</text>
+  <text x="800" y="500" font-size="15" fill="#3a3a3a" text-anchor="middle">archive a building only with no open lease</text>
   <rect x="1380" y="340" width="220" height="120" rx="6" fill="#C9F2D6"/>
   <text x="1490" y="380" font-size="18" font-weight="700" fill="#1f1f1f" text-anchor="middle">Downstream Consumers</text>
   <text x="1490" y="410" font-size="14" fill="#3a3a3a" text-anchor="middle">Leasing engine (V7)</text>

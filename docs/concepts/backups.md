@@ -51,7 +51,7 @@ flowchart LR
 - **Restoring into live replaces the database** and needs you to type the environment name.
 - **Roles are not in a `pg_dump` of one database.** `restore.sh` creates them first in the drill; on a new VM
   `deploy.sh` re-applies them from `infra/postgres/server-roles.sql`.
-- **V3 has no application tables yet**, so the first dumps are small; the drill still proves the pipeline.
+- **The dump holds everything in one database**, including uploaded-file records (not the files: Cloudinary keeps those) and the outbox; anything written after the dump (payments, queued mails) is not in it.
 
 ## Where in code
 
@@ -61,8 +61,27 @@ flowchart LR
 
 ## Self-check
 
-1. Why store backups outside the VM?
-2. What can the SAS token do, and what can it not do?
-3. How is a backup "verified" in this project, twice over?
-4. What is lost if you restore last night's dump after a day of changes?
-5. Why is it fine that `backup.sh` needs no Azure CLI on the server?
+<details>
+<summary>1. Why store backups outside the VM?</summary>
+If the VM dies or is deleted, a backup on its disk dies with it. The dump goes to Azure Blob Storage, a different service, so one failure cannot take out both.
+</details>
+
+<details>
+<summary>2. What can the SAS token do, and what can it not do?</summary>
+It is a signature on one container allowing create, write, read and list for 60 days. It cannot touch other containers or accounts, and it stops working when it expires. Because it can write, soft delete (7 days) protects against an overwrite.
+</details>
+
+<details>
+<summary>3. How is a backup "verified" in this project, twice over?</summary>
+The upload script reads the stored size back and compares it, and the weekly restore drill (`weekly.yml`) restores the newest staging dump into a throwaway `postgres:17` with `--exit-on-error`.
+</details>
+
+<details>
+<summary>4. What happens if you restore last night's dump after a day of changes?</summary>
+Everything written since the dump is lost: the restore replaces the database with the state at 03:00. That is why `deploy.sh` also takes a pre-deploy dump before each release.
+</details>
+
+<details>
+<summary>5. Why is it fine that <code>backup.sh</code> needs no Azure CLI on the server?</summary>
+It runs `pg_dump` in the container and uploads with one HTTPS `PUT` using the SAS URL, so only `curl` is needed.
+</details>

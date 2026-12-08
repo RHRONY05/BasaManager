@@ -30,6 +30,7 @@ export function EmailNotVerifiedNotice() {
       ) : (
         <div className="flex flex-col gap-1 items-start">
           <button
+            data-writes
             type="button"
             className="btn btn--secondary"
             onClick={() => resend.mutate()}

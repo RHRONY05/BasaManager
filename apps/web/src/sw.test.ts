@@ -125,4 +125,50 @@ describe('sw same-origin link validation', () => {
     vi.unstubAllGlobals();
     Reflect.deleteProperty(self, '__WB_MANIFEST');
   });
+
+  it('activate prunes precache entries that are not in the current manifest (#57)', async () => {
+    const origin = self.location.origin;
+    const keys = [
+      new Request(`${origin}/assets/app-NEW.js`),
+      new Request(`${origin}/assets/app-OLD.js`),
+      new Request(`${origin}/assets/Page-OLD.js`),
+      new Request(`${origin}/index.html`),
+    ];
+    const del = vi.fn().mockResolvedValue(true);
+    const cache = { keys: vi.fn().mockResolvedValue(keys), delete: del, addAll: vi.fn() };
+    vi.stubGlobal('caches', {
+      open: vi.fn().mockResolvedValue(cache),
+      keys: vi.fn().mockResolvedValue(['bm-precache-v1', 'some-old-cache']),
+      delete: vi.fn().mockResolvedValue(true),
+    });
+    Object.defineProperty(self, '__WB_MANIFEST', {
+      configurable: true,
+      value: [
+        { url: '/assets/app-NEW.js', revision: null },
+        { url: '/index.html', revision: 'abc' },
+      ],
+    });
+
+    const listeners = new Map<string, (ev: unknown) => void>();
+    const addSpy = vi
+      .spyOn(self, 'addEventListener')
+      .mockImplementation((type: string, cb: EventListenerOrEventListenerObject | null) => {
+        if (typeof cb === 'function') listeners.set(type, cb as (ev: unknown) => void);
+      });
+
+    vi.resetModules();
+    await import('./sw');
+
+    const pending: Promise<unknown>[] = [];
+    listeners.get('activate')!({ waitUntil: (p: Promise<unknown>) => pending.push(p) });
+    await Promise.all(pending);
+
+    expect(del.mock.calls.map((c) => new URL((c[0] as Request).url).pathname).sort()).toEqual([
+      '/assets/Page-OLD.js',
+      '/assets/app-OLD.js',
+    ]);
+    addSpy.mockRestore();
+    vi.unstubAllGlobals();
+    Reflect.deleteProperty(self, '__WB_MANIFEST');
+  });
 });

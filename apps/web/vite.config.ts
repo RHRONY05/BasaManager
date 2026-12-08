@@ -58,6 +58,8 @@ export default defineConfig({
         entryFileNames: 'assets/[name]-[hash].js',
         chunkFileNames: 'assets/[name]-[hash].js',
         assetFileNames: 'assets/[name]-[hash].[ext]',
+        // The lazily loaded Sentry SDK gets a stable chunk name, so check-chunks.mjs gives it its own budget by name.
+        manualChunks: (id: string) => (/[\\/]node_modules[\\/]@sentry[\\/]/.test(id) ? 'sentry' : undefined),
       },
     },
   },

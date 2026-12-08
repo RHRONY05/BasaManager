@@ -140,6 +140,7 @@ export default function RequestDetailPage() {
           <div className="flex flex-col sm:flex-row gap-2">
             {canClose && (
               <button
+                data-writes
                 type="button"
                 disabled={transitionMutation.isPending}
                 aria-busy={transitionMutation.isPending}
@@ -152,6 +153,7 @@ export default function RequestDetailPage() {
             )}
             {canReopen && (
               <button
+                data-writes
                 type="button"
                 disabled={transitionMutation.isPending}
                 aria-busy={transitionMutation.isPending}

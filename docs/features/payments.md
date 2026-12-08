@@ -27,7 +27,7 @@ Caretakers and landlords review pending claims in their payments queue (`apps/we
 2. Allocates money across bills following **Rule 5** (oldest unpaid bill filled first, remaining balance overflowing to the next).
 3. If payment exceeds all outstanding dues, the surplus is preserved as a credit ledger entry (`credit_entries`), which automatically offsets subsequent bills.
 4. Atomically increments the organisation's gapless receipt sequence (`BM-<year>-<seq 6 digits>`) via an UPSERT on `receipt_counters`.
-5. Emits a `payment.confirmed` event to the transactional outbox (`outbox_messages`).
+5. Emits a `payment.confirmed` event to the transactional outbox (`outbox`).
 
 If a payment was recorded erroneously, landlords can void it (`POST /api/payments/:id/void`) with a mandatory explanation. Under **Rule 6**, voiding deletes the payment allocations, reverses any credit created, reopens affected bills to unpaid or partially paid, and marks the receipt as VOID—without violating the immutable database audit trail.
 
@@ -259,6 +259,7 @@ sequenceDiagram
 - **MIME Type Spoofing**: An executable renamed to `.jpg` is detected via file magic byte inspection and rejected with `415 Unsupported Media Type`.
 - **Oversized Proof Photo**: Files larger than 5 MB are rejected with `413 Payload Too Large` without storing bytes to disk.
 - **Voiding After Credit Was Used**: Handled by Rule 6. If an overpayment credit of ৳2,000 was already applied to pay a subsequent month's bill, voiding the originating payment un-applies that credit, returning the subsequent month's bill to unpaid status.
+- **Money around move-out (#53)**: a lease cannot be ended while a claim is `pending_claim` or an SSLCommerz intent is `initiated` (409 "Resolve pending payment claims and online payments first"). After the end, `assertLeaseAcceptsPayment` (in `allocation.ts`, called under the lease lock by `recordPayment` and `confirmPayment`) refuses any payment on an `ended` lease and anything above the open dues of an `ended_with_dues` lease (409, nothing written). The SSLCommerz confirmation uses the same rule (`paymentBlockedReason`): instead of crediting the money it marks the intent `flagged`, writes a `payment.flagged` outbox row (landlord only, locked in-app + email: "Online payment received after move-out — refund it in SSLCommerz", link to the lease) and logs a warning; a `flagged` intent is final: a later IPN is not validated and nothing is written, even after the dues grow. Tests: `apps/api/test/move-out/goal5-payments-after-end.int.test.ts`, `goal5-ipn-flagged.int.test.ts`.
 - **SSLCommerz Amount / Currency Mismatch**: If an attacker attempts to spoof an IPN with an amount or currency that diverges from the recorded intent, the validation check flags the intent as `flagged` and prevents any allocation or receipt issuance.
 - **Foreign or Invalid IPN `val_id`**: If an IPN carries a forged, garbage, or foreign `val_id` (where the gateway returns `INVALID_TRANSACTION` or a `tran_id` that does not match our payment intent), the IPN is ignored (`status: 'ignored'`) and the intent remains `initiated` so legitimate payments and the background reconciliation job are never prematurely aborted or compromised.
 - **Both VALID and VALIDATED Accepted**: Both `VALID` (first validation) and `VALIDATED` (gateway re-query) are accepted by IPN and recheck routines as confirmed transactions.
@@ -320,7 +321,7 @@ sequenceDiagram
    - Switch back to the tenant window and refresh the bill detail page.
    - View the payment listed in the history table and click **Download receipt**.
 5. **Break it exercise**:
-   - In `apps/api/src/modules/payments/payments.service.ts`, comment out the lease row lock `await tx.$executeRaw` in `confirmPayment`.
+   - In `apps/api/src/modules/payments/payments.service.ts`, comment out the lease row lock (`SELECT id FROM leases ... FOR UPDATE`, a `tx.$queryRaw`) in `confirmPayment`.
    - Run `pnpm test:int apps/api/test/payments/payments.int.test.ts`.
    - Observe how concurrent confirmations can lead to race conditions under load. Revert the change.
 
@@ -333,7 +334,7 @@ Financial history must remain immutable for landlord accounting and dispute reso
 
 <details>
 <summary>2. How are gapless receipt numbers guaranteed under concurrent payments?</summary>
-By executing an atomic <code>INSERT ... ON CONFLICT (org_id, year) DO UPDATE SET next_seq = receipt_counters.next_seq + 1 RETURNING next_seq - 1</code> inside the payment transaction.
+By executing an atomic <code>INSERT INTO receipt_counters ... ON CONFLICT (org_id, year) DO UPDATE SET last_seq = receipt_counters.last_seq + 1 RETURNING last_seq</code> inside the payment transaction.
 </details>
 
 <details>

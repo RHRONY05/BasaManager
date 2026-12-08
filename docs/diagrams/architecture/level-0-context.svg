@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 760" width="1500" height="760" font-family="'Segoe UI', Inter, Helvetica, Arial, sans-serif">
+  <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f1f1f"/></marker></defs>
+  <rect width="1500" height="760" fill="#ffffff"/>
+  <text x="40" y="52" font-size="28" font-weight="700" fill="#1f1f1f">BasaManager, level 0: people, the app and the outside services</text>
+  <text x="40" y="82" font-size="16" fill="#3a3a3a">Four kinds of people use one web app (a PWA). The app keeps its data in its own Postgres and calls eight outside services.</text>
+  <g font-size="15" fill="#3a3a3a">
+    <line x1="1000" y1="36" x2="1060" y2="36" stroke="#1f1f1f" stroke-width="2.4" marker-end="url(#arrow)"/><text x="1072" y="41">call / read</text>
+    <rect x="1220" y="24" width="26" height="18" rx="3" fill="#FEC8C3"/><text x="1256" y="39">people / outside</text>
+    <rect x="1220" y="53" width="26" height="18" rx="7" fill="#BFE3FD"/><text x="1256" y="67">our system</text>
+    <circle cx="1353" cy="62" r="9" fill="#E3CCFD"/><text x="1376" y="67">data store</text>
+  </g>
+  <g fill="none" stroke="#1f1f1f" stroke-width="2.4">
+    <path d="M250,185 H290"/>
+    <path d="M250,305 H290"/>
+    <path d="M250,425 H290"/>
+    <path d="M250,545 H290"/>
+    <path d="M290,185 V545"/>
+    <path d="M290,385 H440" marker-end="url(#arrow)"/>
+    <path d="M1060,385 H1110"/>
+    <path d="M1110,157 V633"/>
+    <path d="M1110,157 H1158" marker-end="url(#arrow)"/>
+    <path d="M1110,225 H1158" marker-end="url(#arrow)"/>
+    <path d="M1110,293 H1158" marker-end="url(#arrow)"/>
+    <path d="M1110,361 H1158" marker-end="url(#arrow)"/>
+    <path d="M1110,429 H1158" marker-end="url(#arrow)"/>
+    <path d="M1110,497 H1158" marker-end="url(#arrow)"/>
+    <path d="M1110,565 H1158" marker-end="url(#arrow)"/>
+    <path d="M1110,633 H1158" marker-end="url(#arrow)"/>
+  </g>
+  <rect x="40" y="150" width="210" height="70" rx="6" fill="#FEC8C3"/>
+  <text x="145" y="180" font-size="19" font-weight="700" fill="#1f1f1f" text-anchor="middle">Landlord</text>
+  <text x="145" y="203" font-size="14" fill="#3a3a3a" text-anchor="middle">owns one organisation</text>
+  <rect x="40" y="270" width="210" height="70" rx="6" fill="#FEC8C3"/>
+  <text x="145" y="300" font-size="19" font-weight="700" fill="#1f1f1f" text-anchor="middle">Caretaker</text>
+  <text x="145" y="323" font-size="14" fill="#3a3a3a" text-anchor="middle">assigned buildings only</text>
+  <rect x="40" y="390" width="210" height="70" rx="6" fill="#FEC8C3"/>
+  <text x="145" y="420" font-size="19" font-weight="700" fill="#1f1f1f" text-anchor="middle">Tenant</text>
+  <text x="145" y="443" font-size="14" fill="#3a3a3a" text-anchor="middle">own lease only</text>
+  <rect x="40" y="510" width="210" height="70" rx="6" fill="#FEC8C3"/>
+  <text x="145" y="540" font-size="19" font-weight="700" fill="#1f1f1f" text-anchor="middle">Platform admin</text>
+  <text x="145" y="563" font-size="14" fill="#3a3a3a" text-anchor="middle">suspends, reads health</text>
+  <rect x="440" y="250" width="620" height="270" rx="20" fill="#BFE3FD"/>
+  <text x="750" y="300" font-size="26" font-weight="700" fill="#1f1f1f" text-anchor="middle">BasaManager</text>
+  <text x="750" y="332" font-size="16" fill="#3a3a3a" text-anchor="middle">web app (React PWA) + API + worker</text>
+  <text x="750" y="358" font-size="15" fill="#3a3a3a" text-anchor="middle">buildings, leases, monthly bills, payments, receipts,</text>
+  <text x="750" y="380" font-size="15" fill="#3a3a3a" text-anchor="middle">maintenance, notices, documents, reports</text>
+  <circle cx="650" cy="448" r="42" fill="#E3CCFD"/><text x="650" y="446" font-size="15" font-weight="700" fill="#1f1f1f" text-anchor="middle">Postgres</text><text x="650" y="464" font-size="12" fill="#3a3a3a" text-anchor="middle">RLS by org</text>
+  <circle cx="850" cy="448" r="42" fill="#E3CCFD"/><text x="850" y="446" font-size="15" font-weight="700" fill="#1f1f1f" text-anchor="middle">Redis</text><text x="850" y="464" font-size="12" fill="#3a3a3a" text-anchor="middle">locks, limits</text>
+  <rect x="1160" y="130" width="300" height="54" rx="6" fill="#FEC8C3"/>
+  <text x="1310" y="154" font-size="17" font-weight="700" fill="#1f1f1f" text-anchor="middle">Google sign-in</text>
+  <text x="1310" y="174" font-size="13" fill="#3a3a3a" text-anchor="middle">OAuth, PKCE</text>
+  <rect x="1160" y="198" width="300" height="54" rx="6" fill="#FEC8C3"/>
+  <text x="1310" y="222" font-size="17" font-weight="700" fill="#1f1f1f" text-anchor="middle">SSLCommerz</text>
+  <text x="1310" y="242" font-size="13" fill="#3a3a3a" text-anchor="middle">sandbox payments</text>
+  <rect x="1160" y="266" width="300" height="54" rx="6" fill="#FEC8C3"/>
+  <text x="1310" y="290" font-size="17" font-weight="700" fill="#1f1f1f" text-anchor="middle">Cloudinary</text>
+  <text x="1310" y="310" font-size="13" fill="#3a3a3a" text-anchor="middle">private files</text>
+  <rect x="1160" y="334" width="300" height="54" rx="6" fill="#FEC8C3"/>
+  <text x="1310" y="358" font-size="17" font-weight="700" fill="#1f1f1f" text-anchor="middle">Resend</text>
+  <text x="1310" y="378" font-size="13" fill="#3a3a3a" text-anchor="middle">email over SMTP</text>
+  <rect x="1160" y="402" width="300" height="54" rx="6" fill="#FEC8C3"/>
+  <text x="1310" y="426" font-size="17" font-weight="700" fill="#1f1f1f" text-anchor="middle">Web Push services</text>
+  <text x="1310" y="446" font-size="13" fill="#3a3a3a" text-anchor="middle">lock-screen alerts</text>
+  <rect x="1160" y="470" width="300" height="54" rx="6" fill="#FEC8C3"/>
+  <text x="1310" y="494" font-size="17" font-weight="700" fill="#1f1f1f" text-anchor="middle">Sentry</text>
+  <text x="1310" y="514" font-size="13" fill="#3a3a3a" text-anchor="middle">errors, releases</text>
+  <rect x="1160" y="538" width="300" height="54" rx="6" fill="#FEC8C3"/>
+  <text x="1310" y="562" font-size="17" font-weight="700" fill="#1f1f1f" text-anchor="middle">Azure Blob</text>
+  <text x="1310" y="582" font-size="13" fill="#3a3a3a" text-anchor="middle">nightly backups</text>
+  <rect x="1160" y="606" width="300" height="54" rx="6" fill="#FEC8C3"/>
+  <text x="1310" y="630" font-size="17" font-weight="700" fill="#1f1f1f" text-anchor="middle">OpenStreetMap</text>
+  <text x="1310" y="650" font-size="13" fill="#3a3a3a" text-anchor="middle">map tiles</text>
+  <text x="750" y="700" font-size="15" fill="#3a3a3a" text-anchor="middle">Everything runs on one Azure VM behind Caddy; level 1 (Architecture) opens the box.</text>
+</svg>

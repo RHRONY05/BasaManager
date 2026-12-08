@@ -71,6 +71,7 @@ export default function NotificationsPage() {
         </div>
 
         <button
+          data-writes
           type="button"
           onClick={handleMarkAllRead}
           disabled={!hasUnread || markAllRead.isPending}
@@ -115,6 +116,7 @@ export default function NotificationsPage() {
               const isUnread = item.readAt === null;
               return (
                 <button
+                  data-writes
                   key={item.id}
                   type="button"
                   data-allow-wrap

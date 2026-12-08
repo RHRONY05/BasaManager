@@ -13,16 +13,17 @@ built that way. If a page and the code ever disagree, the code is right and the 
 
 ## Where the project is today
 
-Task V1 (monorepo, tooling, CI, docs skeleton) is the only thing built. The app has no features yet: an API
-that answers `/api/health`, `/api/ready` and `/api/public-config`, a worker that boots and logs, a web shell
-with role layouts and placeholder pages, and the test and CI machinery every later task uses. So:
+All features are built, tested and documented (tasks V0 to V16, with V17 completing these docs): accounts and
+sign-in, organisations and staff, buildings and units, leases and tenants, monthly billing, payments (online and
+manual), receipts and statements, maintenance, notices, documents, notifications, dashboards and admin,
+move-out and account deletion, plus the security and operations hardening. Every page describes the code on
+`main`. The pages are:
 
-- **Written now:** this page, [Repo map](/overview/repo-map), [Request lifecycle](/overview/request-lifecycle),
-  [Testing strategy](/concepts/testing-strategy), [Environments](/concepts/environments),
-  [Logging](/concepts/logging), [ADR-001 Monorepo](/decisions/ADR-001-monorepo), the
-  [Learning path](/learning-path), and the [Reference](/reference/) pages.
-- **Stubs:** every other page already exists with its final headings and says which task writes it
-  ("Written in task V5"). A stub is a promise, not content.
+- **Overview:** [System context](/overview/system-context), [Architecture](/overview/architecture),
+  [Request lifecycle](/overview/request-lifecycle), [Repo map](/overview/repo-map), [Data map](/overview/data-map),
+  [Glossary](/overview/glossary).
+- **[Features](/features/)** (14 pages) and **[Concepts](/concepts/)** (26 pages).
+- **[Operations](/operations/)** runbooks, **[Decisions](/decisions/)** (14 ADRs) and **[Reference](/reference/)**.
 
 ## How the docs are organised
 
@@ -51,7 +52,7 @@ the block. That is the point of the exercise.
 
 ## Start here
 
-Follow the [Learning path](/learning-path). Its first steps are the pages that exist today.
+Follow the [Learning path](/learning-path). Its first three steps take about an hour and give you the whole picture.
 
 ## Rules for these docs
 

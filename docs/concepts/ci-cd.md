@@ -16,9 +16,13 @@ following a checklist; if a warning light comes on, the plane goes back to the g
 
 ### Two workflows
 
-**`ci.yml` (every pull request and every push to `main`)** runs six jobs: `lint-typecheck`, `unit`,
-`integration` (real Postgres, Redis, Mailpit), `e2e` (Playwright, desktop and mobile), `docs` and `security`
-(`pnpm audit`, gitleaks, CodeQL). Branch protection on `main` requires all six.
+**`ci.yml` (every pull request and every push to `main`)** runs `lint-typecheck`, `unit`, `integration` (real
+Postgres, Redis, Mailpit), `e2e-shard` (the Playwright suite, desktop and mobile, split over three runners with
+`--shard=1/3`, `2/3`, `3/3`; the full run took about 37 minutes on one), `e2e` (a small job that passes only if every
+shard passed and merges their reports; **this** is the name branch protection requires, so it never changes when the
+shard count does), `images` (builds the api and worker images and runs `prisma migrate deploy` inside the api image
+as the unprivileged user), `docs` and `security` (`pnpm audit`, gitleaks, CodeQL). Branch protection on `main`
+requires them. `weekly.yml` (Sunday 22:00 UTC) runs the restore drill and a full `pnpm audit --audit-level high`.
 
 **`deploy.yml`** has these jobs, in order:
 
@@ -60,7 +64,7 @@ Every environment secret lives in a GitHub Environment (`staging`, `production`)
 
 ```mermaid
 flowchart LR
-  PR[Pull request] --> CI[ci.yml: 6 checks]
+  PR[Pull request] --> CI[ci.yml: lint, unit, integration, e2e x3 shards, images, docs, security]
   CI --> M[merge to main]
   M --> B[build 4 images to GHCR]
   B --> S[Sentry release + source maps]
@@ -91,8 +95,32 @@ flowchart LR
 
 ## Self-check
 
-1. Which event deploys staging and which deploys production?
-2. Why does the smoke test compare the SHA from `/api/health` rather than only checking for a 200?
-3. Why can rolling back the images be safe even after a migration ran?
-4. How do secrets get from GitHub to the VM, and where could one leak? (Name two places they must not appear.)
-5. What does the production gate protect against?
+<details>
+<summary>1. Which event deploys staging and which deploys production?</summary>
+A push to `main` deploys staging; a tag `v*` deploys production (after the gate).
+</details>
+
+<details>
+<summary>2. Why does the smoke test compare the SHA from <code>/api/health</code> rather than only checking for a 200?</summary>
+A 200 could come from the old version still running. The SHA proves the new build is the one answering.
+</details>
+
+<details>
+<summary>3. Why can rolling back the images be safe even after a migration ran?</summary>
+Migrations are expand-then-contract: a release only adds columns and tables, so the older image still works against the newer schema.
+</details>
+
+<details>
+<summary>4. How do secrets get from GitHub to the VM, and where could one leak?</summary>
+Environment secrets are rendered into an env file and sent over SSH, written with mode 600. They must not appear in logs or in the repo.
+</details>
+
+<details>
+<summary>5. What does the production gate protect against?</summary>
+Tagging a commit that has not run on staging: the tag's commit must equal what staging reports at `/api/health`.
+</details>
+
+<details>
+<summary>6. What happens if one e2e shard fails?</summary>
+The `e2e` aggregating job (the required check) fails, so the pull request cannot merge, and the job merges the shard blobs into one HTML report for debugging.
+</details>
