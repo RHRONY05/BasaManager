@@ -123,6 +123,7 @@ export default withMermaid(
             { text: 'Repo map', link: '/overview/repo-map' },
             { text: 'Data map', link: '/overview/data-map' },
             { text: 'Glossary', link: '/overview/glossary' },
+            { text: 'Revision guide', link: '/revision-guide' },
           ],
         },
         {
