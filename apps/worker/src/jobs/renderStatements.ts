@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import puppeteer, { type Browser } from 'puppeteer';
+import { pdfLaunchOptions } from '../pdf/launchOptions.js';
 import { z } from 'zod';
 import { uuidSchema } from '@bm/shared/api/common';
 import { calendarDateSchema } from '@bm/shared/api/reports';
@@ -602,10 +603,7 @@ export async function runRenderStatements(
           pdfBuffer = await deps.renderPdf(prepared.html);
         } else {
           if (!browser) {
-            browser = await puppeteer.launch({
-              headless: true,
-              args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
-            });
+            browser = await puppeteer.launch(pdfLaunchOptions());
           }
           pdfBuffer = await pdfService.renderHtmlToPdf(prepared.html, browser);
         }

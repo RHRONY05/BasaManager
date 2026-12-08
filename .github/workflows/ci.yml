@@ -215,6 +215,8 @@ jobs:
         run: docker build -f infra/docker/api.Dockerfile -t bm-api:ci . 2>&1 | tee build-api.log
       - name: Build the worker image
         run: docker build -f infra/docker/worker.Dockerfile -t bm-worker:ci .
+      - name: The worker image can render a PDF (Chromium + Bengali font, as the non-root user)
+        run: bash infra/scripts/worker-pdf-smoke.sh bm-worker:ci
       - name: Prisma must have found OpenSSL while building
         run: "! grep -q 'failed to detect the libssl/openssl version' build-api.log"
       - name: Create DB roles (same script as the local compose)

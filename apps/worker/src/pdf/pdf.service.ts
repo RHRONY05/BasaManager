@@ -1,4 +1,5 @@
 import puppeteer, { type Browser } from 'puppeteer';
+import { pdfLaunchOptions } from './launchOptions.js';
 import crypto from 'node:crypto';
 import type { Db, TenantCtx } from '@bm/api/config/db';
 import { storage } from '@bm/api/config/storage/index';
@@ -17,12 +18,7 @@ export class PdfService {
    * Renders HTML content into an A4 PDF Buffer using headless Chrome.
    */
   async renderHtmlToPdf(html: string, externalBrowser?: Browser): Promise<Buffer> {
-    const browser =
-      externalBrowser ??
-      (await puppeteer.launch({
-        headless: true,
-        args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
-      }));
+    const browser = externalBrowser ?? (await puppeteer.launch(pdfLaunchOptions()));
 
     try {
       const page = await browser.newPage();
