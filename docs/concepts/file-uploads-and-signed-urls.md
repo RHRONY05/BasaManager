@@ -67,6 +67,7 @@ Two implementations exist:
 2. **Magic-byte sniffing (`detectMime`)**: Blocks `MZ` (`0x4d 0x5a`) executables immediately and inspects binary signatures with `file-type`, permitting only JPEG, PNG, WebP, and PDF (`415 UNSUPPORTED_MEDIA_TYPE` otherwise).
 3. **Kind-specific MIME rules**: For `kind === 'document'`, `ALLOWED_DOCUMENT_MIMES` restricts uploads further to `application/pdf`, `image/jpeg`, and `image/png` (WebP is rejected). If the client sent a `declaredMime`, it must match the sniffed MIME (`image/jpg` normalizes to `image/jpeg`).
 4. **EXIF stripping & resizing (`processImage`)**: Images run through `sharp`: auto-rotated (`.rotate()`), resized to fit within `2000×2000` px without enlargement, re-encoded (stripping all EXIF GPS/camera metadata), and paired with a `400×400` px thumbnail. PDFs are stored as `resource_type: 'raw'` without raster alteration.
+   Since V16 the decoder is bounded: `sharp` runs with `limitInputPixels: 40_000_000` (`MAX_INPUT_PIXELS`) and `sequentialRead`, a header check refuses an oversize image before decoding (a small PNG can decode to hundreds of megapixels, a "decompression bomb"), `sharp.concurrency(1)` plus `withImageLock` allow one image job at a time per process, and every job times out after 20 seconds (`IMAGE_JOB_TIMEOUT_SECONDS`) so a stuck job cannot block all uploads.
 
 ### 3. File Metadata & Document Isolation (`files` and `documents` Tables)
 

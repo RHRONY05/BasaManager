@@ -90,11 +90,38 @@ sequenceDiagram
   API-->>U: 200 PDF binary stream
 ```
 
+### 6.2 Failure path: the PDF render fails or the payment is voided mid-render
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant W as renderReceiptsJob
+  participant DB as PostgreSQL
+  participant P as PdfService
+  participant U as Tenant
+  participant API as Express API
+
+  W->>DB: SELECT receipts WHERE file_id IS NULL (up to 20)
+  W->>P: generateAndStoreReceiptPdf(receiptId)
+  alt Puppeteer or storage throws
+    P--xW: error
+    W->>W: log 'Failed to render receipt PDF', go on with the next receipt
+    Note over DB: receipts.file_id stays NULL, so the next minute's run tries again
+    U->>API: GET /api/receipts/:id/download
+    API-->>U: 202 { status: 'rendering' }
+  else payment voided while rendering
+    P->>DB: UPDATE receipts SET file_id = new file WHERE file_id IS NULL AND status = the status read at the start
+    DB-->>P: 0 rows
+    P->>DB: soft-delete the new files row (deleted_at)
+    Note over DB: the void version is rendered by the next run
+  end
+```
+
 ## 7. Code walk
 
 - `packages/shared/src/api/payments.ts`: Schemas for `receiptResponseSchema` and `receiptDownloadResponseSchema`.
 - `apps/api/src/modules/payments/payments.service.ts`:
-  - `confirmPayment` & `recordPayment`: Calculates year via `new Date(clock.now()).getUTCFullYear()`, executes atomic counter UPSERT, formats `BM-<year>-<paddedSeq>`, and creates receipt row.
+  - `confirmPayment` & `recordPayment`: Takes the year from the Dhaka calendar date (`getDhakaDateString`, in `allocation.ts`), executes the atomic counter UPSERT, formats `BM-<year>-<paddedSeq>`, and creates receipt row.
   - `getReceiptDownload`: Enforces role-based access control (tenant lease check, caretaker building check), returns `202 { status: 'rendering' }` if `fileId` is missing, or calls `storage.getSignedUrl` to return a 5-minute signed URL.
 - `apps/worker/src/pdf/receipt.template.ts`: Pure HTML/CSS template formatted for A4 print with tenant info, payment details, itemized allocations table, and conditional VOID watermark.
 - `apps/worker/src/pdf/pdf.service.ts`: Launches headless Chrome with sandbox flags, converts template HTML into a PDF buffer, stores it as `kind: 'receipt_pdf'`, and links `receipt.fileId`.
@@ -118,9 +145,9 @@ sequenceDiagram
 ## 10. Edge cases & failure modes
 
 - **Concurrent Counter Increments**: PostgreSQL's `ON CONFLICT (org_id, year) DO UPDATE` acquires an exclusive row lock on the counter row for that org and year. Concurrent requests queue cleanly without race conditions.
-- **Year Roll-Over**: On January 1st, a new row is created for the new calendar year, resetting the sequence counter to `000001` for the new year.
+- **Year Roll-Over**: On January 1st in Asia/Dhaka (not UTC), a new row is created for the new calendar year, resetting the sequence counter to `000001` for the new year.
 - **Worker PDF Generation Delay**: If a user immediately clicks download before the worker completes rendering, the API returns `202 { status: 'rendering' }`, prompting the client to poll or listen for completion.
-- **Signature Expiry**: Signed download links expire after 300 seconds. Replay after 5 minutes returns `403 Forbidden`.
+- **Signature Expiry**: Signed download links expire after 300 seconds. Replay after 5 minutes returns `403 Forbidden` ("Signed URL expired"); a changed signature gives `403` ("Invalid signature").
 
 ## 11. Security
 
@@ -196,10 +223,20 @@ Puppeteer uses headless Chromium, which consumes substantial CPU and memory (50-
 
 <details>
 <summary>5. How does the system ensure voided receipts are never mistaken for valid proof of payment?</summary>
-The PDF template conditionally checks if the payment status is voided and renders a large, 45-degree rotated semi-transparent red "VOID" watermark across the center of the A4 page.
+The PDF template conditionally checks if the receipt status is void and renders a large, 30-degree rotated semi-transparent red "VOID" watermark across the center of the A4 page.
 </details>
 
 <details>
 <summary>6. How does the API authenticate receipt downloads?</summary>
 The endpoint <code>GET /receipts/:id/download</code> checks the user session and tenancy boundaries. It then generates a temporary signed URL valid for only 300 seconds (5 minutes), preventing unauthorized direct access.
+</details>
+
+<details>
+<summary>7. What happens if the worker crashes or Chromium fails while rendering one receipt?</summary>
+The error is logged and the job moves on to the next receipt. The failed receipt keeps <code>file_id = NULL</code>, so the next minute's run picks it up again, and meanwhile the download endpoint answers <code>202 { status: 'rendering' }</code>. No state needs repairing because "no file yet" is the queue. Test: "worker renderReceiptsJob renders real receipt PDF and VOID copy after void" in <code>apps/api/test/payments/payments.int.test.ts</code>.
+</details>
+
+<details>
+<summary>8. What happens if two payments are confirmed in the same instant and the second one's receipt insert fails?</summary>
+The whole transaction of the failing payment rolls back, including its counter increment, so no number is burned and there is no gap. The other payment keeps its own number. Tests: "20 concurrent payments in one org get gapless receipt numbers 000001..000020" and "rolls everything back when the receipt insert fails (no payment, allocation, credit or counter)".
 </details>

@@ -119,12 +119,12 @@ The same idea is used by `pnpm db:docs` (`scripts/db-docs.mjs`): it builds a scr
 migrations, documents it as `bm_readonly`, and drops it, so the generated schema docs describe the committed
 migrations and never leftover dev data. The commands that touch the schema, and which database each one uses:
 
-| Command           | Database                                                      |
-| ----------------- | ------------------------------------------------------------- |
-| `pnpm db:migrate` | the one behind `DATABASE_OWNER_URL` (`prisma migrate deploy`) |
-| `pnpm db:seed`    | the one behind `DATABASE_URL`, as `bm_app` (dev/staging only) |
-| `pnpm test:int`   | a fresh database per run, dropped after                       |
-| `pnpm db:docs`    | a scratch database on the test Postgres, dropped after        |
+| Command           | Database                                                                                                                                                                                                     |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `pnpm db:migrate` | the one behind `DATABASE_OWNER_URL` (`prisma migrate deploy`)                                                                                                                                                |
+| `pnpm db:seed`    | the one behind `DATABASE_URL`, as `bm_app` (dev/staging only); additive and idempotent since V16: it creates what is missing and never updates or deletes, so re-running on a half-seeded org fills the gaps |
+| `pnpm test:int`   | a fresh database per run, dropped after                                                                                                                                                                      |
+| `pnpm db:docs`    | a scratch database on the test Postgres, dropped after                                                                                                                                                       |
 
 ### Staging and production (V3)
 

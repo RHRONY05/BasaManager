@@ -44,9 +44,13 @@ app stops it, and the findings of the last review with their status.
 
 ## Diagram
 
-The request path with each guard in order (rate limit, CSRF, auth, membership, role, verified email, Zod,
-service checks, RLS) is drawn in [Authorization](./authorization.md) and
-[Authentication & sessions](./authentication-and-sessions.md); this page is the checklist over them.
+![Security checklist: the locks a request passes, in order](../diagrams/security-checklist/l1-security-layers.svg)
+
+Read it left to right. Every yellow box is a guard that can refuse the request with the status shown under
+it; the first refusal ends the request. Postgres is the last lock: even a bug above it cannot read another
+organisation's rows or write columns the API has no grant for. The same guards in more detail are in
+[Authorization](./authorization.md) and [Authentication & sessions](./authentication-and-sessions.md); this
+page is the checklist over them.
 
 ## Gotchas
 
