@@ -98,8 +98,27 @@ Cloudflare address, so the API sees the real visitor IP either way.
 
 ## Self-check
 
-1. What is the difference between an image and a container?
-2. The `deploy` user has no `sudo`. Why is that still not a security boundary, and what three things really limit a leaked pipeline key?
-3. Why are `staging.` and `docs.` not proxied by Cloudflare while production is?
-4. Postgres is "private". What makes it so, and what single mistake in the Compose file would undo it?
-5. Where does the HTTPS certificate for `staging.basamanager.rhrony05.me` come from, and who renews it?
+<details>
+<summary>1. What is the difference between an image and a container?</summary>
+An image is the packaged, read-only recipe (code plus runtime); a container is a running instance of it. Many containers can start from one image.
+</details>
+
+<details>
+<summary>2. The <code>deploy</code> user has no <code>sudo</code>. Why is that still not a security boundary, and what three things really limit a leaked pipeline key?</summary>
+Docker group membership is root-equivalent (`docker run -v /:/host`). What limits a leaked key: it is a separate key that opens only the `deploy` user, GitHub environment rules decide which branches and tags can read it, and the Azure firewall plus `fail2ban` limit who can try to log in.
+</details>
+
+<details>
+<summary>3. Why are <code>staging.</code> and <code>docs.</code> not proxied by Cloudflare while production is?</summary>
+Cloudflare's free certificate covers `rhrony05.me` and `*.rhrony05.me` but not names two levels deep, so those hosts are DNS-only and use Caddy's Let's Encrypt certificate.
+</details>
+
+<details>
+<summary>4. Postgres is "private". What makes it so, and what single mistake in the Compose file would undo it?</summary>
+Only Caddy publishes ports; Postgres and Redis are reachable only from containers on the Compose network. A stray `ports:` on Postgres would expose it, because published ports bypass `ufw`.
+</details>
+
+<details>
+<summary>5. Where does the HTTPS certificate for <code>staging.basamanager.rhrony05.me</code> come from, and who renews it?</summary>
+Caddy obtains it from Let's Encrypt by answering a challenge on port 80 and renews it automatically before expiry.
+</details>

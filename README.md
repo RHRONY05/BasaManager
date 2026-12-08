@@ -1,263 +1,142 @@
-<div align="center">
-  <h1>🏢 BasaManager (বাসা ম্যানেজার)</h1>
-  <p><strong>Multi-tenant apartment management web app (PWA) for Bangladeshi landlords, caretakers, and tenants.</strong></p>
-  <p>
-    Automated monthly bills, submeter electricity tracking, SSLCommerz sandbox payments, gapless PDF receipts, and real-time lease ledgers.
-  </p>
-  <p>
-    <a href="https://staging.basamanager.rhrony05.me"><strong>🌐 Live Staging (staging.basamanager.rhrony05.me)</strong></a>
-    &nbsp;•&nbsp;
-    <a href="https://basamanager.rhrony05.me">Production (basamanager.rhrony05.me)</a>
-    &nbsp;•&nbsp;
-    <a href="https://docs.basamanager.rhrony05.me">Documentation (docs.basamanager.rhrony05.me)</a>
-  </p>
+# BasaManager (বাসা ম্যানেজার)
 
-  <p>
-    <a href="https://react.dev/"><img src="https://img.shields.io/badge/React-19.3-blue?style=flat-square&logo=react" alt="React 19" /></a>
-    <a href="https://vite.dev/"><img src="https://img.shields.io/badge/Vite-8.3-646CFF?style=flat-square&logo=vite" alt="Vite 8" /></a>
-    <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-22_LTS-green?style=flat-square&logo=node.js" alt="Node 22 LTS" /></a>
-    <a href="https://expressjs.com/"><img src="https://img.shields.io/badge/Express-5.3-black?style=flat-square&logo=express" alt="Express 5" /></a>
-    <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-5.9-blue?style=flat-square&logo=typescript" alt="TypeScript 5.9" /></a>
-    <a href="https://www.postgresql.org/"><img src="https://img.shields.io/badge/PostgreSQL-17_%26_RLS-336791?style=flat-square&logo=postgresql" alt="PostgreSQL 17" /></a>
-    <a href="https://www.prisma.io/"><img src="https://img.shields.io/badge/Prisma-7.10-2D3748?style=flat-square&logo=prisma" alt="Prisma 7" /></a>
-    <a href="https://tailwindcss.com/"><img src="https://img.shields.io/badge/Tailwind_CSS-v4-38bdf8?style=flat-square&logo=tailwindcss" alt="Tailwind CSS v4" /></a>
-    <a href="https://sslcommerz.com/"><img src="https://img.shields.io/badge/SSLCommerz-Sandbox-red?style=flat-square" alt="SSLCommerz" /></a>
-    <a href="https://github.com/RHRONY05/BasaManager/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/RHRONY05/BasaManager/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" /></a>
-    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square" alt="License: MIT" /></a>
-  </p>
-</div>
+A multi-tenant apartment management web app (installable PWA) for Bangladeshi landlords, their caretakers and
+their tenants.
 
----
+Landlords run buildings, units and leases. Every month the app builds each tenant's bill (rent, fixed charges,
+metered electricity, prorated, with late fees), collects payment online through SSLCommerz (sandbox) or by
+confirmed cash and bKash claims, issues numbered PDF receipts, tracks maintenance requests live, posts building
+notices, stores tenant documents privately, and reports what was billed, collected and still due. Money is
+always an integer number of poisha (100 poisha = 1 taka), and the timezone is Asia/Dhaka.
 
-## 🗺️ System Architecture & Deployment Topology
+- Staging: <https://staging.basamanager.rhrony05.me>
+- Production: <https://basamanager.rhrony05.me>
+- Documentation: <https://docs.basamanager.rhrony05.me>
 
-<div align="center">
-  <img src="docs/diagrams/architecture/level-1-system.svg" alt="BasaManager Level 1 System Architecture" width="100%" />
-</div>
+[![CI](https://img.shields.io/github/actions/workflow/status/RHRONY05/BasaManager/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/RHRONY05/BasaManager/actions/workflows/ci.yml)
 
----
+![BasaManager level 1 architecture](docs/diagrams/architecture/level-1-system.svg)
 
-## 💡 Why I Built This
+## Roles
 
-Managing residential rental properties in Bangladesh traditionally relies on physical _khata_ notebooks, scattered bKash transaction screenshots over WhatsApp, and manual mental math. This introduces persistent accounting discrepancies, friction between landlords and tenants, and hours of administrative overhead every month.
+| Role      | Who                          | What they can do                                                           |
+| --------- | ---------------------------- | -------------------------------------------------------------------------- |
+| Admin     | The platform operator        | Suspend or reactivate an organisation, read job and queue health           |
+| Landlord  | Owns one organisation        | Everything inside it: buildings, leases, bills, payments, staff            |
+| Caretaker | Staff for assigned buildings | Day-to-day work in those buildings only (see the Authorization page)       |
+| Tenant    | Lives in a unit              | Their own lease: bills, payments and claims, receipts, requests, documents |
 
-| Traditional Rental Workflow             | What Goes Wrong                                                                                         | How BasaManager Solves It                                                                                                                                        |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Rent & dues in paper _khatas_**       | Calculation errors, forgotten past arrears, lost receipts, and awkward payment disputes.                | **Automated monthly billing engine**: idempotent cron generation on the building's `billDay`, tracking total, paid, and balance in exact integer poisha.         |
-| **Submeter electricity in pen & paper** | Meter rollback errors, misread dials, and new tenants getting billed for previous tenants' electricity. | **Caretaker readings grid**: calculates consumption deltas with meter-reset support (`newMeterStart`), strictly isolating readings to the active lease duration. |
-| **bKash & cash on WhatsApp**            | Landlords sift through chat logs to verify transaction IDs; proofs get lost or double-counted.          | **Tenant payment claims & SSLCommerz**: online sandbox checkout or atomic staff-verified cash/bKash claims allocating to oldest dues in order.                   |
-| **Handwritten paper receipts**          | Receipt books go missing, numbering duplicates or skips, and tenants lack payment records.              | **Atomic gapless numbering**: PostgreSQL `BM-<year>-<6 digits>` sequence counter and Puppeteer-rendered signed A4 PDF receipts.                                  |
-| **Late fees & grace periods**           | Inconsistent verbal agreements lead to resentment and delayed collections.                              | **Transparent late fee engine**: automated percentage or flat fees applied after grace days with auditable landlord courtesy waivers.                            |
+Membership and role are per organisation, so one email can hold several.
 
-> [!NOTE]
-> **Bangladeshi Rental Accounting Invariant:**
-> All monetary transactions operate strictly in **integer poisha (100 poisha = ৳1.00)** to eradicate floating-point IEEE-754 rounding drift. Prorated mid-month rents round half-up to the nearest whole Taka per standard local accounting practices.
+## How it is built
 
----
+A pnpm monorepo, TypeScript strict everywhere.
 
-## 🚪 How It Works: Three Roles, One Unified Ledger
+| Path              | What it is                                                                  |
+| ----------------- | --------------------------------------------------------------------------- |
+| `apps/web`        | React, Vite, React Router, TanStack Query, Tailwind v4, shadcn/ui (the PWA) |
+| `apps/api`        | Node 22, Express 5, Prisma 7, Zod, Pino (REST and Socket.io)                |
+| `apps/worker`     | node-cron jobs, outbox delivery (email, push), Puppeteer PDFs               |
+| `apps/docs`       | The VitePress site that publishes `docs/`                                   |
+| `packages/shared` | Zod schemas and types shared by web and api                                 |
+| `packages/domain` | Pure billing logic (no I/O)                                                 |
+| `infra/`          | Docker Compose files, Caddy, Dockerfiles, deploy and backup scripts         |
+| `tests/`          | Playwright end-to-end specs, k6 load test, smoke test                       |
+| `docs/`           | The learning docs (features, concepts, overview, operations, ADRs)          |
+| `.agent/`         | The specification pack and the build log the agents work from               |
 
-BasaManager is designed desktop-first for operational staff and mobile-first for tenants:
+Data is PostgreSQL 17 with row-level security by organisation, plus Redis for locks and rate limits. The reasons
+for each major choice are in the [Decisions](docs/decisions/index.md) pages.
 
-| Role          | Who Uses It                         | Primary Workflows                                                                                                                                  | Scoping & Permissions                                                                                                                 |
-| ------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| **Landlord**  | Building Owners & Property Managers | Creates buildings & units, sets rents & utility rates, issues bills, manages adjustments, records/voids payments, and invites staff.               | Full access scoped to their organisation (`org_id`).                                                                                  |
-| **Caretaker** | On-site Property Staff              | Enters monthly submeter electricity readings on mobile/tablet, views building dues, and reviews tenant cash claims.                                | Strictly scoped to assigned buildings (`caretaker_buildings`). Cannot view financial documents or leases outside assigned properties. |
-| **Tenant**    | Residents & Flat Occupants          | Mobile-first portal (`/t/bills`): itemized bill breakdown, online payment via SSLCommerz, payment claims with photo proofs, and receipt downloads. | Strictly isolated to their active lease. Zero visibility into other units or organization details.                                    |
+## Run it locally
 
----
-
-## 🛡️ Core Engineering Invariants & Guardrails
-
-1. **Two-Tier Multi-Tenancy Defense in Depth**:
-   - Every database query runs inside an organisation-scoped transaction (`db.$tx(ctx)`).
-   - **PostgreSQL Row-Level Security (RLS)** enforces tenant isolation at the database kernel level. The API user `bm_app` is non-owner and cannot read or write rows outside `current_setting('app.org_id')`.
-2. **Financial Immutability**:
-   - The database role `bm_app` is granted **NO `DELETE` privilege** on `bill_lines`, `payments`, or `receipts`.
-   - Voiding a payment (`POST /api/payments/:id/void`) uses an auditable PostgreSQL `app_void_payment` `SECURITY DEFINER` function that atomically restores dues and records the void event.
-3. **Deadlock-Free Two-Level Lock Hierarchy**:
-   - Universal invariant across all transactions: `leases` row `FOR UPDATE` **first**, `bills` rows `FOR UPDATE` **second**. Eliminates PostgreSQL `40P01` deadlocks between concurrent payment confirmations and bill modifications.
-4. **Strict Asia/Dhaka Calendar Alignment**:
-   - Billing days, grace windows, and proration days are evaluated using `@date-fns/tz` in `Asia/Dhaka` time, preventing UTC midnight cut-off bugs.
-
----
-
-## 🧰 Completed Modules & Live Features
-
-|     | Module                                                              | In One Line                                                                                    | Status      |
-| --- | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ----------- |
-| 🔐  | **[Auth & Accounts](#-1-auth--accounts)**                           | Argon2id, rotating refresh tokens in httpOnly cookies, Google OAuth, sessions, lockout         | ✅ **Live** |
-| 🏢  | **[Organisations & Buildings](#-2-organisations-buildings--units)** | Multi-building management, units, flat configurations, and staff assignments                   | ✅ **Live** |
-| 📜  | **[Tenants & Leases](#-3-tenants--leases)**                         | Lease lifecycle stepper, digital invite accept, deposit tracking, and active lease guards      | ✅ **Live** |
-| ⚡  | **[Billing Engine](#-4-billing-engine--meter-readings)**            | Idempotent monthly generation, submeter electricity tracking, proration, and late fees         | ✅ **Live** |
-| 💵  | **[Manual Payments & Receipts](#-5-manual-payments--receipts)**     | Waterfall allocation (Rule 5), overpayment credit ledger, atomic voiding, gapless PDF receipts | ✅ **Live** |
-| 💳  | **[SSLCommerz Online Gateway](#-6-sslcommerz-online-payments)**     | Zero-trust IPN webhook validation, payment intent polling, and auto-recheck worker cron        | ✅ **Live** |
-
----
-
-### 🔐 1. Auth & Accounts
-
-- **JWT access tokens (15 min)** + **opaque rotating refresh tokens (30 days)** stored in `httpOnly`, `Secure`, `SameSite=Lax` cookies.
-- Reuse detection kills the entire token family immediately upon compromised token replay.
-- Password hashing with **argon2id** and rate-limited login lockouts.
-- **Google OAuth** integration via `arctic` (PKCE + state).
-- Multi-organization switcher and device session revocation.
-
-### 🏢 2. Organisations, Buildings & Units
-
-- Landlord organization profile with building management.
-- Unit drawer: flat numbers, floor levels, bedrooms, base rent, and utility billing modes (`submeter` vs `fixed`).
-- Interactive building location mapping via **Leaflet + OpenStreetMap** tiles (zero external API keys required).
-- Caretaker team invites and granular per-building assignments.
-
-### 📜 3. Tenants & Leases
-
-- Multi-step lease creation stepper: tenant details, dates, monthly rent, fixed charges, and security deposit.
-- Secure email token invite workflow: tenants accept invites and instantly access their tenant portal.
-- Lease isolation guard: unit can only have one active lease at any time (enforced via partial unique DB indexes).
-- Mid-month lease activation draft bill creation: automatically provisions prorated first bills if activated past billing day.
-
-### ⚡ 4. Billing Engine & Meter Readings
-
-- Idempotent generation runs serialized by PostgreSQL transaction advisory locks (`hashtext`).
-- Interactive meter readings grid for caretakers with live consumption preview and quick-save.
-- Transparent line items: rent, water, gas, service charge, and electricity (`1,240 → 1,395 = 155 units × ৳9.00`).
-- Proration math: calendar-accurate days in Dhaka month, move-in/move-out boundary calculations, and whole Taka rounding.
-- Automated daily late-fee worker job (`applyLateFees`) applying percentage or flat fines past due day + grace period.
-
-### 💵 5. Manual Payments & Receipts
-
-- **Waterfall Allocation (Rule 5)**: Payments allocate automatically to oldest unpaid or partially paid bills in ascending period order; excess balances deposit into the tenant's credit ledger.
-- **Tenant Payment Claims**: Tenants submit cash/bKash payment claims with proof photo uploads (`kind: payment_proof`).
-- **Atomic Voiding Rollback (Rule 6)**: Reverses bill allocations, deducts overpayments, reverses credit usages, and marks receipts void with a prominent red diagonal watermark.
-- **Sequential Concurrency-Safe Receipts**: Gapless sequential counter (`BM-<year>-<6 digits>`) and automated background PDF rendering via Puppeteer.
-
-### 💳 6. SSLCommerz Online Payments
-
-- Seamless checkout initiation with SSLCommerz sandbox gateway (minimum ৳100 / 10,000 poisha).
-- Zero-trust IPN (Instant Payment Notification) server-to-server validation: verifies amount, currency (BDT), and transaction ID directly with SSLCommerz verification APIs before confirming funds.
-- Browser return handling decouples redirect navigation from financial state changes.
-- Automated `recheckPaymentIntents` cron reconciles stale initiated payments (>30 min) in the background.
-
----
-
-## 🏗️ Repository Architecture
-
-BasaManager is organized as a strict **pnpm monorepo**:
-
-```text
-BasaManager/
-├── apps/
-│   ├── api/          # Express 5 REST API + Prisma ORM + Pino structured logger
-│   ├── web/          # React 19 + Vite 8 + TanStack Query + Tailwind CSS v4 + shadcn/ui (PWA)
-│   ├── worker/       # Background node-cron jobs, outbox processor, and Puppeteer PDF worker
-│   └── docs/         # VitePress comprehensive architecture, feature, and learning documentation
-├── packages/
-│   ├── shared/       # Shared TypeScript types, Zod schemas, IDs, and error contracts
-│   └── domain/       # Pure, dependency-free financial, billing, and proration domain logic
-├── infra/
-│   ├── compose.dev.yml    # Local development PostgreSQL 17 + Redis 7 + Mailpit
-│   ├── compose.server.yml # Production & Staging container definitions
-│   ├── docker/            # Production multi-stage Dockerfiles (api, web, worker, docs)
-│   └── caddy/             # Caddy reverse proxy configuration with automatic TLS
-├── docs/             # 97+ architectural, concept, feature, and operational guide pages
-└── tests/
-    └── e2e/          # Playwright test suites (Desktop Chrome + Mobile Chrome)
-```
-
----
-
-## 🛠️ Local Setup & Quickstart
-
-### 1. Prerequisites
-
-- **Node.js** ≥ 22.x LTS
-- **pnpm** ≥ 10.x (`corepack enable pnpm`)
-- **Docker Desktop** (for PostgreSQL 17, Redis, and Mailpit)
-- **Git**
-
-### 2. Clone and install dependencies
+Needs Node `>=22.12 <23`, pnpm 12 (`corepack enable pnpm`), Docker, and Git.
 
 ```bash
 git clone https://github.com/RHRONY05/BasaManager.git
 cd BasaManager
 pnpm install
+cp .env.example .env     # the defaults point at the local Docker containers
+pnpm dev                 # starts Postgres, Redis, Mailpit, then api, worker and web
+pnpm db:migrate          # in another terminal, the first time
+pnpm db:seed             # demo landlord, caretaker and tenants; safe to re-run
 ```
 
-### 3. Start local infrastructure
+| Service         | Address                                 |
+| --------------- | --------------------------------------- |
+| Web app         | `http://localhost:5173`                 |
+| API             | `http://localhost:4000`                 |
+| Mailpit (mail)  | `http://localhost:8025`                 |
+| Docs (optional) | `pnpm --filter @bm/docs dev`, port 5174 |
 
-```bash
-# Starts Postgres on 5432, Redis on 6379, Mailpit on 8025
-docker compose -f infra/compose.dev.yml up -d
-```
+In development no outside service is called: mail goes to Mailpit and files go to local disk. The seed uses the
+password named by `SEED_PASSWORD` in your `.env`.
 
-### 4. Configure environment variables
+## Scripts
 
-```bash
-cp .env.example .env
-```
+| Command                      | What it does                                                                   |
+| ---------------------------- | ------------------------------------------------------------------------------ |
+| `pnpm dev`                   | Start the dev stack (containers, api, worker, web)                             |
+| `pnpm typecheck`             | TypeScript in every package                                                    |
+| `pnpm lint`                  | ESLint, Prettier check, design-token lint, bundle size, OpenAPI drift          |
+| `pnpm test`, `pnpm test:cov` | Unit tests (Vitest), with coverage thresholds                                  |
+| `pnpm test:int`              | Integration tests against a real Postgres and Redis (`infra/compose.test.yml`) |
+| `pnpm test:e2e`              | Playwright, desktop 1440x900 and mobile 390x844                                |
+| `pnpm test:visual`           | Screenshot comparison (not in the default run)                                 |
+| `pnpm test:load`             | k6 load smoke test (aimed at staging)                                          |
+| `pnpm test:all`              | Typecheck, lint, unit, integration, e2e, docs check                            |
+| `pnpm db:migrate`, `db:seed` | Apply migrations, seed demo data                                               |
+| `pnpm db:docs`               | Regenerate the database pages in `docs/database/`                              |
+| `pnpm openapi`               | Regenerate `docs/reference/openapi.json` (`openapi:check` verifies it)         |
+| `pnpm docs:check`            | Build the docs site and check pages, headings, diagrams, paths and links       |
 
-_(The default `.env.example` values connect directly to your local Docker containers with zero extra configuration required)._
+## Environment variables
 
-### 5. Run database migrations and seed demo data
+Names only; the values live in `.env` (local), `.env.test` (tests) and the GitHub Environments `staging` and
+`production` (deployed). Never commit a real value. What each one does, and which combinations the app refuses
+to start with, is in [Environment variables](docs/reference/env-vars.md).
 
-```bash
-# Apply Prisma migrations from zero and seed full landlord/caretaker/tenant demo data
-pnpm db:migrate
-pnpm db:seed
-```
+- Runtime: `NODE_ENV`, `APP_ENV`, `APP_URL`, `PORT`, `LOG_LEVEL`, `CLOCK_OVERRIDE`
+- Database and cache: `DATABASE_URL`, `DATABASE_OWNER_URL`, `DATABASE_WORKER_URL`, `REDIS_URL`
+- Auth: `JWT_SECRET`, `JWT_ACCESS_TTL_SECONDS`, `REFRESH_TTL_DAYS`, `COOKIE_SECURE`, `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`
+- Files: `STORAGE_DRIVER`, `STORAGE_LOCAL_DIR`, `STORAGE_URL_SECRET`, `STORAGE_FOLDER`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`
+- Email and push: `SMTP_URL`, `MAIL_FROM`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`
+- Payments: `SSLCOMMERZ_STORE_ID`, `SSLCOMMERZ_STORE_PASSWORD`, `SSLCOMMERZ_SANDBOX`, `PAYMENTS_MOCK`
+- Monitoring: `SENTRY_DSN_API`, `SENTRY_DSN_WORKER`, `SENTRY_DSN_WEB`, `SENTRY_AUTH_TOKEN`, `SENTRY_RELEASE`
+- Backups: `AZURE_BACKUP_ACCOUNT`, `AZURE_BACKUP_SAS`
+- Seeding and e2e: `SEED_PASSWORD`, `E2E_PASSWORD`
 
-### 6. Start development servers
+## Test layers
 
-```bash
-pnpm dev
-```
+| Layer       | Tool                              | Proves                                                                      |
+| ----------- | --------------------------------- | --------------------------------------------------------------------------- |
+| Unit        | Vitest                            | One function or component, including edge cases                             |
+| Integration | Vitest + Supertest, real Postgres | A route, the database, RLS and the middleware work together                 |
+| End-to-end  | Playwright, desktop and mobile    | A user can do the thing; layout, loading states, a11y (axe), PWA, isolation |
+| Load        | k6                                | It stays fast under many users                                              |
+| Lighthouse  | Lighthouse (measurement)          | Performance and accessibility targets in `.agent/09-TESTING.md`             |
 
-- **Web App (PWA)**: `http://localhost:5173`
-- **Backend API**: `http://localhost:4000`
-- **Docs Site**: `http://localhost:5174`
-- **Mailpit Web UI**: `http://localhost:8025`
+Details: [Testing strategy](docs/concepts/testing-strategy.md).
 
----
+## Deploy
 
-## 🧪 Verification & Test Suites
+Merging to `main` builds images, pushes them to GHCR and deploys **staging** over SSH, runs migrations and a
+smoke test, and rolls back automatically if the smoke test fails. A tag `v*` (made once staging is green) deploys
+**production** the same way. Runbooks: [Deploy](docs/operations/deploy.md), [Roll back](docs/operations/rollback.md),
+[Backup and restore](docs/operations/backup-and-restore.md), [Rotate a secret](docs/operations/rotate-a-secret.md).
+The pipeline is explained in [CI/CD pipeline](docs/concepts/ci-cd.md).
 
-BasaManager enforces a strict four-layer testing strategy:
+## Where the documentation is
 
-```bash
-# 1. Typechecking & Linting (ESLint 10, Prettier, Token Lint, OpenAPI drift, Bundle size)
-pnpm typecheck
-pnpm lint
+The learning docs are published at <https://docs.basamanager.rhrony05.me> and live in `docs/`:
 
-# 2. Domain & Backend Unit Tests (Vitest with >80% coverage enforcement)
-pnpm test:cov
+- Start with the [Learning path](docs/learning-path.md): the order to read everything in.
+- [Overview](docs/overview/system-context.md), [Features](docs/features/index.md), [Concepts](docs/concepts/index.md), [Operations](docs/operations/index.md), [Decisions](docs/decisions/index.md), [Reference](docs/reference/index.md).
+- The specification the agents build from is in [`AGENTS.md`](AGENTS.md) and `.agent/`; the current state is `.agent/PROGRESS.md`.
 
-# 3. Integration Tests against real PostgreSQL with RLS and Redis
-pnpm test:int
+The docs always describe the code on `main`. A change to behaviour updates its page in the same commit, and
+`pnpm docs:check` fails when a page names a path that does not exist.
 
-# 4. End-to-End Tests across Desktop (1440x900) & Mobile (390x844) viewports
-pnpm test:e2e
+## License
 
-# 5. Docs Build & Link Integrity Check
-pnpm docs:check
-```
-
----
-
-## 📚 Documentation & Learning Path
-
-Every single feature, database design decision, and operational runbook is documented with Level 0, Level 1, and Level 2 SVG architecture diagrams in the docs site:
-
-- **[Multi-Tenancy & Row-Level Security](docs/concepts/multi-tenancy-and-rls.md)**
-- **[Transactions, Row Locks & Deadlock Prevention](docs/concepts/transactions-and-locking.md)**
-- **[Money Arithmetic & Bangladesh Proration Rules](docs/concepts/money-and-rounding.md)**
-- **[Billing Engine Feature Walkthrough](docs/features/billing.md)**
-- **[Payment Allocation & Voiding Engine](docs/features/payments.md)**
-- **[Sequential Receipts & PDF Generation](docs/features/receipts-and-statements.md)**
-- **[Interactive Learning Path](docs/learning-path.md)**
-
----
-
-## 📄 License
-
-This project is licensed under the [MIT License](LICENSE).
+There is no `LICENSE` file in the repository yet.

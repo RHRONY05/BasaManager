@@ -12,14 +12,14 @@ turn the tap and flush the toilet. A **load test** invites a hundred guests at o
 
 ## How it works here
 
-Four layers (the fifth, Lighthouse, is a measurement rather than a test and arrives in V16).
+Four layers (the fifth, Lighthouse, is a measurement rather than a test; its numbers are recorded in `.agent/PROGRESS.md`).
 
-| Layer           | Tool                                              | Command          | Runs against                                               | Proves                                                                |
-| --------------- | ------------------------------------------------- | ---------------- | ---------------------------------------------------------- | --------------------------------------------------------------------- |
-| **Unit**        | Vitest (jsdom for the web)                        | `pnpm test`      | Nothing external; mocks and pure functions                 | One function or component behaves, including every edge case          |
-| **Integration** | Vitest + Supertest                                | `pnpm test:int`  | Real Postgres, Redis (and Mailpit later), real Express app | A route, the database and the middleware work **together**            |
-| **End-to-end**  | Playwright (`desktop` 1440×900, `mobile` 390×844) | `pnpm test:e2e`  | A real browser, the built web app, the real API            | A user can actually do the thing; layout and loading states are right |
-| **Load**        | k6                                                | `pnpm test:load` | Staging                                                    | It stays fast with many users (task V16)                              |
+| Layer           | Tool                                              | Command          | Runs against                                               | Proves                                                                                                             |
+| --------------- | ------------------------------------------------- | ---------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| **Unit**        | Vitest (jsdom for the web)                        | `pnpm test`      | Nothing external; mocks and pure functions                 | One function or component behaves, including every edge case                                                       |
+| **Integration** | Vitest + Supertest                                | `pnpm test:int`  | Real Postgres, Redis (and Mailpit later), real Express app | A route, the database and the middleware work **together**                                                         |
+| **End-to-end**  | Playwright (`desktop` 1440×900, `mobile` 390×844) | `pnpm test:e2e`  | A real browser, the built web app, the real API            | A user can actually do the thing; layout and loading states are right                                              |
+| **Load**        | k6                                                | `pnpm test:load` | Staging                                                    | It stays fast with many users (`tests/load/smoke.js`, run against staging, see [Load test](/operations/load-test)) |
 
 ```mermaid
 flowchart LR
@@ -96,22 +96,26 @@ the row count`). Every list endpoint added from V6 on is expected to use it.
 
 ### What exists after V1
 
-| Where                                                | Tests                                                                                                                                                                      |
-| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/shared/src/**/*.test.ts`                   | Every error code has a status; schemas accept and reject the right shapes; pagination bounds                                                                               |
-| `apps/api/src/config/env.test.ts`                    | The environment guards (mock payments, clock override, cookie secure, sandbox) refuse bad combinations                                                                     |
-| `apps/api/src/middleware/*.test.ts`                  | `requestId` rules; `errorHandler` output shapes and no stack-trace leak                                                                                                    |
-| `apps/api/src/lib/*.test.ts`                         | `ApiError` status mapping; the injectable `clock`                                                                                                                          |
-| `apps/api/src/modules/health/health.test.ts`         | `/health`, `/ready` (including DB or Redis failing) and `/public-config`, with fakes                                                                                       |
-| `apps/worker/src/lib/jobLock.test.ts`                | Two concurrent calls: only one runs the locked function                                                                                                                    |
-| `apps/web/src/lib/**/*.test.ts(x)`                   | `apiFetch` success, error body and non-JSON error; money formatting; pseudo-locale; `PrefetchLink`                                                                         |
-| `apps/web/src/components/ui/TopProgressBar.test.tsx` | The progress bar only appears after 150 ms of navigation                                                                                                                   |
-| `apps/api/test/ready.int.test.ts`                    | `/health`, `/ready` against real Postgres and Redis; `/ready` with a closed Redis port; the 404 shape                                                                      |
-| `apps/api/test/*.int.test.ts` (V4)                   | RLS coverage, tenant isolation, `db.$tx`, role grants, constraints, outbox, admin views, the per-run database (see [Multi-tenancy & RLS](/concepts/multi-tenancy-and-rls)) |
-| `apps/api/src/config/db.test.ts`                     | The tenant guard and context validation, with no database                                                                                                                  |
-| `tests/e2e/home.spec.ts`                             | `/` loads with an `h1`, `/api/public-config` answers 200, no console errors; unknown URL shows the 404 page                                                                |
-| `tests/e2e/layout.spec.ts`                           | The mobile layout audit (below)                                                                                                                                            |
-| `tests/e2e/states.spec.ts`                           | The loading-state checks (below)                                                                                                                                           |
+| Where                                                | Tests                                                                                                                                                                                               |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/shared/src/**/*.test.ts`                   | Every error code has a status; schemas accept and reject the right shapes; pagination bounds                                                                                                        |
+| `apps/api/src/config/env.test.ts`                    | The environment guards (mock payments, clock override, cookie secure, sandbox) refuse bad combinations                                                                                              |
+| `apps/api/src/middleware/*.test.ts`                  | `requestId` rules; `errorHandler` output shapes and no stack-trace leak                                                                                                                             |
+| `apps/api/src/lib/*.test.ts`                         | `ApiError` status mapping; the injectable `clock`                                                                                                                                                   |
+| `apps/api/src/modules/health/health.test.ts`         | `/health`, `/ready` (including DB or Redis failing) and `/public-config`, with fakes                                                                                                                |
+| `apps/worker/src/lib/jobLock.test.ts`                | Two concurrent calls: only one runs the locked function                                                                                                                                             |
+| `apps/web/src/lib/**/*.test.ts(x)`                   | `apiFetch` success, error body and non-JSON error; money formatting; pseudo-locale; `PrefetchLink`                                                                                                  |
+| `apps/web/src/components/ui/TopProgressBar.test.tsx` | The progress bar only appears after 150 ms of navigation                                                                                                                                            |
+| `apps/api/test/ready.int.test.ts`                    | `/health`, `/ready` against real Postgres and Redis; `/ready` with a closed Redis port; the 404 shape                                                                                               |
+| `apps/api/test/*.int.test.ts` (V4)                   | RLS coverage, tenant isolation, `db.$tx`, role grants, constraints, outbox, admin views, the per-run database (see [Multi-tenancy & RLS](/concepts/multi-tenancy-and-rls))                          |
+| `apps/api/src/config/db.test.ts`                     | The tenant guard and context validation, with no database                                                                                                                                           |
+| `tests/e2e/home.spec.ts`                             | `/` loads with an `h1`, `/api/public-config` answers 200, no console errors; unknown URL shows the 404 page                                                                                         |
+| `tests/e2e/layout.spec.ts`                           | The mobile layout audit (below)                                                                                                                                                                     |
+| `tests/e2e/states.spec.ts`                           | The loading-state checks (below)                                                                                                                                                                    |
+| `tests/e2e/isolation.spec.ts` (V16)                  | A landlord of org B, a tenant of lease A and a caretaker of building 1 paste other tenants' URLs and call their API routes: error surface or 404, no secret strings                                 |
+| `tests/e2e/a11y.spec.ts` (V16)                       | axe on every main page of every role, light and dark, both projects: zero serious or critical findings                                                                                              |
+| `tests/e2e/pwa.spec.ts` (V16)                        | Valid manifest and icons, the service worker controls the page, offline banner and shell (see [PWA and offline](/concepts/pwa-and-offline))                                                         |
+| `tests/e2e/visual.spec.ts` (V16, `@visual`)          | Screenshot baselines per role; the `*-linux.png` baselines were made in the Playwright Docker image. Left out of the default run until one CI run confirms a zero diff; run with `pnpm test:visual` |
 
 ### The two UI-quality specs
 
@@ -139,17 +143,19 @@ unbroken id) for later specs to feed in.
 
 ### How CI runs them
 
-`.github/workflows/ci.yml` runs on every pull request and on pushes to `main`. Six jobs, and **all six** are
+`.github/workflows/ci.yml` runs on every pull request and on pushes to `main`. The jobs below are
 required checks on `main`:
 
-| Job              | Runs                                                                                                                   |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `lint-typecheck` | `pnpm typecheck`, `pnpm lint`                                                                                          |
-| `unit`           | `pnpm test -- --coverage`                                                                                              |
-| `integration`    | Postgres 17 service container + Redis started with the test password + Mailpit, the roles script, then `pnpm test:int` |
-| `e2e`            | `docker compose -f infra/compose.test.yml up`, Playwright with Chromium, uploads the HTML report on failure            |
-| `docs`           | `pnpm docs:check`                                                                                                      |
-| `security`       | `pnpm audit --prod --audit-level high`, gitleaks (secret scan), CodeQL                                                 |
+| Job              | Runs                                                                                                                                                              |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lint-typecheck` | `pnpm typecheck`, `pnpm lint`                                                                                                                                     |
+| `unit`           | `pnpm test:cov`                                                                                                                                                   |
+| `integration`    | Postgres 17 service container + Redis started with the test password + Mailpit, the roles script, then `pnpm test:int`                                            |
+| `e2e-shard` x3   | Each shard starts its own test stack (`infra/compose.test.yml`), applies migrations and runs one third of Playwright (`--shard=1/3` ...), uploading a blob report |
+| `e2e`            | The required check: passes only when all three shards passed, and on failure merges the blobs into one HTML report                                                |
+| `images`         | Builds the api and worker images and runs `prisma migrate deploy` inside the api image                                                                            |
+| `docs`           | `pnpm docs:check`                                                                                                                                                 |
+| `security`       | `pnpm audit --prod --audit-level high`, gitleaks (secret scan), CodeQL                                                                                            |
 
 ### Coverage thresholds
 
@@ -174,17 +180,12 @@ See the flowchart above. Each test layer points at progressively more of the rea
 - **Fixtures are built as the owner, assertions as `bm_app`.** The owner bypasses RLS, so a fixture can create
   any org's rows; the code under test must go through `bm_app` and `db.$tx`. Using the owner for an assertion
   would make an isolation test pass for the wrong reason.
-- **Coverage is probably not enforced yet.** CI runs `pnpm test -- --coverage`, and with the current
-  `"test": "vitest run"` script that expands to `vitest run -- --coverage`: the `--coverage` after `--` is read
-  as a file filter, not a flag, so no coverage report is produced and the thresholds never fire. Fix: have CI
-  run `pnpm exec vitest run --coverage` (or add a `test:cov` script), then confirm a coverage table appears
-  in the log. Until then treat the 95%/80% numbers as intent.
+- **Coverage runs through `pnpm test:cov`** (`vitest run --coverage`), which is what the `unit` job calls, so the 95% and 80% thresholds can fail the build. (An older version used `pnpm test -- --coverage`, whose flag was read as a file filter and never produced a report.)
 - **No real service is called from tests.** Email goes to Mailpit, files to the local disk driver, payments
   and push to mocks. A test that reaches the internet is a bug.
 - **Time is injected.** Code reads `clock.now()` (`apps/api/src/lib/clock.ts`), never `new Date()`, so a test
   can pretend it is the first of the month. `CLOCK_OVERRIDE` is refused in staging and production.
-- The two UI specs run on **placeholder pages** today. Passing says the harness works, not that the real
-  screens are good; the real routes are added as each UI task lands.
+- The two UI-quality specs read their routes from `ROUTE_PATHS`; a new page that is not added there is never audited.
 
 ## Where in code
 

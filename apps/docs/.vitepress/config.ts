@@ -56,6 +56,7 @@ const concepts = [
   ['background-jobs', 'Background jobs & cron'],
   ['notification-pipeline-outbox', 'Notification pipeline (outbox)'],
   ['web-push-from-zero', 'Web Push from zero'],
+  ['pwa-and-offline', 'PWA and offline'],
   ['file-uploads-and-signed-urls', 'File uploads & signed URLs'],
   ['payment-gateways-and-webhooks', 'Payment gateways & webhooks'],
   ['pdf-generation', 'PDF generation'],
