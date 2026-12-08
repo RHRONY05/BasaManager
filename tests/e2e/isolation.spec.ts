@@ -402,8 +402,11 @@ test.describe('Isolation (V16)', () => {
     expect(await notices.text()).not.toContain(two.noticeId);
 
     // Positive control: the same paths for the caretaker's own building succeed.
-    // (A caretaker has no lease-documents list by design: the API answers 404 for the role, so that path is left out.)
-    for (const path of apiGetPaths(one).filter((x) => !x.endsWith('/documents'))) {
+    // (A caretaker has no access to lease documents or their files by design: the API answers 404 for the role, so those
+    // paths are left out.)
+    for (const path of apiGetPaths(one).filter(
+      (x) => !x.endsWith('/documents') && !x.includes('/api/files/'),
+    )) {
       await expectApiVisible(api, headers, path);
     }
   });
