@@ -514,6 +514,15 @@ export class MoveOutService {
     if (lease.status !== 'active' && lease.status !== 'notice') {
       throw ApiError.conflict('Only an active lease, or one on notice, can be settled');
     }
+    // #53: money in flight would land after the settlement (as credit nobody sees). Settle it first:
+    // staff confirm or reject the claims; an SSLCommerz intent resolves by IPN, the recheck job or 24 h expiry.
+    const [pendingClaims, inFlightIntents] = await Promise.all([
+      tx.payment.count({ where: { orgId, leaseId, status: 'pending_claim' } }),
+      tx.paymentIntent.count({ where: { orgId, leaseId, status: 'initiated' } }),
+    ]);
+    if (pendingClaims > 0 || inFlightIntents > 0) {
+      throw ApiError.conflict('Resolve pending payment claims and online payments first');
+    }
     const startDate = dateStr(lease.startDate);
     if (moveOutDate < startDate) {
       throw badInput('moveOutDate', 'Move-out date cannot be before the lease start date');

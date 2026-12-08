@@ -170,6 +170,7 @@ export function EndLeaseDialog({
                 {t('actions.cancel')}
               </button>
               <button
+                data-writes
                 type="button"
                 onClick={() => void handleConfirm()}
                 disabled={!preview.data || preview.isFetching || !previewSettled || endMutation.isPending}

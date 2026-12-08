@@ -59,7 +59,7 @@ See also [Outbox Delivery, level 2](../diagrams/notifications/l2-outbox-delivery
 - [`packages/shared/src/notifications.ts`](https://github.com/RHRONY05/BasaManager/blob/main/packages/shared/src/notifications.ts): `NOTIFICATION_TYPES`, `LOCKED_NOTIFICATION_TYPES`, `DEFAULT_NOTIFICATION_PREFERENCES`, `resolvePreferences`.
 - [`apps/worker/src/jobs/deliverOutbox.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/worker/src/jobs/deliverOutbox.ts): `runDeliverOutbox`, `resolveDeliveryPlan`, `sanitizeOutboxError`, `BACKOFF_MS`.
 - [`apps/worker/src/jobs/issueReminders.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/worker/src/jobs/issueReminders.ts): Scheduled reminder producer (`-3`, `0`, `+1`, `+7` days).
-- [`apps/worker/src/emails/render.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/worker/src/emails/render.ts): React Email rendering for all 17 notification types.
+- [`apps/worker/src/emails/render.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/worker/src/emails/render.ts): React Email rendering for all 18 notification types (`payment.flagged`, Goal 5 #53: an online payment after move-out the landlord must refund).
 - [`apps/worker/src/jobs/deliverOutbox.test.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/worker/src/jobs/deliverOutbox.test.ts) & [`apps/api/test/notifications/outbox.int.test.ts`](https://github.com/RHRONY05/BasaManager/blob/main/apps/api/test/notifications/outbox.int.test.ts): Unit and integration tests.
 
 ## Self-check

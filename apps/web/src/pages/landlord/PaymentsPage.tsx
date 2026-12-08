@@ -279,6 +279,7 @@ export default function PaymentsPage() {
                   {/* Actions */}
                   <div className="flex flex-wrap items-center gap-2 shrink-0 self-start md:self-auto">
                     <button
+                      data-writes
                       type="button"
                       disabled={confirmPayment.isPending}
                       onClick={() => handleConfirm(claim.id)}

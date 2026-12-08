@@ -337,6 +337,24 @@ export async function renderOutboxEmail(
       break;
     }
 
+    case 'payment.flagged': {
+      const title = asString(payload.title) ?? 'Online payment received after move-out';
+      const body =
+        asString(payload.body) ?? 'An online payment arrived after the lease ended. Refund it in SSLCommerz.';
+      const ctaUrl = buildAppLink(baseUrl, asString(payload.link) ?? '/l/payments');
+      subject = `Action needed: ${title} — BasaManager`;
+      element = React.createElement(GenericNotificationEmail, {
+        preview: title,
+        heading: title,
+        badgeText: 'Refund needed',
+        badgeTone: 'alert',
+        body,
+        ctaLabel: 'Open the lease',
+        ctaUrl,
+      });
+      break;
+    }
+
     case 'org.suspended': {
       const orgName = asString(payload.orgName) ?? 'Your organization';
       const reason = asString(payload.reason);

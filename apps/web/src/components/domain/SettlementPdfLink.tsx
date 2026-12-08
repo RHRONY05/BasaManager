@@ -13,7 +13,7 @@ export function SettlementPdfLink({ fileId }: { fileId: string | null }) {
       <div role="alert" className="flex items-center gap-2 text-sm text-danger flex-wrap">
         <span>{t('moveOut.pdfError')}</span>
         <button type="button" onClick={() => void query.refetch()} className="btn btn--secondary">
-          {t('status.retry')}
+          {t('actions.retry')}
         </button>
       </div>
     );

@@ -48,7 +48,8 @@
     "env": "Environment: {{env}}",
     "systemStatus": "System Status",
     "loadingPage": "Loading page",
-    "offline": "You're offline. Changes are paused."
+    "offline": "You're offline. Changes are paused.",
+    "errorOccurred": "An unexpected error occurred."
   },
   "auth": {
     "signIn": "Sign in",
@@ -610,7 +611,8 @@
       "depositInvalid": "Security deposit must be a valid non-negative amount",
       "chargeNameRequired": "Charge name is required",
       "chargeAmountInvalid": "Charge amount must be a valid non-negative amount"
-    }
+    },
+    "building": "Building"
   },
   "tenantPortal": {
     "welcomeTitle": "Welcome Home",
@@ -820,6 +822,7 @@
       "payment.confirmed": "Payment confirmed",
       "payment.rejected": "Payment rejected",
       "payment.voided": "Payment voided",
+      "payment.flagged": "Online payments to refund",
       "maintenance.created": "Maintenance request opened",
       "maintenance.updated": "Maintenance request updated",
       "notice.posted": "Building notice posted",

@@ -495,6 +495,7 @@ export function DocumentList({
                 {t('actions.cancel')}
               </button>
               <button
+                data-writes
                 type="button"
                 onClick={() => void handleConfirmDelete()}
                 disabled={deleteMutation.isPending}

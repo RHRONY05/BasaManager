@@ -88,7 +88,7 @@ export function PayOnlineDialog({ leaseId, dueAmountPoisha, isOpen, onClose }: P
         throw new Error('Gateway URL missing from response');
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : t('common.errorOccurred');
+      const msg = err instanceof Error ? err.message : t('status.errorOccurred');
       setErrorMessage(msg);
     }
   };

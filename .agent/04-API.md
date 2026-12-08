@@ -111,9 +111,9 @@ in CI, so docs and code can't drift.
 | `POST /leases/:id/deposit` | L | deposit entry |
 | `POST /leases/:id/notice` | L, T(own) | `{moveOutDate}` → status `notice` |
 | `GET /leases/:id/settlement-preview` | L | `?moveOutDate=&moveOutReading=` → the `LeaseSettlement` (below) for that date; writes nothing. Same validation and errors as `end` |
-| `POST /leases/:id/end` | L | `{moveOutDate, moveOutReading?}` → `{leaseId, status, endDate, settlement, settlementFileId}`. One tx: the final bill of the move-out month (created prorated; a draft rewritten prorated; an **issued/paid** one gets `adjustment` lines labelled `Move-out proration: …` (prorated − billed) for rent and each billed fixed charge, plus a move-out `electricity` line on submeter units), deposit entries (`applied_to_dues`, `refunded`), the bills settled oldest first from the applied deposit + lease credit (`credit_entries`, Rule 7), lease → `ended` / `ended_with_dues`, tenants' memberships `removed` (unless they live on in another lease), outbox `lease.ended` (link `/account`) + settlement `pdf.render`. Errors: `VALIDATION_FAILED` `moveOutDate` (before the lease start; in a month after the current Dhaka month; in a month before the latest bill of the lease), `VALIDATION_FAILED` `moveOutReading` (submeter unit without a reading, or lower than the previous reading), `FORBIDDEN` (not landlord), `NOT_FOUND`, `CONFLICT` (lease not `active`/`notice`), `CONFLICT` "Issue or void the draft bills of earlier months first" (a `draft` bill of a month before the move-out month exists) |
+| `POST /leases/:id/end` | L | `{moveOutDate, moveOutReading?}` → `{leaseId, status, endDate, settlement, settlementFileId}`. One tx: the final bill of the move-out month (created prorated; a draft rewritten prorated; an **issued/paid** one gets `adjustment` lines labelled `Move-out proration: …` (prorated − billed) for rent and each billed fixed charge, plus a move-out `electricity` line on submeter units), deposit entries (`applied_to_dues`, `refunded`), the bills settled oldest first from the applied deposit + lease credit (`credit_entries`, Rule 7), lease → `ended` / `ended_with_dues`, tenants' memberships `removed` (unless they live on in another lease), outbox `lease.ended` (link `/account`) + settlement `pdf.render`. Errors: `VALIDATION_FAILED` `moveOutDate` (before the lease start; in a month after the current Dhaka month; in a month before the latest bill of the lease), `VALIDATION_FAILED` `moveOutReading` (submeter unit without a reading, or lower than the previous reading), `FORBIDDEN` (not landlord), `NOT_FOUND`, `CONFLICT` (lease not `active`/`notice`), `CONFLICT` "Issue or void the draft bills of earlier months first" (a `draft` bill of a month before the move-out month exists), `CONFLICT` "Resolve pending payment claims and online payments first" (the lease has a `pending_claim` payment or an `initiated` SSLCommerz intent; 07-BILLING Rule 8.6) |
 | `POST /leases/:id/resend-invite` | L (verified email) | New invite token, old one revoked; mail limit applies. `EMAIL_NOT_VERIFIED` |
-| `POST /leases/:id/cancel` | L | Cancels pending lease (no held deposit, no accepted tenant) and revokes open invitations (`CONFLICT`, `NOT_FOUND`) |
+| `POST /leases/:id/cancel` | L | Cancels pending lease (no held deposit, no accepted tenant) and revokes open invitations; `end_date` = today's Asia/Dhaka date (`CONFLICT`, `NOT_FOUND`) |
 | `GET /tenants/:membershipId/history` | L | T5 |
 
 `LeaseSettlement` (Rule 7, `packages/shared/src/api/leases.ts`): `moveOutDate`; `finalBill` `{billId, lines[{kind, label, amountPoisha}], totalPoisha}` or `null` (only when the month's bill is `void`): for an issued month it lists the bill's own lines plus the lines the move-out adds, and `totalPoisha` is the adjusted total; `unpaidBills[{billId, periodMonth, balancePoisha}]` (open bills **other than** the final bill); `totalDuesPoisha` (unpaid balances + the final bill's balance); `depositHeldPoisha`; `creditPoisha` (lease credit, plus what an adjusted paid bill hands back); `depositAppliedPoisha` = max(0, min(held, totalDues)); `depositRefundedPoisha` = held − applied; `creditRefundedPoisha` = max(0, refund − deposit refunded) (lease credit paid back); `settlementPoisha`, `refundPoisha`, `amountOwedPoisha`; `outcome` (`refund`/`tenant_owes`/`even`); `leaseStatus` (`ended`/`ended_with_dues`); `warnings: string[]` (things to check, e.g. a lease charge found on no `fixed_charge` line of an issued move-out bill, so it was not prorated).
@@ -123,29 +123,29 @@ Payments on an `ended`/`ended_with_dues` lease are accepted (Rule 5); when one b
 ## Billing
 | Method & path | Auth | Notes |
 |---|---|---|
-| `GET /bills?status=&buildingId=&month=&leaseId=` | L, C, T(own) | `overdue` derived flag in each item |
+| `GET /bills?status=&buildingId=&month=&leaseId=` | L, C, T(own) | `overdue` derived flag in each item (today = the Asia/Dhaka date, 07-BILLING) |
 | `GET /bills/:id` | L, C, T(own) | lines with explanation meta, allocations, receipts |
 | `POST /bills/:id/issue` | L | from `draft`; `CONFLICT` `READING_REQUIRED` if `needs_reading`; applies credit (Rule 5); outbox `bill.issued` |
 | `POST /bills/issue-ready` | L | `{buildingId, month}` issues all drafts without missing readings; returns counts |
 | `POST /bills/:id/adjustments` | L | `{amountPoisha (signed), reason}`; `CONFLICT` if paid/void |
 | `POST /bills/:id/late-fee/waive` | L | `{reason}` |
 | `POST /bills/:id/void` | L | only if no allocations |
-| `GET /readings?buildingId=&month=` | L, C | units with submeter + last reading + current |
-| `PUT /readings` | L, C | `{unitId, month, reading, meterReplaced?, newMeterStart?}` upsert until the bill is issued; Rule 3 validation `READING_LOWER_THAN_PREVIOUS` |
-| `POST /billing/run` | L | manually trigger draft generation for `{buildingId, month}` (same idempotent code as the job) |
+| `GET /readings?buildingId=&month=` | L, C | units with submeter + last reading + current (prev and the draft bill come from the unit's `active` or `notice` lease) |
+| `PUT /readings` | L, C | `{unitId, month, reading, meterReplaced?, newMeterStart?}` upsert until the bill is issued; Rule 3 validation `READING_LOWER_THAN_PREVIOUS`. The unit's live lease (`active` or `notice`) gives `prev` (its move-in reading for its first bill) and its draft is updated |
+| `POST /billing/run` | L | manually trigger draft generation for `{buildingId, month}` (same idempotent code as the job; `active` and `notice` leases) |
 | `GET /dues` | T | B8: unpaid bills oldest first + credit + total |
 
 ## Payments & receipts
 | Method & path | Auth | Notes |
 |---|---|---|
 | `POST /payments/claims` | T(own) | `{leaseId, amountPoisha, method:'cash'|'bkash'|'nagad'|'bank', reference?, paidOn, proofFileId?}` → `pending_claim`; outbox to staff. `CONFLICT` `DUPLICATE_REFERENCE`. `proofFileId` must be the caller's own `payment_proof` upload (`NOT_FOUND` if unknown, `CONFLICT` if someone else uploaded it or it already backs another payment that is not `rejected`: a proof of a rejected claim may be attached again) |
-| `POST /payments` | L, C | record a confirmed payment directly (same fields) → Rule 5 allocation + receipt in one tx. `proofFileId` (V16 M3): the file row is locked; `NOT_FOUND` if unknown, **409 `CONFLICT`** if the caller did not upload it or it is already linked to another payment that is not `rejected` (no payment is created) |
-| `POST /payments/:id/confirm` · `POST /payments/:id/reject` | L, C | reject needs `{reason}` |
+| `POST /payments` | L, C | record a confirmed payment directly (same fields) → Rule 5 allocation + receipt in one tx. **409 `CONFLICT`** when the lease is `ended` (settlement final), or `ended_with_dues` and the amount is above its open dues (Rule 8.6); nothing is written. `proofFileId` (V16 M3): the file row is locked; `NOT_FOUND` if unknown, **409 `CONFLICT`** if the caller did not upload it or it is already linked to another payment that is not `rejected` (no payment is created) |
+| `POST /payments/:id/confirm` · `POST /payments/:id/reject` | L, C | reject needs `{reason}`. Confirm: **409 `CONFLICT`** when the claim's lease is `ended`, or `ended_with_dues` and the claim is above its open dues (the claim stays `pending_claim`; reject it and handle the money by hand) |
 | `POST /payments/:id/void` | L | `{reason}` Rule 6. `CONFLICT` "Payments of an ended lease can't be voided; record an adjustment instead" when the lease is `ended` / `ended_with_dues` (Rule 7) |
 | `GET /payments?leaseId=&status=` | L, C, T(own) | |
 | `GET /receipts/:id/download` | L, C, T(own) | expiring signed URL (PDF rendered if missing → `202 {status:'rendering'}`) |
 | `POST /payments/sslcommerz/init` | T(own) | `{leaseId, amountPoisha}` (min ৳100, max = dues + one month's rent) → `{gatewayUrl, tranId}` |
-| `POST /payments/sslcommerz/ipn` | public (SSLCommerz) | form-encoded; validation API call; Rule 8. Always 200 to the gateway once handled; logs + Sentry on failures |
+| `POST /payments/sslcommerz/ipn` | public (SSLCommerz) | form-encoded; validation API call; Rule 8. Always 200 to the gateway once handled; logs + Sentry on failures. When the lease has ended (or the amount is above the open dues of an `ended_with_dues` lease) nothing is recorded: the intent becomes `flagged`, outbox `payment.flagged` to the landlord, warn log (Rule 8.6) |
 | `POST /payments/sslcommerz/return/:result` | public | `success|fail|cancel` browser return (form POST from gateway) → 303 redirect to `/pay/result?tran=…`; **changes nothing** |
 | `GET /payments/sslcommerz/intents/:tranId` | T(own) | status for the result page (polls until not `initiated`, max 60 s; then shows "we'll notify you") |
 | `GET /payments/sslcommerz/mock-gateway` | dev/test only | simulated SSLCommerz gateway interface for automated and manual tests |
@@ -226,13 +226,14 @@ Staff (`landlord`/`caretaker`) sockets auto-join `org:<id>` on connect (and leav
 `user.verify_email`, `user.password_reset`, `user.security_alert`, `invite.sent`, `bill.issued`,
 `bill.reminder` (`{billId, kind:'before'|'due'|'overdue1'|'overdue7'}`), `bill.late_fee`,
 `payment.claim_submitted`, `payment.confirmed`, `payment.rejected`, `payment.voided`,
+`payment.flagged` (`{reason:'after_move_out', leaseId, tranId, amountPoisha, title, body, link}`, landlord only, locked in-app + email),
 `maintenance.created`, `maintenance.updated` (staff links by role: `/l/maintenance?request=<id>` for landlords, `/c/maintenance?request=<id>` for caretakers), `notice.posted`, `lease.ended`, `org.suspended`,
 `statement.monthly`, `pdf.render`.
 
 ## Scheduled jobs (worker, Asia/Dhaka)
 | Job | When | Does |
 |---|---|---|
-| `generateBills` | daily 00:10 | For buildings whose `bill_day` is today: Rule 1 for every active lease |
+| `generateBills` | daily 00:10 | For buildings whose `bill_day` is today: Rule 1 for every `active` or `notice` lease |
 | `applyLateFees` | daily 00:20 | Rule 4; skips bills of `ended` / `ended_with_dues` leases (no automatic charges after move-out) |
 | `issueReminders` | daily 09:00 | skips bills of `ended` / `ended_with_dues` leases; 3 days before, on, +1, +7 days after due → outbox (deduplicated by `(billId, kind)` in Redis + `ON CONFLICT DO NOTHING` on `outbox_reminder_dedupe` index `(payload->>'dedupeKey')`) |
 | `recheckPaymentIntents` | every 10 min | Rule 8.5; `expired` after 24 h |

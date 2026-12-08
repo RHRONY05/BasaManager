@@ -164,8 +164,25 @@ async function csrfHeaders(page: Page, orgId: string): Promise<Record<string, st
  * Waits until the page has finished loading its data. Not `networkidle`: the app keeps a Socket.io long-poll open
  * whenever the websocket upgrade is not available, so the network never goes idle. Skeletons gone is the real signal.
  */
-async function settle(page: Page): Promise<void> {
+/**
+ * Waits until the page has really rendered before the leak check: its h1 (or an error alert), and for a list page
+ * also a row, card or empty state. Only then "no skeleton left" means the data arrived, not that the fetch has not
+ * started yet.
+ */
+async function settle(page: Page, kind: 'page' | 'list' = 'page'): Promise<void> {
   await page.waitForLoadState('load');
+  // Mobile layouts keep a desktop h1 in the DOM but hidden, so only a visible one counts.
+  const heading = page.locator('h1:visible, [role="alert"]:visible');
+  await expect(heading.first()).toBeVisible({ timeout: 15_000 });
+  if (kind === 'list') {
+    // A row (table, list or request row), a card (lists and the cards that hold their empty states), a section
+    // heading or an alert.
+    const content = page
+      .locator('main')
+      .locator('tbody tr, li, article, .card, .list-row, .req-row, h2, h3, [role="alert"]')
+      .filter({ visible: true });
+    await expect(content.first()).toBeVisible({ timeout: 15_000 });
+  }
   await expect(page.locator('[data-skeleton]')).toHaveCount(0, { timeout: 15_000 });
 }
 
@@ -255,7 +272,7 @@ test.describe('Isolation (V16)', () => {
     // Org B's own lists show nothing of org A.
     for (const path of ['/l/buildings', '/l/tenants', '/l/maintenance', '/l/notices', '/l/payments']) {
       await page.goto(path);
-      await settle(page);
+      await settle(page, 'list');
       const text = await page.locator('body').innerText();
       for (const s of side.secrets) expect(text, `${path} leaked "${s}"`).not.toContain(s);
     }
@@ -381,7 +398,7 @@ test.describe('Isolation (V16)', () => {
     await expectPageHidden(page, `/c/maintenance?request=${two.requestId}`, two.secrets);
     for (const path of ['/c', '/c/billing', '/c/payments', '/c/maintenance', '/c/notices']) {
       await page.goto(path);
-      await settle(page);
+      await settle(page, 'list');
       const text = await page.locator('body').innerText();
       for (const s of two.secrets) expect(text, `${path} leaked "${s}"`).not.toContain(s);
     }

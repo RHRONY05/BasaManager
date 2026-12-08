@@ -461,6 +461,59 @@ describe('deliverOutbox', () => {
     expect(notificationsCreated.find((n) => n.userId === 'user-ct')?.link).toBe('/c/payments');
   });
 
+  it('#53: payment.flagged (online payment after move-out) goes to the landlord only, linking to the lease', async () => {
+    const row = makeOutboxRow({
+      id: 'outbox-flagged',
+      type: 'payment.flagged',
+      payload: {
+        reason: 'after_move_out',
+        leaseId: 'lease-1',
+        tranId: 'BM-1-ABCD',
+        amountPoisha: 500000,
+        title: 'Online payment received after move-out',
+        body: 'An online payment of ৳5,000 (BM-1-ABCD) arrived after this lease ended. It was not recorded: refund it in SSLCommerz.',
+        link: '/l/leases/lease-1',
+      },
+    });
+    const { ctx, notificationsCreated, outboxUpdates } = makeMockContext([row], {
+      membership: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            role: 'landlord',
+            user: { id: 'user-ll', email: 'll@example.com', fullName: 'Rahim Landlord', deletedAt: null },
+          },
+          {
+            role: 'caretaker',
+            user: { id: 'user-ct', email: 'ct@example.com', fullName: 'Kamal Caretaker', deletedAt: null },
+          },
+        ]),
+      },
+    });
+
+    const sendMail = vi.fn().mockResolvedValue({});
+    await runDeliverOutbox(ctx, {
+      emailSender: { sendMail },
+      pushSender: null,
+      emitter: null,
+      now: () => new Date('2026-12-05T10:00:00Z'),
+    });
+
+    expect(notificationsCreated).toHaveLength(1);
+    expect(notificationsCreated[0]).toMatchObject({
+      userId: 'user-ll',
+      type: 'payment.flagged',
+      title: 'Online payment received after move-out',
+      link: '/l/leases/lease-1',
+    });
+    expect(String(notificationsCreated[0]!.body)).toMatch(/refund it in SSLCommerz/);
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    const mail = sendMail.mock.calls[0]![0] as { to: string; subject: string; html: string };
+    expect(mail.to).toBe('ll@example.com');
+    expect(mail.subject).toMatch(/Online payment received after move-out/);
+    expect(mail.html).toContain('https://basamanager.test/l/leases/lease-1');
+    expect(outboxUpdates.some((u) => (u.data as { status?: string }).status === 'done')).toBe(true);
+  });
+
   it('handles 2 tenants when push returns 500 for tenant A: each gets 1 email and 1 in-app row, row ends done', async () => {
     const row = makeOutboxRow({ id: 'outbox-two-tenants' });
     const twoTenantLease = {

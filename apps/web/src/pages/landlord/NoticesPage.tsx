@@ -395,6 +395,7 @@ export default function NoticesPage() {
                 {t('actions.cancel')}
               </button>
               <button
+                data-writes
                 type="button"
                 onClick={() => void handleConfirmDelete()}
                 disabled={deleteNotice.isPending}

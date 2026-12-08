@@ -97,6 +97,20 @@ export function sanitizeSameOriginPath(link: unknown, origin: string, fallback =
   }
 }
 
+/**
+ * Deletes every precache entry that is not in the current manifest (#57). Each release has new content-hashed
+ * assets under the same cache name, so without this every deploy's bundle would pile up in the installed PWA.
+ * An old tab that still needs a lazy chunk of its release can no longer get it: the deploy replaced the old hashed
+ * files on the server, so that network fetch fails and the tab needs a reload (the same as without a service worker).
+ * Exported for the unit test.
+ */
+export async function prunePrecache(current: ReadonlySet<string>): Promise<number> {
+  const cache = await caches.open(PRECACHE_NAME);
+  const stale = (await cache.keys()).filter((req) => !current.has(new URL(req.url).pathname));
+  await Promise.all(stale.map((req) => cache.delete(req)));
+  return stale.length;
+}
+
 function precacheAndRoute(entries: readonly (PrecacheEntry | string)[]): void {
   const origin = sw.location?.origin ?? 'https://localhost';
   const urls = entries
@@ -121,6 +135,7 @@ function precacheAndRoute(entries: readonly (PrecacheEntry | string)[]): void {
       (async () => {
         const cacheKeys = await caches.keys();
         await Promise.all(cacheKeys.filter((key) => key !== PRECACHE_NAME).map((key) => caches.delete(key)));
+        await prunePrecache(precacheSet);
         await sw.clients?.claim();
       })(),
     );
