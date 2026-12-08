@@ -1,4 +1,5 @@
 import puppeteer from 'puppeteer';
+import { pdfLaunchOptions } from '../pdf/launchOptions.js';
 import type { Job, JobContext } from './index.js';
 import { pdfService } from '../pdf/pdf.service.js';
 import { withJobLock } from '../lib/jobLock.js';
@@ -34,10 +35,7 @@ export const renderReceiptsJob: Job = {
 
       logger.info({ count: pendingReceipts.length }, 'Rendering pending receipt PDFs');
 
-      const browser = await puppeteer.launch({
-        headless: true,
-        args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
-      });
+      const browser = await puppeteer.launch(pdfLaunchOptions());
 
       try {
         for (const receipt of pendingReceipts) {

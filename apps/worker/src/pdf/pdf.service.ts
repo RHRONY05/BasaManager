@@ -1,6 +1,8 @@
 import puppeteer, { type Browser } from 'puppeteer';
+import { pdfLaunchOptions } from './launchOptions.js';
 import crypto from 'node:crypto';
 import type { Db, TenantCtx } from '@bm/api/config/db';
+import { getDhakaDateString } from '@bm/api/lib/clock';
 import { storage } from '@bm/api/config/storage/index';
 import { renderReceiptHtml, type ReceiptTemplateData } from './receipt.template.js';
 
@@ -17,16 +19,20 @@ export class PdfService {
    * Renders HTML content into an A4 PDF Buffer using headless Chrome.
    */
   async renderHtmlToPdf(html: string, externalBrowser?: Browser): Promise<Buffer> {
-    const browser =
-      externalBrowser ??
-      (await puppeteer.launch({
-        headless: true,
-        args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
-      }));
+    const browser = externalBrowser ?? (await puppeteer.launch(pdfLaunchOptions()));
 
     try {
       const page = await browser.newPage();
       try {
+        // Defence in depth for the no-sandbox browser (see launchOptions.ts): no scripts, and no request except inline
+        // data: / about: ones, so a template can never make Chrome fetch a remote or local URL.
+        await page.setJavaScriptEnabled(false);
+        await page.setRequestInterception(true);
+        page.on('request', (request) => {
+          const url = request.url();
+          if (url.startsWith('data:') || url.startsWith('about:')) void request.continue();
+          else void request.abort();
+        });
         await page.setContent(html, { waitUntil: 'load' });
         const pdfUint8Array = await page.pdf({
           format: 'A4',
@@ -133,7 +139,8 @@ export class PdfService {
         method: payment.method,
         reference: payment.reference,
         paidOn: payment.paidOn.toISOString().split('T')[0]!,
-        issuedAt: receipt.createdAt.toISOString().split('T')[0]!,
+        // The Dhaka calendar day (UTC+6): a receipt made at 02:00 in Dhaka is still the previous day in UTC.
+        issuedAt: getDhakaDateString(receipt.createdAt),
         allocations: payment.allocations.map((a) => ({
           periodMonth: a.bill.periodMonth.toISOString().split('T')[0]!,
           amountPoisha: Number(a.amountPoisha),
