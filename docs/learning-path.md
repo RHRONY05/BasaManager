@@ -93,5 +93,7 @@ else in Steps 4 to 10.
 - [ ] [Security checklist](/concepts/security-checklist): the OWASP map and the V16 review findings.
 - [ ] [ADR-014 Agent team & docs](/decisions/ADR-014-agent-team-and-docs-follow-code): how this project was made, and the [Decisions index](/decisions/).
 
+- [ ] [Revision guide](/revision-guide): 92 active-recall questions across the whole system, with answers that point to the code. Use it last, to find what you have not understood yet.
+
 When you finish, pick any feature page and answer its Self-check out loud before opening the answers. If you
 cannot, that is the page to read again.
