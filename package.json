@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "docker compose -f infra/compose.dev.yml up -d --wait && concurrently --raw \"pnpm --filter @bm/api dev\" \"pnpm --filter @bm/worker dev\" \"pnpm --filter @bm/web dev\"",
     "typecheck": "pnpm -r --parallel typecheck",
-    "lint": "eslint . && prettier --check . && node scripts/lint-tokens.mjs && pnpm --filter @bm/web size && pnpm openapi:check",
+    "lint": "eslint . && prettier --check . && node scripts/lint-tokens.mjs && node scripts/check-i18n-keys.mjs && node scripts/check-data-writes.mjs && pnpm --filter @bm/web size && pnpm openapi:check",
     "format": "prettier --write .",
     "test": "vitest run",
     "test:cov": "vitest run --coverage",

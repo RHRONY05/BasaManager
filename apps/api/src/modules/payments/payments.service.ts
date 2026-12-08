@@ -4,7 +4,7 @@ import { ApiError } from '../../lib/ApiError.js';
 import { ErrorCode } from '@bm/shared/errors';
 import type { BillStatus } from '@bm/shared/enums';
 import { storage } from '../../config/storage/index.js';
-import { processPaymentAllocationAndReceipt } from './allocation.js';
+import { assertLeaseAcceptsPayment, processPaymentAllocationAndReceipt } from './allocation.js';
 import type {
   CreatePaymentClaimInput,
   RecordPaymentInput,
@@ -245,6 +245,8 @@ export class PaymentsService {
 
       // Lock lease row
       await tx.$queryRaw`SELECT id FROM leases WHERE org_id = ${ctx.orgId}::uuid AND id = ${input.leaseId}::uuid FOR UPDATE`;
+      // #53: no money on an ended lease; on ended_with_dues only up to the open dues.
+      await assertLeaseAcceptsPayment(tx, ctx.orgId, input.leaseId, input.amountPoisha);
 
       const now = new Date(clock.now());
 
@@ -346,6 +348,8 @@ export class PaymentsService {
 
       // Lock lease row
       await tx.$queryRaw`SELECT id FROM leases WHERE org_id = ${ctx.orgId}::uuid AND id = ${p.lease_id}::uuid FOR UPDATE`;
+      // #53: a claim on an ended lease cannot be confirmed (reject it and handle the money by hand).
+      await assertLeaseAcceptsPayment(tx, ctx.orgId, p.lease_id, Number(p.amount_poisha));
 
       const now = new Date(clock.now());
 

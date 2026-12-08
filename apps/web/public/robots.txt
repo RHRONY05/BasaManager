@@ -6,3 +6,6 @@ Disallow: /l/
 Disallow: /t/
 Disallow: /c/
 Disallow: /a/
+Disallow: /invite/
+Disallow: /reset-password
+Disallow: /verify-email

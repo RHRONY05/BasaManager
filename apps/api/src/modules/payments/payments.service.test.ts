@@ -174,6 +174,7 @@ describe('PaymentsService', () => {
       // Mock locked bills
       mockTx.$queryRaw
         .mockResolvedValueOnce([]) // lease lock
+        .mockResolvedValueOnce([{ status: 'active', open: '0' }]) // #53: the lease accepts the payment
         .mockResolvedValueOnce([
           {
             id: 'bill-1',

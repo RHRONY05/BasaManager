@@ -13,6 +13,7 @@ export const NOTIFICATION_TYPES = [
   'payment.confirmed',
   'payment.rejected',
   'payment.voided',
+  'payment.flagged',
   'maintenance.created',
   'maintenance.updated',
   'notice.posted',
@@ -30,6 +31,7 @@ export const LOCKED_NOTIFICATION_TYPES = [
   'user.security_alert',
   'invite.sent',
   'org.suspended',
+  'payment.flagged',
 ] as const;
 
 export type LockedNotificationType = (typeof LOCKED_NOTIFICATION_TYPES)[number];
@@ -54,6 +56,8 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: Record<NotificationType, DefaultN
   'payment.confirmed': { in_app: true, email: true, push: true, locked: false },
   'payment.rejected': { in_app: true, email: true, push: true, locked: false },
   'payment.voided': { in_app: true, email: true, push: true, locked: false },
+  // Money the app could not record (an online payment after move-out, #53): the landlord must refund it.
+  'payment.flagged': { in_app: true, email: true, push: false, locked: true },
   'maintenance.created': { in_app: true, email: false, push: true, locked: false },
   'maintenance.updated': { in_app: true, email: false, push: true, locked: false },
   'notice.posted': { in_app: true, email: true, push: true, locked: false },

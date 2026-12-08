@@ -3,7 +3,7 @@ import type { Db, TenantCtx } from '../../config/db';
 import { deliverOutboxNow } from '../../config/mailer';
 import type { Prisma } from '../../generated/prisma/client';
 import { ApiError } from '../../lib/ApiError';
-import { clock } from '../../lib/clock';
+import { clock, getDhakaDateString } from '../../lib/clock';
 import { createLogger } from '../../lib/logger';
 import { unlimitedMail, type MailLimiter } from '../../lib/mailLimiter';
 import { sha256, generateRandomToken } from '../../lib/tokens';
@@ -953,7 +953,7 @@ export class LeasesService {
       // 7. Transition lease status to 'ended'
       await tx.lease.update({
         where: { id: leaseId },
-        data: { status: 'ended', endDate: clock.now() },
+        data: { status: 'ended', endDate: new Date(getDhakaDateString(clock.now())) },
       });
 
       return { success: true, message: 'Pending lease cancelled' };

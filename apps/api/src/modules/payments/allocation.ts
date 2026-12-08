@@ -1,6 +1,8 @@
 import type { Tx } from '../../config/db.js';
 import { clock, getDhakaDateString } from '../../lib/clock.js';
 import { allocatePayment } from '@bm/domain';
+import { formatMoney } from '@bm/shared/money';
+import { ApiError } from '../../lib/ApiError.js';
 
 export interface ProcessAllocationParams {
   orgId: string;
@@ -230,4 +232,46 @@ export async function closeClearedEndedLease(tx: Tx, orgId: string, leaseId: str
   if (row && row.status === 'ended_with_dues' && Number(row.open) <= 0) {
     await tx.lease.update({ where: { id: leaseId }, data: { status: 'ended' } });
   }
+}
+
+/**
+ * Why a lease cannot take this money any more (#53), or null when it can. The caller holds the lease lock.
+ *  - `ended`: the settlement is final; money that arrives later would become credit nobody sees.
+ *  - `ended_with_dues`: only up to the open balance of its bills (the lease flips to `ended` when it is cleared).
+ */
+export async function paymentBlockedReason(
+  tx: Tx,
+  orgId: string,
+  leaseId: string,
+  amountPoisha: number,
+): Promise<string | null> {
+  const rows = await tx.$queryRaw<Array<{ status: string; open: string }>>`
+    SELECT l.status::text AS status,
+           (SELECT coalesce(sum(b.total_poisha - b.paid_poisha), 0)
+              FROM bills b
+             WHERE b.org_id = l.org_id AND b.lease_id = l.id
+               AND b.status IN ('issued', 'partially_paid'))::text AS open
+    FROM leases l
+    WHERE l.org_id = ${orgId}::uuid AND l.id = ${leaseId}::uuid
+  `;
+  const row = rows[0];
+  if (!row) return null;
+  if (row.status === 'ended') {
+    return 'This lease has ended and its settlement is final; money received after move-out is handled outside the app';
+  }
+  if (row.status === 'ended_with_dues' && amountPoisha > Number(row.open)) {
+    return `This lease has ended; a payment can be at most its open dues of ${formatMoney(Number(row.open))}`;
+  }
+  return null;
+}
+
+/** Throws 409 CONFLICT when {@link paymentBlockedReason} refuses the payment. */
+export async function assertLeaseAcceptsPayment(
+  tx: Tx,
+  orgId: string,
+  leaseId: string,
+  amountPoisha: number,
+): Promise<void> {
+  const reason = await paymentBlockedReason(tx, orgId, leaseId, amountPoisha);
+  if (reason) throw ApiError.conflict(reason);
 }

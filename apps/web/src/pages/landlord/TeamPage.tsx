@@ -267,6 +267,7 @@ export default function TeamPage() {
                 </div>
                 <div>
                   <button
+                    data-writes
                     type="button"
                     onClick={() => handleRevokeInvite(inv.id)}
                     disabled={revokeInviteMutation.isPending}
@@ -506,6 +507,7 @@ export default function TeamPage() {
                 {t('actions.cancel')}
               </button>
               <button
+                data-writes
                 type="button"
                 onClick={handleConfirmRemove}
                 disabled={removeMemberMutation.isPending}

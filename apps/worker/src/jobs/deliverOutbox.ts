@@ -890,6 +890,42 @@ async function resolveDeliveryPlan(
       };
     }
 
+    case 'payment.flagged': {
+      // Money the API could not record (an SSLCommerz payment after move-out, #53): only the landlord can refund it.
+      if (!effectiveOrgId) {
+        ctx.logger.warn(
+          { outboxId: row.id, type: row.type },
+          'Missing orgId for payment.flagged outbox message; skipping',
+        );
+        return null;
+      }
+      const leaseId = asString(payload.leaseId);
+      const amountPoisha = asNumber(payload.amountPoisha);
+      const tranId = asString(payload.tranId);
+      const leaseInfo = leaseId
+        ? await resolveLeaseTenants(ctx.prisma, effectiveOrgId, leaseId, true)
+        : { found: true, tenants: [] as RecipientTarget[], unitLabel: undefined };
+      const landlords = (await resolveStaffForBuilding(ctx.prisma, effectiveOrgId, undefined)).filter(
+        (r) => r.role === 'landlord',
+      );
+      const unitInfo = leaseInfo.unitLabel ? ` for ${leaseInfo.unitLabel}` : '';
+      const amountLabel = amountPoisha !== undefined ? formatMoney(amountPoisha) : 'An online payment';
+      const title = asString(payload.title) ?? 'Online payment received after move-out';
+      const body =
+        asString(payload.body) ??
+        `${amountLabel}${unitInfo}${tranId ? ` (${tranId})` : ''} arrived after the lease ended and was not recorded. Refund it in SSLCommerz.`;
+      const link = asString(payload.link) ?? (leaseId ? `/l/leases/${leaseId}` : '/l/payments');
+      return {
+        // The staff resolver sets /l/payments as the link override; this alert points at the lease.
+        recipients: landlords.map((r) => ({ ...r, linkOverride: link })),
+        title,
+        body,
+        link,
+        emailPayload: { ...payload, title, body, unitLabel: leaseInfo.unitLabel, amountPoisha, tranId },
+        socketEvents: [],
+      };
+    }
+
     case 'maintenance.created':
     case 'maintenance.updated': {
       if (!effectiveOrgId) {

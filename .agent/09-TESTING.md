@@ -60,6 +60,14 @@ Coverage thresholds (CI fails below): `packages/domain` **95%** lines and branch
   linked to a payment (also two parallel records) → 409, no payment (`proof-reuse.int.test.ts`).
 - **SSLCommerz:** IPN valid → paid once; same IPN twice → one payment; amount mismatch → `flagged`, no
   payment; browser success return without IPN → nothing paid; re-check job confirms a missed IPN.
+- **Goal 5 bug hunt (`apps/api/test/move-out/goal5-*.int.test.ts`):** a `notice` lease is billed, prorated, metered
+  (prev = move-in reading, its draft updated and issuable), late-fee'd and reminded like an `active` one (#52); end /
+  settlement-preview → 409 while a claim is pending or an intent `initiated`, confirm / record on an `ended` lease → 409,
+  `ended_with_dues` takes at most its open dues, an IPN after move-out records nothing, flags the intent and writes one
+  `payment.flagged` row (#53, `goal5-ipn-flagged`); adjustments, late-fee waivers and voids that clear the dues flip
+  `ended_with_dues` → `ended` (#54); `overdue` and a cancelled pending lease's `end_date` use the Dhaka date (#56).
+  Unit: `sw.test.ts` (activate prunes precache entries not in the manifest, #57), `sentry.test.ts` (bounded early queue,
+  replay on ready, nothing with no DSN), `deliverOutbox.test.ts` (`payment.flagged` → landlord only).
 - **Outbox:** event row written in the same tx (rollback → no row); retry with backoff; failed after 5;
   respects preferences; 410 push response deletes the subscription.
 - **Files:** 6 MB → 413; `.exe` renamed to `.jpg` → 415; a 16000×16000 PNG (decompression bomb) → 415 (unit); signed URL only for permitted users and rejected after expiry or with a tampered signature; EXIF/GPS removed from stored images; delete
@@ -87,7 +95,7 @@ Coverage thresholds (CI fails below): `packages/domain` **95%** lines and branch
 | `move-out.spec.ts` | give notice → end lease → settlement figures → PDF |
 | `account.spec.ts` | preferences, sessions revoke, delete account (tenant) |
 | `admin.spec.ts` (desktop) | suspend org → landlord sees suspended screen → reactivate |
-| `isolation.spec.ts` | landlord B pastes org A URLs (building, lease, bill, tenant, request; API: units, documents, receipt, file URL, notice/document delete) → error surface, 404, no secret strings; tenant of lease A pastes lease B URLs and caretaker of building 1 pastes building 2 URLs (same org) → same. Both projects |
+| `isolation.spec.ts` | `settle()` waits for the page h1 (or an alert) and, on list pages, a row/card/empty state before it checks that no skeleton is left; landlord B pastes org A URLs (building, lease, bill, tenant, request; API: units, documents, receipt, file URL, notice/document delete) → error surface, 404, no secret strings; tenant of lease A pastes lease B URLs and caretaker of building 1 pastes building 2 URLs (same org) → same. Both projects |
 | `pwa.spec.ts` (desktop chromium) | manifest valid (name, start_url, standalone, theme colour, real PNG icons 192/512 + maskable), SW registers and controls the page, offline banner appears/disappears (`context.setOffline`) and the shell still opens offline |
 | `layout.spec.ts` | `auditLayout()` from `mobile-layout-qa` on every route per role at 320/360/390/414/768 + 1440, light/dark, stress org + `en-XA`: zero violations. Routes come from `ROUTE_PATHS` (`preload.ts`); each UI task adds its page there |
 | `states.spec.ts` | The six checks in `ui-states` (slow API, slow chunks, cached back nav, errors, mutation pending, filters) for each role's navigation. Routes come from `ROUTE_PATHS` (`preload.ts`); each UI task adds its page there |
@@ -111,6 +119,21 @@ a zero diff. `@visual` is not part of the default CI run until one CI run on a r
   BEGIN/COMMIT and the `$tx` `set_config` statement are not counted unless `{ countAll: true }`); every
   list endpoint has a test asserting a fixed count for 5 vs 50 items (no N+1). Integration runs log any request > 200 ms.
 - **Bundle size:** `size-limit` (dev dep) in `lint`: initial JS ≤ 200 KB brotli (size-limit default), each route chunk ≤ 100 KB brotli (size-limit default).
+  `apps/web/scripts/check-chunks.mjs` (after `size-limit` in `lint`) checks every non-entry chunk ≤ 100 KB gzip, except
+  the **deferred Sentry SDK chunk `sentry-*.js` (≤ 200 KB gzip)**: `vite.config.ts` names it with `manualChunks`, it is
+  fetched only after first paint and only when the public config has a DSN, so it is never on a route's critical path.
+  The check fails if the SDK (`sentry.javascript`) shows up in any chunk not named `sentry-*`.
+
+## Static checks in `lint`
+- **i18n keys** (`scripts/check-i18n-keys.mjs`, #55): every literal `t('a.b')` / `i18nKey="a.b"` in `apps/web/src`
+  without an inline default must exist in `locales/en/common.json` (plural `_one`/`_other` count), otherwise i18next
+  would show the raw key. Calls with a default (`t('k', 'Text')`) are listed by `--strict` (not part of `lint`).
+- **data-writes** (`scripts/check-data-writes.mjs`, PR #51 follow-up): a `<button>` whose `onClick` runs a mutation
+  (`.mutate(` / `.mutateAsync(`, inline or in a handler declared in the same file) must have `data-writes` or
+  `type="submit"`, so `OfflineWriteLock` disables it offline. A read-only form opts out with `data-reads` (on the form or
+  its submit button). `OfflineWriteLock.test.tsx` covers the lock: original state recorded
+  (`data-offline-locked="was-enabled"`), a button the app re-enables while offline is locked again (attribute observer),
+  `data-reads` is left alone.
 
 ## Load (k6, against staging, V16)
 50 virtual users for 5 min mixing tenant home, bill detail, landlord dashboard, list pages; 5 rps payment-claim

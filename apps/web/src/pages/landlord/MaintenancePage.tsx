@@ -209,6 +209,7 @@ function MaintenanceDrawer({
                   <div className="flex flex-wrap gap-2">
                     {canStart && (
                       <button
+                        data-writes
                         type="button"
                         disabled={transitionMutation.isPending}
                         aria-busy={transitionMutation.isPending}
@@ -225,6 +226,7 @@ function MaintenanceDrawer({
                     )}
                     {canResolve && (
                       <button
+                        data-writes
                         type="button"
                         disabled={transitionMutation.isPending}
                         aria-busy={transitionMutation.isPending}
@@ -241,6 +243,7 @@ function MaintenanceDrawer({
                     )}
                     {canClose && (
                       <button
+                        data-writes
                         type="button"
                         disabled={transitionMutation.isPending}
                         aria-busy={transitionMutation.isPending}
@@ -284,6 +287,7 @@ function MaintenanceDrawer({
                         </div>
                       </div>
                       <button
+                        data-writes
                         type="button"
                         disabled={!effectiveAssigneeId || assignMutation.isPending}
                         aria-busy={assignMutation.isPending}
@@ -303,6 +307,7 @@ function MaintenanceDrawer({
               {canAssignToMe && ownMembershipId && (
                 <div>
                   <button
+                    data-writes
                     type="button"
                     disabled={assignMutation.isPending}
                     aria-busy={assignMutation.isPending}

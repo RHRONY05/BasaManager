@@ -271,6 +271,7 @@ export function UnitDrawer({ buildingId, buildingName, unit, isOpen, onClose, on
                   </p>
                   <div className="flex gap-2">
                     <button
+                      data-writes
                       type="button"
                       disabled={isPending}
                       onClick={handleArchive}
@@ -294,6 +295,7 @@ export function UnitDrawer({ buildingId, buildingName, unit, isOpen, onClose, on
 
         <footer className="drawer__foot">
           <button
+            data-writes
             type="button"
             onClick={handleSaveCharges}
             disabled={isPending}

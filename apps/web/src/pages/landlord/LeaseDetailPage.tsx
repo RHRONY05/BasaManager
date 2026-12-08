@@ -100,9 +100,9 @@ export default function LeaseDetailPage() {
               <PrefetchLink
                 to={`/l/buildings/${lease.unit.buildingId}`}
                 className="hover:text-fg transition-colors truncate max-w-xs min-h-tap inline-flex items-center py-2"
-                title={lease.unit.buildingName || t('common.building')}
+                title={lease.unit.buildingName || t('leases.building')}
               >
-                {lease.unit.buildingName || t('common.building')}
+                {lease.unit.buildingName || t('leases.building')}
               </PrefetchLink>
             </>
           )}
@@ -191,6 +191,7 @@ export default function LeaseDetailPage() {
               </div>
             </div>
             <button
+              data-writes
               type="button"
               onClick={handleResend}
               disabled={resendMutation.isPending}
@@ -217,8 +218,8 @@ export default function LeaseDetailPage() {
               className="p-3 bg-danger/15 border border-danger/30 rounded text-sm text-danger flex items-center justify-between"
             >
               <span>{resendMutation.error?.message ?? t('status.error')}</span>
-              <button type="button" onClick={handleResend} className="btn btn--secondary btn--sm">
-                {t('status.retry')}
+              <button data-writes type="button" onClick={handleResend} className="btn btn--secondary btn--sm">
+                {t('actions.retry')}
               </button>
             </div>
           ))}

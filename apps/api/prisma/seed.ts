@@ -9,14 +9,15 @@
  * Runs as bm_app (`DATABASE_URL`) so RLS applies. Idempotent and additive: every section creates what is missing
  * by its natural key and skips what exists (users by email, org by slug, members by user, buildings by name, units
  * by label, live lease per unit, notices by title, readings by unit+month, bills by lease+month, payments by
- * SEED- reference, requests by lease+title). Nothing is ever updated or deleted, so re-running on a partly
+ * bill state (below), requests by lease+title). Nothing is ever updated or deleted, so re-running on a partly
  * seeded org (e.g. one left by a failed run) fills in the rest, and a complete org is left untouched.
  * What "keep" means: an existing row is used as it is and never changed. In particular the seed does not attach
  * tenants to a lease it did not create, adds fixed charges only to units it creates, and issues only the draft bills
  * of its own leases (one at a time). A payment is recorded only when the lease's bill for that month is issued with
- * nothing paid, the open balance covers it, and no confirmed payment of the same lease/date/amount/method exists.
+ * nothing paid, the open balance covers it, and no payment of the same lease/date/amount/method exists in any state
+ * but rejected; the one pending claim follows the same bill-state rule.
  * A missing reading is restored from the issued bill's own electricity line (an error if there is none).
- * `runGeneration` still drafts a bill for every active lease in the two seed buildings (the service cannot filter).
+ * `runGeneration` still drafts a bill for every active or notice lease in the two seed buildings (the service cannot filter).
  * Refuses to run when APP_ENV=prod. Password: `SEED_PASSWORD`.
  *
  * ── Hand-computed Landlord Dashboard figures for Rahman Properties (current seed month m2) ─────────

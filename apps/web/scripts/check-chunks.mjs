@@ -18,6 +18,18 @@ const jsFiles = files.filter((f) => f.endsWith('.js'));
 const MAX_CHUNK_GZIP_BYTES = 100 * 1024;
 const MAX_SENTRY_GZIP_BYTES = 200 * 1024;
 
+// Fail loudly if the SDK ever lands in a chunk with another name (it would get the 100 KB route budget, or none).
+const strayed = jsFiles.filter(
+  (f) =>
+    !f.startsWith('sentry-') && fs.readFileSync(path.join(distAssetsDir, f)).includes('sentry.javascript'),
+);
+if (strayed.length > 0) {
+  console.error(
+    `FAIL: the Sentry SDK is in ${strayed.join(', ')}; it must stay in the lazy \`sentry-*\` chunk.`,
+  );
+  process.exit(1);
+}
+
 const results = [];
 let overLimitCount = 0;
 
@@ -36,9 +48,9 @@ for (const file of jsFiles) {
       limit: '200 KB',
       status: 'OK',
     });
-  } else if (content.includes('sentry.javascript')) {
+  } else if (file.startsWith('sentry-')) {
     // The Sentry SDK is fetched on demand after first paint (lib/sentry.ts), never on a route's critical path:
-    // it has its own, looser budget instead of the route-chunk one.
+    // it has its own, looser budget instead of the route-chunk one. vite.config.ts names the chunk `sentry`.
     const isOver = gzipBytes > MAX_SENTRY_GZIP_BYTES;
     if (isOver) overLimitCount++;
     results.push({

@@ -281,6 +281,7 @@ describe('SslcommerzService', () => {
       mockTx.$queryRaw
         .mockResolvedValueOnce([{ id: 'pi-1', status: 'initiated' }]) // lockedIntent
         .mockResolvedValueOnce([{ id: 'l-1' }]) // lease lock
+        .mockResolvedValueOnce([{ status: 'active', open: '0' }]) // #53: the lease accepts the payment
         .mockResolvedValueOnce([
           {
             id: 'b-1',
@@ -333,6 +334,7 @@ describe('SslcommerzService', () => {
       mockTx.$queryRaw
         .mockResolvedValueOnce([{ id: 'pi-1', status: 'initiated' }]) // lockedIntent
         .mockResolvedValueOnce([{ id: 'l-1' }]) // lease lock
+        .mockResolvedValueOnce([{ status: 'active', open: '0' }]) // #53: the lease accepts the payment
         .mockResolvedValueOnce([]) // bills lock
         .mockResolvedValueOnce([{ last_seq: 42 }]) // receipt counter upsert
         .mockResolvedValueOnce([{ status: 'active', open: '0' }]); // ended_with_dues check
@@ -374,6 +376,7 @@ describe('SslcommerzService', () => {
       mockTx.$queryRaw
         .mockResolvedValueOnce([{ id: 'pi-1', status: 'initiated' }])
         .mockResolvedValueOnce([{ id: 'l-1' }])
+        .mockResolvedValueOnce([{ status: 'active', open: '0' }]) // #53: the lease accepts the payment
         .mockResolvedValueOnce([])
         .mockResolvedValueOnce([{ last_seq: 1 }])
         .mockResolvedValueOnce([{ status: 'active', open: '0' }]); // ended_with_dues check
@@ -413,6 +416,7 @@ describe('SslcommerzService', () => {
       mockTx.$queryRaw
         .mockResolvedValueOnce([{ id: 'pi-1', status: 'initiated' }])
         .mockResolvedValueOnce([{ id: 'l-1' }])
+        .mockResolvedValueOnce([{ status: 'active', open: '0' }]) // #53: the lease accepts the payment
         .mockResolvedValueOnce([])
         .mockResolvedValueOnce([{ last_seq: 1 }])
         .mockResolvedValueOnce([{ status: 'active', open: '0' }]); // ended_with_dues check

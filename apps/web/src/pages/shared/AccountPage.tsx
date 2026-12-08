@@ -551,6 +551,7 @@ function SessionsSection() {
                 {t('account.cancel')}
               </button>
               <button
+                data-writes
                 type="button"
                 disabled={revokeSessionMutation.isPending}
                 onClick={() => revokeSessionMutation.mutate(revokeTarget.id)}
@@ -701,6 +702,7 @@ function NotificationPreferencesSection() {
                       </td>
                       <td>
                         <button
+                          data-writes
                           type="button"
                           role="switch"
                           aria-checked={pref.inApp}
@@ -722,6 +724,7 @@ function NotificationPreferencesSection() {
                       </td>
                       <td>
                         <button
+                          data-writes
                           type="button"
                           role="switch"
                           aria-checked={pref.email}
@@ -743,6 +746,7 @@ function NotificationPreferencesSection() {
                       </td>
                       <td>
                         <button
+                          data-writes
                           type="button"
                           role="switch"
                           aria-checked={pref.push}
@@ -802,6 +806,7 @@ function NotificationPreferencesSection() {
                     <div key={ch.key} className="flex items-center justify-between gap-3 min-h-tap min-w-0">
                       <span className="text-sm text-fg-secondary min-w-0 break-words">{ch.label}</span>
                       <button
+                        data-writes
                         type="button"
                         role="switch"
                         aria-checked={ch.checked}
@@ -839,6 +844,7 @@ function NotificationPreferencesSection() {
                   </strong>
                 </span>
                 <button
+                  data-writes
                   type="button"
                   onClick={() => void handleToggleDevicePush()}
                   disabled={pushBusy}

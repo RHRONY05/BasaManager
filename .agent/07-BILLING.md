@@ -8,7 +8,9 @@ a worked example, and every example is a required unit test (`billing.test.ts`).
 - Money is stored as **integer poisha** (`৳1 = 100`), type `int` / `bigint`. Never floats.
 - Whenever a rule produces a fraction (proration, % late fee), round to the **nearest whole taka**
   (half up): `roundTaka(x) = Math.round(x / 100) * 100`.
-- All dates are calendar dates in **Asia/Dhaka**. A "day" ends at 23:59:59 Dhaka time.
+- All dates are calendar dates in **Asia/Dhaka**. A "day" ends at 23:59:59 Dhaka time. "Today" is always the Dhaka
+  date of `clock.now()` (`getDhakaDateString`), never the UTC date: the bill lists' `overdue` flag, the dashboards and
+  the date a cancelled pending lease ends all use it (#56).
 - Rent is billed **in advance** for the bill's month. Electricity on month M's bill is the usage
   measured between the reading taken for M−1 and the reading taken for M (i.e. usage of the previous month).
 
@@ -29,8 +31,10 @@ a worked example, and every example is a required unit test (`billing.test.ts`).
 `status ∈ {issued, partially_paid} AND today > due_date`.
 
 ## Rule 1 — Generation (idempotent)
-On the building's `bill_day`, for every active lease, create a `draft` bill for that month unless one
-already exists. Uniqueness is enforced by the DB (`unique (lease_id, period_month)`) so running the
+On the building's `bill_day`, for every live lease (`active` **or** `notice`), create a `draft` bill for that month
+unless one already exists. A lease on notice is billed exactly like an active one until it is ended: its last month is
+prorated to its `end_date` (Rule 2), and meter readings of its unit price its draft from its own reading chain
+(Rule 3), so a notice can never be used to stop billing (#52). Uniqueness is enforced by the DB (`unique (lease_id, period_month)`) so running the
 job twice, or on two servers, creates exactly one bill. Submeter units stay `draft` with
 `needs_reading = true` until the reading is entered. `due_date = period_month + (due_day − 1)`.
 
@@ -118,7 +122,8 @@ of the refund that is lease credit.
 **oldest period first**, exactly as Rule 5 (`applied` rows, `paid_poisha` + status). Credit left after that is part of
 the refund and leaves the ledger (`reversed`, negative, note "credit refunded at move-out"). Afterwards the open
 balance of the lease's bills equals `amountOwed`: 0 → `ended`, otherwise `ended_with_dues`. A later payment on the
-lease is allocated by Rule 5; when it brings the open balance to 0 the lease becomes `ended`. No late fees and no
+lease is allocated by Rule 5 (at most the open balance, Rule 8.6); when the open balance reaches 0 the lease becomes
+`ended`, whether a payment, an adjustment, a late-fee waiver or a bill void cleared it (same transaction, #54). No late fees and no
 reminders are generated for bills of `ended` / `ended_with_dues` leases (the landlord collects by hand).
 
 **Example 7.** Deposit ৳24,000, unpaid Jan ৳2,000, final Feb bill ৳5,357, credit ৳0 →
@@ -141,6 +146,14 @@ pays the Feb bill. If the tenant had already **paid** a ৳15,000 Feb bill (rent
    the normal Rule 5 transaction.
 4. Idempotent: an IPN for an intent that is already confirmed does nothing. An amount mismatch marks
    the intent `flagged` for the admin's health screen.
+6. **Payments after move-out (#53).** A lease cannot be ended (or its settlement previewed) while it has a
+   `pending_claim` payment or an `initiated` intent: 409 "Resolve pending payment claims and online payments first"
+   (an abandoned checkout expires after 24 h, step 5). On an `ended` lease staff can neither record nor confirm a
+   payment (409: the settlement is final; reject the claim and handle the money by hand). On `ended_with_dues` a
+   payment is accepted up to the open balance (more → 409) and the lease flips to `ended` when the balance reaches 0.
+   An IPN (or the re-check job) whose money cannot be taken this way records **nothing**: the intent becomes
+   `flagged` (with its `val_id`), and a `payment.flagged` outbox row tells the landlord "Online payment received after
+   move-out — refund it in SSLCommerz". A repeated IPN for that intent does nothing.
 5. A job re-checks intents stuck in `initiated` for more than 30 minutes using the transaction-query API.
 
 ## Required unit tests

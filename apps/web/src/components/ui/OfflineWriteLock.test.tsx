@@ -48,6 +48,45 @@ describe('OfflineWriteLock (V16)', () => {
     late.remove();
   });
 
+  it('records the original state and locks again a button the app re-enables while offline', async () => {
+    render(
+      <>
+        <OfflineWriteLock />
+        <button type="button" data-writes>
+          Mark read
+        </button>
+      </>,
+    );
+    const button = document.querySelector('button')!;
+    await act(async () => setOnline(false));
+    expect(button.disabled).toBe(true);
+    expect(button.getAttribute('data-offline-locked')).toBe('was-enabled');
+
+    // React re-renders it with disabled={false} (a mutation settled): the attribute observer locks it again.
+    await act(async () => {
+      button.disabled = false;
+      await Promise.resolve();
+    });
+    expect(button.disabled).toBe(true);
+
+    await act(async () => setOnline(true));
+    expect(button.disabled).toBe(false);
+    expect(button.hasAttribute('data-offline-locked')).toBe(false);
+  });
+
+  it('leaves read-only forms alone (data-reads on the button or the form)', () => {
+    const root = document.createElement('div');
+    root.innerHTML = `
+      <form data-reads><button type="submit">Search</button></form>
+      <button type="submit" data-reads>Filter</button>
+      <form><button type="submit">Save</button></form>`;
+    applyWriteLock(root, true);
+    const [search, filter, save] = Array.from(root.querySelectorAll('button'));
+    expect(search!.disabled).toBe(false);
+    expect(filter!.disabled).toBe(false);
+    expect(save!.disabled).toBe(true);
+  });
+
   it('applyWriteLock is a no-op online', () => {
     const root = document.createElement('div');
     root.innerHTML = '<button type="submit">Save</button>';

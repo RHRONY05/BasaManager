@@ -20,7 +20,10 @@ URL that says "send events here"; it identifies the project and is not a passwor
   not found, auth) are not reported.
 - **web** (`apps/web/src/lib/sentry.ts`): the browser fetches `/api/public-config`, which includes the web DSN,
   then starts Sentry. So **no secret or DSN is baked into the build** and one image serves staging and prod.
-  Route errors are reported from the route error screen.
+  Route errors are reported from the route error screen. The SDK (~100 kB) is a lazy chunk named `sentry-*.js`,
+  downloaded only once the config has a DSN. Until then `installEarlyErrorCapture()` (first line of `main.tsx`)
+  listens for `error` and `unhandledrejection` and keeps up to 20 errors (with `captureError` calls) in a queue that
+  is replayed when Sentry is ready, or dropped when there is no DSN.
 - **Release = git SHA.** The images get `SENTRY_RELEASE` (api, worker) and `VITE_RELEASE` (web) set to the
   commit. Sentry then shows "first seen in release abc1234". CI creates that release.
 - **Source maps.** The browser runs minified JavaScript, so a raw stack trace is unreadable. CI uploads the

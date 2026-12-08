@@ -712,6 +712,7 @@ export default function BuildingDetailPage() {
               {isMapEditing ? (
                 <>
                   <button
+                    data-writes
                     type="button"
                     onClick={handleSaveMapLocation}
                     disabled={updateMutation.isPending}
@@ -913,6 +914,7 @@ export default function BuildingDetailPage() {
                 {t('actions.cancel')}
               </button>
               <button
+                data-writes
                 type="button"
                 onClick={() => {
                   setDeleteNoticeError(null);

@@ -167,6 +167,7 @@ export default function BillDetailPage() {
             <div className="flex flex-wrap items-center gap-2">
               {bill.status === 'draft' && (
                 <button
+                  data-writes
                   type="button"
                   className="btn btn--primary btn--sm"
                   disabled={bill.needsReading || issueBill.isPending}

@@ -24,6 +24,7 @@ import type {
   DuesResponse,
 } from '@bm/shared/api/billing';
 import { clock, getDhakaDateString } from '../../lib/clock.js';
+import { closeClearedEndedLease } from '../payments/allocation.js';
 import type { MembershipRole } from '@bm/shared/enums';
 
 export interface BillingContext {
@@ -453,7 +454,7 @@ export class BillingService {
               id: true,
               electricityMode: true,
               leases: {
-                where: { status: 'active' },
+                where: { status: { in: ['active', 'notice'] } },
                 select: {
                   id: true,
                   startDate: true,
@@ -538,7 +539,7 @@ export class BillingService {
         include: {
           building: true,
           leases: {
-            where: { status: 'active' },
+            where: { status: { in: ['active', 'notice'] } },
             select: {
               id: true,
               moveInReading: true,
@@ -756,7 +757,7 @@ export class BillingService {
               id: true,
               label: true,
               leases: {
-                where: { status: 'active' },
+                where: { status: { in: ['active', 'notice'] } },
                 select: {
                   id: true,
                   moveInReading: true,
@@ -950,7 +951,7 @@ export class BillingService {
    * Issues a single draft bill.
    */
   async issueBill(ctx: BillingContext, billId: string) {
-    const todayStr = toDateString(clock.now());
+    const todayStr = getDhakaDateString(clock.now());
 
     return this.prisma.$tx(this.getTenantCtx(ctx), async (tx) => {
       return this.issueBillInTx(tx, ctx, billId, todayStr);
@@ -962,7 +963,7 @@ export class BillingService {
    */
   async issueReadyBills(ctx: BillingContext, input: IssueReadyBillsInput) {
     const periodDate = parseMonthToDate(input.month);
-    const todayStr = toDateString(clock.now());
+    const todayStr = getDhakaDateString(clock.now());
 
     return this.prisma.$tx(this.getTenantCtx(ctx), async (tx) => {
       // Find building to confirm org ownership
@@ -1027,7 +1028,7 @@ export class BillingService {
    * Adds an adjustment (charge or discount) to a draft or issued bill.
    */
   async addAdjustment(ctx: BillingContext, billId: string, input: AddAdjustmentInput) {
-    const todayStr = toDateString(clock.now());
+    const todayStr = getDhakaDateString(clock.now());
 
     return this.prisma.$tx(this.getTenantCtx(ctx), async (tx) => {
       const billRef = await tx.bill.findUnique({
@@ -1129,6 +1130,9 @@ export class BillingService {
         },
       });
 
+      // 07-BILLING Rule 7: an ended_with_dues lease whose open balance is now 0 becomes ended (#54).
+      await closeClearedEndedLease(tx, ctx.orgId, bill.leaseId);
+
       return toBillDto(updatedBill, todayStr);
     });
   }
@@ -1137,7 +1141,7 @@ export class BillingService {
    * Waives a late fee on a bill (sets the fee to 0 with a reason).
    */
   async waiveLateFee(ctx: BillingContext, billId: string, input: WaiveLateFeeInput) {
-    const todayStr = toDateString(clock.now());
+    const todayStr = getDhakaDateString(clock.now());
 
     return this.prisma.$tx(this.getTenantCtx(ctx), async (tx) => {
       const billRef = await tx.bill.findUnique({
@@ -1246,6 +1250,9 @@ export class BillingService {
         },
       });
 
+      // 07-BILLING Rule 7: an ended_with_dues lease whose open balance is now 0 becomes ended (#54).
+      await closeClearedEndedLease(tx, ctx.orgId, bill.leaseId);
+
       return toBillDto(updatedBill, todayStr);
     });
   }
@@ -1254,7 +1261,7 @@ export class BillingService {
    * Voids a bill if no payments/allocations have been made.
    */
   async voidBill(ctx: BillingContext, billId: string, input?: VoidBillInput) {
-    const todayStr = toDateString(clock.now());
+    const todayStr = getDhakaDateString(clock.now());
 
     return this.prisma.$tx(this.getTenantCtx(ctx), async (tx) => {
       const billRef = await tx.bill.findUnique({
@@ -1350,6 +1357,9 @@ export class BillingService {
         },
       });
 
+      // 07-BILLING Rule 7: an ended_with_dues lease whose open balance is now 0 becomes ended (#54).
+      await closeClearedEndedLease(tx, ctx.orgId, bill.leaseId);
+
       return toBillDto(updatedBill, todayStr);
     });
   }
@@ -1358,7 +1368,7 @@ export class BillingService {
    * Lists bills with role scoping and filters.
    */
   async listBills(ctx: BillingContext, query: ListBillsQuery) {
-    const todayStr = toDateString(clock.now());
+    const todayStr = getDhakaDateString(clock.now());
 
     return this.prisma.$tx(this.getTenantCtx(ctx), async (tx) => {
       const where: Record<string, unknown> = {
@@ -1447,7 +1457,7 @@ export class BillingService {
    * Retrieves single bill detail with role permission verification.
    */
   async getBillById(ctx: BillingContext, billId: string) {
-    const todayStr = toDateString(clock.now());
+    const todayStr = getDhakaDateString(clock.now());
 
     return this.prisma.$tx(this.getTenantCtx(ctx), async (tx) => {
       const bill = await tx.bill.findUnique({

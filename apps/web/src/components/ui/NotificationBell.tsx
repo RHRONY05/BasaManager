@@ -122,6 +122,7 @@ export function NotificationBell() {
             <h2 className="text-sm font-bold text-fg">{t('notifications.title')}</h2>
             {unreadCount > 0 && (
               <button
+                data-writes
                 type="button"
                 onClick={handleMarkAllRead}
                 disabled={markAllRead.isPending}
@@ -163,6 +164,7 @@ export function NotificationBell() {
                   const isUnread = item.readAt === null;
                   return (
                     <button
+                      data-writes
                       key={item.id}
                       type="button"
                       data-allow-wrap

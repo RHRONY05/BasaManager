@@ -13,7 +13,8 @@ import type {
   PaymentIntentResponse,
 } from '@bm/shared/api/payments';
 import { SslcommerzClient } from './sslcommerz.client.js';
-import { processPaymentAllocationAndReceipt } from './allocation.js';
+import { paymentBlockedReason, processPaymentAllocationAndReceipt } from './allocation.js';
+import { formatMoney } from '@bm/shared/money';
 
 function parseAmountToPoisha(amount: string | number | undefined | null): number {
   if (!amount) return 0;
@@ -303,9 +304,10 @@ export class SslcommerzService {
     }
 
     // 5. Confirm payment, allocate to bills, issue receipt and write outbox atomically
-    await this.confirmIntentAndAllocate(intent, valId);
+    //    (or flag it when the lease ended meanwhile, #53).
+    const outcome = await this.confirmIntentAndAllocate(intent, valId);
 
-    return { status: 'confirmed' };
+    return { status: outcome };
   }
 
   /**
@@ -392,10 +394,10 @@ export class SslcommerzService {
       tranId: string;
     },
     valId: string,
-  ): Promise<void> {
-    await this.prisma.$tx(
+  ): Promise<'confirmed' | 'flagged'> {
+    const outcome = await this.prisma.$tx(
       { orgId: intent.orgId, userId: WORKER_SYSTEM_USER_ID, role: null },
-      async (tx: Tx) => {
+      async (tx: Tx): Promise<'confirmed' | 'flagged' | 'noop'> => {
         // 1. Lock payment intent row to avoid double-processing
         const lockedIntent = await tx.$queryRaw<{ id: string; status: string }[]>`
           SELECT id, status::text
@@ -405,13 +407,47 @@ export class SslcommerzService {
         `;
 
         if (!lockedIntent[0] || lockedIntent[0].status === 'confirmed') {
-          return;
+          return 'noop';
         }
 
         // 2. Lock lease row first
         await tx.$queryRaw`
           SELECT id FROM leases WHERE id = ${intent.leaseId}::uuid FOR UPDATE
         `;
+
+        // #53: money captured for a lease that has ended (or more than its remaining dues) is not recorded:
+        // the intent is flagged and the landlord is told to refund it in SSLCommerz.
+        const blocked = await paymentBlockedReason(
+          tx,
+          intent.orgId,
+          intent.leaseId,
+          Number(intent.amountPoisha),
+        );
+        if (blocked) {
+          // A repeated IPN (or the recheck job) for an intent already flagged: the landlord was told once.
+          if (lockedIntent[0].status === 'flagged') return 'flagged';
+          await tx.paymentIntent.update({
+            where: { id: intent.id },
+            data: { status: 'flagged', valId },
+          });
+          // createMany: bm_app may insert into the outbox but not read it back.
+          await tx.outboxMessage.createMany({
+            data: {
+              orgId: intent.orgId,
+              type: 'payment.flagged',
+              payload: {
+                reason: 'after_move_out',
+                leaseId: intent.leaseId,
+                tranId: intent.tranId,
+                amountPoisha: Number(intent.amountPoisha),
+                title: 'Online payment received after move-out',
+                body: `An online payment of ${formatMoney(Number(intent.amountPoisha))} (${intent.tranId}) arrived after this lease ended. It was not recorded: refund it in SSLCommerz.`,
+                link: `/l/leases/${intent.leaseId}`,
+              },
+            },
+          });
+          return 'flagged';
+        }
 
         const now = new Date(clock.now());
         const paidDateDhaka = getDhakaDateString(now);
@@ -453,8 +489,18 @@ export class SslcommerzService {
             paymentId: payment.id,
           },
         });
+        return 'confirmed';
       },
     );
+
+    if (outcome === 'flagged') {
+      this.logger.warn(
+        { tranId: intent.tranId, leaseId: intent.leaseId, orgId: intent.orgId },
+        'SSLCommerz payment arrived after move-out; intent flagged, nothing recorded, landlord notified',
+      );
+      return 'flagged';
+    }
+    return 'confirmed';
   }
 
   /**
@@ -549,8 +595,11 @@ export class SslcommerzService {
           }
 
           // Amount and status match -> confirm payment!
-          await this.confirmIntentAndAllocate(intent, paidEntry.val_id);
-          confirmedCount++;
+          if ((await this.confirmIntentAndAllocate(intent, paidEntry.val_id)) === 'flagged') {
+            flaggedCount++;
+          } else {
+            confirmedCount++;
+          }
           continue;
         }
 
